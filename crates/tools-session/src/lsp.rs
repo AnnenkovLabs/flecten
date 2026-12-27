@@ -35,10 +35,14 @@ async fn diagnostics(
         return Ok(fail("Language server diagnostics service is unavailable."));
     };
     let warnings = util::flag(args, "includeWarnings") != Some(false);
-    let items = service
+    let Some(items) = service
         .inspect_file(file, warnings, context.signal.clone())
         .await?
-        .unwrap_or_default();
+    else {
+        return Ok(fail(format!(
+            "{relative} was not checked: no language server answered and there is no local check for this file."
+        )));
+    };
     let mut lines = Vec::new();
     let mut found = Vec::new();
     for item in &items {
@@ -147,7 +151,7 @@ async fn run(args: Value, context: ToolContext) -> Result<ToolResult> {
         Ok(raw) => raw,
         Err(error) if error.code == codes::NOT_FOUND => {
             return Ok(fail(format!(
-                "No active language server available for {relative}. Install the language server for this file type or fall back to grep."
+                "No language server answered for {relative}. It may not be installed or may not support this operation; fall back to grep."
             )));
         }
         Err(error) => return Err(error),

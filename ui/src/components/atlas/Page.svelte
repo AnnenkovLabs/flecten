@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { replaceEmpty, retitle, subpage } from "../../lib/atlas/actions";
+  import { addImage, replaceEmpty, retitle, subpage } from "../../lib/atlas/actions";
   import { proposalDiff } from "../../lib/atlas/diff";
   import type { DocumentBuffer } from "../../lib/atlas/document.svelte";
   import { template } from "../../lib/atlas/editor-templates";
@@ -121,6 +121,7 @@
             placeholder={t("Write, or press / for blocks")}
             ask={selection => void atlas.chat.begin(doc, root, selection)}
             subpage={title => subpage(atlas, title)}
+            picture={image => addImage(atlas, doc, image)}
             {...lines?.list.length ? {share: (text: string, anchor: HTMLElement) => lines.share = {anchor, context: {kind: "page" as const, path: doc.location.path, title: meta.title, text}}} : {}} />
         {/if}
       </div>

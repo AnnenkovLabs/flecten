@@ -2,7 +2,7 @@ import { t } from "../text";
 
 /** What is going on, as the notebook keeps it: always one plain sentence. */
 export interface Situation {
-  connection: "connecting" | "online" | "offline" | "unpaired";
+  connection: "connecting" | "online" | "offline" | "unpaired" | "empty";
   listening: boolean;
   waiting: boolean;
   phase: "idle" | "talking" | "working";
@@ -31,6 +31,7 @@ export function stateLine(s: Situation): string {
   if (s.connection === "unpaired") return t("Type the pairing code from your computer");
   if (s.connection === "offline") return t("No connection to your computer. I am trying again.");
   if (s.connection === "connecting") return t("Connecting to your computer.");
+  if (s.connection === "empty") return t("Open a project in Flecten on your computer.");
   if (s.listening) return t("I am listening.");
   if (s.waiting) return t("I am waiting for your answer.");
   if (s.holding) return t("Ten squats, then I start.");

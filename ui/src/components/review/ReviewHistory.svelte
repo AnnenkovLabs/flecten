@@ -16,6 +16,8 @@
 
   let { review }: Props = $props();
 
+  const dismissals = $derived(review.overview?.dismissals ?? []);
+
   /** The run whose delete button was pressed once: the second press deletes it. */
   let armed = $state<string | null>(null);
 
@@ -90,4 +92,27 @@
       </li>
     {/each}
   </ul>
+{/if}
+
+{#if dismissals.length > 0}
+  <details class="review-intended">
+    <summary class="review-section-title">{t("Marked as intended: {0}", [dismissals.length])}</summary>
+    <ul class="review-list">
+      {#each dismissals as item, index (index)}
+        <li class="review-history-item">
+          <span class="review-choice-main">
+            <span class="review-choice-title">{item.title}</span>
+            <span class="review-choice-detail">{item.file}</span>
+          </span>
+          <button
+            type="button"
+            class="st-btn st-btn--quiet st-btn--sm"
+            onclick={() => void review.forget(item.file, item.title)}
+          >
+            {t("Reopen finding")}
+          </button>
+        </li>
+      {/each}
+    </ul>
+  </details>
 {/if}

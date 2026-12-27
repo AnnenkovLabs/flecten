@@ -149,6 +149,8 @@ fn open_for_lines(sandbox: &mut OsSandbox, lines: &dyn LinesPolicy) {
     extend(&mut sandbox.writable_paths, writable);
     extend(&mut sandbox.read_only_paths, lines.read_only());
     extend(&mut sandbox.read_denied_paths, lines.closed());
+    // A line has a list of its own, which nothing opens.
+    sandbox.closed_paths.clear();
 }
 
 /// Adds the paths that are not there yet.

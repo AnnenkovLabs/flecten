@@ -5,7 +5,8 @@ use std::collections::HashMap;
 use fl_base::redact::redact;
 use fl_base::{strings, utf16};
 use fl_proto_services::git::{
-    PullCheckState, PullComment, PullDetail, PullMergeState, PullState, PullThread, PullVerdict,
+    PullCheckState, PullChecks, PullComment, PullDetail, PullMergeState, PullState, PullThread,
+    PullVerdict,
 };
 use indexmap::{IndexMap, IndexSet};
 use serde::{Deserialize, Serialize};
@@ -115,7 +116,10 @@ pub fn collect_news(
         .map(|seen| seen.failed.iter().cloned().collect())
         .unwrap_or_default();
     let done = [PullCheckState::Passed, PullCheckState::Skipped];
-    let passing = !checks.is_empty() && checks.iter().all(|check| done.contains(&check.state));
+    // Pending with every check done: a workflow has not ended and more of them will come.
+    let passing = pull.checks != PullChecks::Pending
+        && !checks.is_empty()
+        && checks.iter().all(|check| done.contains(&check.state));
     let was_passing = same.is_some_and(|seen| seen.passing);
     let sha = utf16::head(&pull.head_sha, 7);
     if include_checks {

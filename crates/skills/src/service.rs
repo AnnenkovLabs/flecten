@@ -13,7 +13,7 @@ use fl_events::usage::Usage;
 use fl_ports::{ModelSelection, PermissionEngine, SessionLogs, SkillCardStorage};
 use fl_proto::model_choice::ModelChoice;
 use fl_proto::reasoning_effort::ReasoningEffort;
-use fl_proto::skills::{SkillCard, SkillTrust};
+use fl_proto::skills::SkillCard;
 use serde_json::json;
 
 use crate::activation::SkillActivations;
@@ -55,10 +55,11 @@ struct Wired {
 }
 
 impl Wired {
-    fn trusted(&self) -> Arc<Vec<Skill>> {
-        let trusted = self.access.skills();
-        let trusted = trusted.iter().filter(|s| s.trust == SkillTrust::Trusted);
-        Arc::new(trusted.cloned().collect())
+    /// The skills that are chosen and described on their own.
+    fn offered(&self) -> Arc<Vec<Skill>> {
+        let skills = self.access.skills();
+        let offered = skills.iter().filter(|skill| skill.offered_to_model());
+        Arc::new(offered.cloned().collect())
     }
 
     fn scout_on(&self) -> bool {
@@ -77,7 +78,7 @@ impl CardsDeps for Wired {
     }
 
     fn skills(&self) -> Arc<Vec<Skill>> {
-        self.trusted()
+        self.offered()
     }
 
     fn target(&self, choice: &ModelChoice) -> Result<CardTarget> {
@@ -91,7 +92,7 @@ impl ScoutDeps for Wired {
     }
 
     fn skills(&self) -> Arc<Vec<Skill>> {
-        self.trusted()
+        self.offered()
     }
 
     fn cards<'a>(&'a self, skills: &'a [Skill]) -> BoxFuture<'a, HashMap<String, SkillCard>> {

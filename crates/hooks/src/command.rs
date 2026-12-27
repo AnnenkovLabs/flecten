@@ -74,11 +74,13 @@ pub(crate) async fn run(
     let environment = build_environment(cwd, &shell, &explicit, hook.env_allowlist.as_deref());
     let scope = ProcessScope::new();
     let (scope_name, scope_token) = scope.variable();
-    let mut command = shell_command(&shell, &hook.command).session_command();
+    let line = shell_command(&shell, &hook.command);
+    let mut command = line.session_command();
     command
         .current_dir(cwd)
         .env_clear()
         .envs(environment)
+        .envs(line.script_variable())
         .env(scope_name, scope_token)
         .envs([("LIQUID", "1"), ("FLECTEN", "1")])
         .env("FLECTEN_HOOK_EVENT", event.as_str())

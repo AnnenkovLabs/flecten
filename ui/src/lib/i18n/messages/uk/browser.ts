@@ -145,4 +145,5 @@ export default {
     0,
     "».",
   ],
+  "The chosen files are larger than 50 MB.": "Вибрані файли більші за 50 МБ.",
 } as const;

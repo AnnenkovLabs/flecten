@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use url::Url;
 
 use crate::fetch::{Failure, fetch_page};
+use crate::html::collapse_inline;
 use crate::markdown::{Page, html_to_markdown};
 use crate::search::{SearchArgs, execute_web_search};
 
@@ -171,45 +172,78 @@ impl Tool for WebSearch {
 async fn search(args: SearchArgs, context: ToolContext) -> ToolResult {
     let found = match execute_web_search(&args, &context).await {
         Ok(found) => found,
-        Err(error) => {
-            return ToolResult {
-                error: Some(error),
-                ..ToolResult::default()
-            };
-        }
+        Err(error) => return failed(error),
     };
     let provider = found.provider.as_str();
-    let answer = found.answer.filter(|answer| !answer.is_empty());
     let mut data = json!({ "kind": "web_search", "query": args.query, "provider": provider });
-    if found.results.is_empty() && answer.is_none() {
-        data["results"] = json!([]);
-        return ToolResult {
-            data: Some(data),
-            ..ToolResult::ok("No search results.".into())
-        };
-    }
     let mut lines = Vec::new();
     if let Some(from) = found.fallback_from {
         let from = from.as_str();
-        lines.push(format!("[Provider: {provider} (fallback from {from})]"));
-        lines.push(String::new());
+        let reason = found.fallback_reason.unwrap_or_default();
+        lines.push(format!(
+            "[Provider: {provider} (fallback from {from}: {reason})]"
+        ));
         data["fallbackFrom"] = json!(from);
+        data["fallbackReason"] = json!(reason);
     }
-    if let Some(answer) = answer {
+    if let Some(age) = found.unfiltered_age {
+        let age = age.as_str();
+        lines.push(format!(
+            "[{provider} cannot filter by the last {age}: results may be of any date]"
+        ));
+        data["unfilteredAge"] = json!(age);
+    }
+    if !lines.is_empty() {
+        lines.push(String::new());
+    }
+    if let Some(answer) = &found.answer {
         lines.push(format!("Summary ({provider}): {answer}"));
         lines.push(String::new());
         data["answer"] = json!(answer);
+    } else if found.results.is_empty() {
+        lines.push("No search results.".into());
     }
     for (index, hit) in found.results.iter().enumerate() {
-        lines.push(format!("{}. {}", index + 1, hit.title));
+        lines.push(format!("{}. {}", index + 1, collapse_inline(&hit.title)));
         lines.push(format!("   {}", hit.url));
-        if !hit.snippet.is_empty() {
-            lines.push(format!("   {}", hit.snippet));
-        }
+        excerpt_lines(&hit.snippet, &mut lines);
     }
     data["results"] = json!(found.results);
     ToolResult {
         data: Some(data),
         ..ToolResult::ok(lines.join("\n"))
+    }
+}
+
+/// A description on one line under its result. A longer text of the page is quoted, so that no
+/// line of it reads as another result.
+fn excerpt_lines(snippet: &str, lines: &mut Vec<String>) {
+    let mut text = snippet.lines().filter(|line| !line.trim().is_empty());
+    let (Some(first), second) = (text.next(), text.next()) else {
+        return;
+    };
+    match second {
+        None => lines.push(format!("   {first}")),
+        Some(second) => {
+            let all = [first, second].into_iter().chain(text);
+            lines.extend(all.map(|line| format!("   > {line}")));
+        }
+    }
+}
+
+/// The result of a search that no provider answered, with what a retry needs to know.
+fn failed(error: fl_base::Error) -> ToolResult {
+    let mut data = json!({ "errorCode": error.code });
+    let retry = error.retry();
+    if retry.allowed {
+        data["errorKind"] = "transient".into();
+    }
+    if let Some(after) = retry.after {
+        data["retryAfterMs"] = json!(after.as_millis() as u64);
+    }
+    ToolResult {
+        error: Some(error.message),
+        data: Some(data),
+        ..ToolResult::default()
     }
 }

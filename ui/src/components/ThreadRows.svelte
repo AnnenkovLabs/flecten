@@ -38,11 +38,14 @@
   };
   const selection = new ThreadSelection();
   const ids = $derived(items.map((item) => item.id));
+  // ponytail: a row with a card the person used stays mounted until the thread view goes; save the
+  // card's own state instead if long chats ever pile up many of them.
+  let touched = $state.raw<readonly string[]>([]);
   const entries = $derived(
     rowEntries(
       ids,
       viewport.range,
-      selection.pins.map((id) => ids.indexOf(id)),
+      [...selection.pins, ...touched].map((id) => ids.indexOf(id)),
       (index) => viewport.window.offset(index),
     ),
   );
@@ -136,6 +139,17 @@
 
   $effect(() => {
     if (scroller && content) return selection.attach(scroller, content, () => ids);
+  });
+
+  $effect(() => {
+    const element = content;
+    if (!element) return;
+    const keep = (event: Event) => {
+      const id = (event.target as Element).closest<HTMLElement>("[data-row]")?.dataset.row;
+      if (id && !touched.includes(id)) touched = [...touched, id];
+    };
+    element.addEventListener("flecten:card-touched", keep);
+    return () => element.removeEventListener("flecten:card-touched", keep);
   });
 </script>
 

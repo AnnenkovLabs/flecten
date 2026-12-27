@@ -249,7 +249,7 @@ async fn only_the_agent_and_the_key_of_the_host_are_opened() {
         !now.allow_network,
         "a later change of the rules still counts"
     );
-    assert!(now.read_only_paths.contains(&socket));
+    assert!(now.writable_paths.contains(&socket));
     assert!(now.env_allowlist.iter().any(|name| name == "SSH_AUTH_SOCK"));
     for option in [
         "StrictHostKeyChecking=yes",

@@ -2,7 +2,9 @@
 
 use std::collections::HashSet;
 
-use fl_context::{append_stamp, apply_context_rewind, last_effort, tool_message};
+use fl_context::{
+    append_stamp, apply_context_rewind, last_effort, summarized_memory, tool_message,
+};
 use fl_events::event::{ContextCompacted, MessageFinished, RunRole, SessionStarted, SteerApplied};
 use fl_events::message::WorkingLanguage;
 use fl_events::message_time::with_time;
@@ -130,6 +132,7 @@ impl Replay {
                 synthetic: true,
                 module_references: notice.module_references,
                 skill_references: notice.skill_references,
+                media_of: notice.media_of,
                 attachment_refs: notice.attachments.filter(|files| !files.is_empty()),
                 ..UserMessage::default()
             }),
@@ -177,6 +180,9 @@ impl Replay {
             difficulty: event.difficulty,
             effort: event.effort,
             memory_source: (self.eligible_source && !continuation).then_some(event.prompt),
+            recordings: event
+                .attachment_snapshot
+                .and_then(|snapshot| snapshot.recordings),
             attachment_refs: event.attachments.filter(|files| !files.is_empty()),
             ..UserMessage::default()
         });
@@ -192,6 +198,9 @@ impl Replay {
             sent_at: event.time.as_ref().map(|time| time.sent_at),
             effort: event.effort,
             memory_source: eligible.then_some(event.text),
+            recordings: event
+                .attachment_snapshot
+                .and_then(|snapshot| snapshot.recordings),
             attachment_refs: event.attachments.filter(|files| !files.is_empty()),
             ..UserMessage::default()
         });
@@ -280,6 +289,7 @@ impl Replay {
                 context_summary: event.context_summary.map(Box::new),
                 sent_at: event.sent_at,
                 difficulty: event.difficulty,
+                memory_references: summarized_memory(messages),
                 ..UserMessage::default()
             };
             messages.splice(..start, [summary.into()]);

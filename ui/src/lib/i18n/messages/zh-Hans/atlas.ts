@@ -54,7 +54,6 @@ export default {
   "Nothing yet. Agents save decisions and preferences here as they work.":
     "暂无内容。智能体会在工作中把决定和偏好保存到这里。",
   "Zoom to 100%": "缩放到 100%",
-  "This page was also changed outside Flecten": "此页面也在 Flecten 之外被修改过",
   "Load that version": "载入该版本",
   "A board keeps tasks in columns, and each task can start a chat.":
     "看板按列整理任务，每个任务都能发起对话。",
@@ -95,4 +94,14 @@ export default {
     "删除的页面、看板和任务会留在这里，直到你恢复它们。",
   "A milestone is a date to reach, with the pages and tasks that lead to it.":
     "里程碑是一个要达到的日期，以及通向它的页面和任务。",
+  "Discard your changes?": "放弃更改？",
+  "Keep editing": "继续编辑",
+  "Discard changes": "放弃更改",
+  "These task files could not be read: {0}": "无法读取这些任务文件：{0}",
+  "The other version is in the trash": "另一个版本在回收站中",
+  "Unsaved text was saved to your personal pages": "未保存的文本已存入你的个人页面",
+  "This file could not be saved. Your text is now in {0}": "无法保存此文件。你的文字现在位于 {0}",
+  "Show differences": "显示差异",
+  "Open image": "打开图片",
+  "This page was also changed elsewhere": "此页面也在别处被修改过",
 } as const;

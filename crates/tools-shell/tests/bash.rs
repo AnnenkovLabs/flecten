@@ -149,6 +149,23 @@ async fn the_confinement_holds_and_is_told() {
     assert_eq!(data(&done, "sandboxed"), &json!(true));
     assert!(done.output.ends_with("kept"), "{}", done.output);
     assert!(!outside.join("file").exists());
+
+    // Nothing can be mounted on a file that is not there, so making it is told instead.
+    let command = "echo '{}' > .mcp.json";
+    let done = place
+        .call(&bash_tool(), json!({ "command": command }))
+        .await;
+    // The sandbox of macOS knows the path itself and refuses it.
+    let told = if cfg!(target_os = "macos") {
+        "Operation not permitted"
+    } else {
+        "there now: .mcp.json."
+    };
+    assert!(done.output.contains(told), "{}", done.output);
+    assert_eq!(
+        place.dir.join(".mcp.json").exists(),
+        !cfg!(target_os = "macos")
+    );
 }
 
 #[tokio::test]

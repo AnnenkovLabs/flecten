@@ -27,7 +27,11 @@ while IFS= read -r line; do
     *'"type":"set"'*)
       value=${line#*'"value":"'}; value=${value%%'"'*}
       echo "the key is $value" >&2
-      echo "{\"type\":\"state\",\"state\":\"needs\",\"text\":\"$value\"}" ;;
+      echo "{\"type\":\"state\",\"state\":\"needs\",\"text\":\"$value\"}"
+      case "$value" in
+        *-bad) echo '{"type":"check","what":"key","ok":false,"text":"Refused.","progress":1}' ;;
+        *-good) echo '{"type":"check","what":"key","ok":true,"text":"Ready.","progress":1}' ;;
+      esac ;;
     *'"type":"stop"'*) exit 1 ;;
     *'"type":"say"'*)
       echo '{"type":"said","id":1,"text":"Hello","kind":"typed","at":1}'
@@ -316,6 +320,27 @@ async fn the_engine_thinks_with_the_models_of_the_profile_and_keeps_its_key_secr
         "{logs}"
     );
     assert!(!logs.contains(key) && !json!(needs).to_string().contains(key));
+
+    // With a key saved, another one replaces it only after the engine has seen it work.
+    ask(json!({ "type": "set", "name": "key", "value": "fw-second-bad" })).await;
+    ask(json!({ "type": "say", "text": "Hello" })).await;
+    until(&client, &id, state.clone(), |reply| {
+        kinds(reply).contains(&"answer")
+    })
+    .await;
+    let saved = load_secrets(&profile, vec![name.to_owned()]).await;
+    assert_eq!(saved.get(name).map(String::as_str), Some(key));
+    ask(json!({ "type": "set", "name": "key", "value": "fw-third-good" })).await;
+    let mut now = None;
+    for _ in 0..200 {
+        let saved = load_secrets(&profile, vec![name.to_owned()]).await;
+        now = saved.get(name).cloned();
+        if now.as_deref() == Some("fw-third-good") {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    assert_eq!(now.as_deref(), Some("fw-third-good"));
 
     // The engine ends without being asked: a new one starts.
     ask(json!({ "type": "stop" })).await;

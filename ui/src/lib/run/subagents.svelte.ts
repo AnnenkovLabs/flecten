@@ -25,10 +25,13 @@ type ChildEvent = Extract<
 export class SubagentsView {
   messenger = $state(new Messenger());
   items = $state<SubagentView[]>([]);
+  /** The sessions the children ran in: their checkpoints are steps of this chat. */
+  readonly sessions = new Set<string>();
   #byId = new Map<string, SubagentView>();
   reset(): void {
     this.messenger = new Messenger();
     this.items = [];
+    this.sessions.clear();
     this.#byId.clear();
   }
   byId(id: string): SubagentView | undefined {
@@ -86,6 +89,7 @@ export class SubagentsView {
       return;
     }
     const event = envelope.event;
+    if (event.sessionId) this.sessions.add(event.sessionId);
     if (event.type === "subagent.update") {
       const update = event.update;
       switch (update.kind) {

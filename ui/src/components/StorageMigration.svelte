@@ -6,11 +6,13 @@
   import Icon from "./Icon.svelte";
   import "./focus-dialog.css";
 
-  let { state: migration, computer, onStart, onAccept, onOpenOther }: {
+  let { state: migration, computer, onStart, onRepair, onAccept, onOpenOther }: {
     state: StorageMigrationState;
     /** Name of the computer that has the chats, when it is not this one. */
     computer?: string | undefined;
     onStart: () => Promise<void>;
+    /** Sets a damaged record aside and goes on. */
+    onRepair: () => Promise<void>;
     onAccept: () => Promise<void>;
     /** Asks for another folder; absent where the window cannot choose one. */
     onOpenOther?: (() => void) | undefined;
@@ -28,6 +30,9 @@
     publish: "Finishing migration",
   } as const;
   let busy = $derived(pending || migration.phase === "running");
+  // The migration reports the file; nothing else about it can be read.
+  let damaged = $derived(migration.phase === "failed" ? migration.damaged : undefined);
+  let stuck = $derived(damaged !== undefined && !damaged.canRepair);
   let heading = $derived(migration.phase === "complete"
     ? t("Your chats are ready")
     : migration.phase === "failed"
@@ -47,7 +52,7 @@
     if (busy) return;
     pending = true;
     error = "";
-    try { await (migration.phase === "complete" ? onAccept() : onStart()); }
+    try { await (migration.phase === "complete" ? onAccept() : damaged?.canRepair ? onRepair() : onStart()); }
     catch (cause) { error = cause instanceof Error ? cause.message : String(cause); }
     finally { pending = false; }
   }
@@ -70,10 +75,16 @@
     <h1 id={`${id}-title`}>{heading}</h1>
     <p class="migration-description" id={`${id}-description`}>{migration.phase === "complete"
       ? t("Your chats are available again. Copies of the original data have been preserved.")
+      : damaged
+        ? stuck
+          ? t("The record of this update is damaged while your chats were being moved. All copies are still in its folder. Keep a copy of the project folder and write to us.")
+          : t("The record of this update is damaged, for example after a power cut. Your chats are in place. Flecten will set the record aside and check the chats again.")
       : migration.phase === "failed"
         ? t("Your original data has been preserved. Retry to continue from the saved progress.")
         : t("Flecten needs to update how your chats are stored. Your original data will be preserved.")}</p>
-    {#if migration.phase !== "complete"}
+    {#if damaged}
+      <p class="migration-path">{damaged.path}</p>
+    {:else if migration.phase !== "complete"}
       <p class="migration-note">{t("If the app closes or power is lost, migration resumes when you open it again.")}</p>
     {/if}
     {#if migration.phase === "running"}
@@ -103,10 +114,12 @@
         <ul>{#each migration.backups as path}<li>{path}</li>{/each}</ul>
       </details>
     {/if}
-    {#if error || migration.error}<p role="alert" class="migration-error">{error || migration.error}</p>{/if}
+    {#if error || (migration.error && !damaged)}<p role="alert" class="migration-error">{error || migration.error}</p>{/if}
     <div class="migration-actions" aria-busy={busy}>
       <button class="migration-primary" type="button" bind:this={action} disabled={busy} onclick={() => void submit()}>{migration.phase === "complete"
         ? t("Continue")
+        : damaged?.canRepair
+          ? t("Repair and continue")
         : migration.phase === "failed"
           ? t("Retry migration")
           : busy

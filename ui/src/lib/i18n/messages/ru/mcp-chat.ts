@@ -12,6 +12,13 @@ export default {
   "Widget from {0}: {1}": ["Виджет ", 0, ": ", 1],
   Expand: "Развернуть",
   "Saved copy, the service is not connected": "Сохранённая копия, сервис не подключён",
+  "The result is too large for the widget, so it got only the text":
+    "Результат слишком большой для виджета, поэтому он получил только текст",
+  "Port {0} is taken on this computer, so the sign-in cannot come back": [
+    "Порт ",
+    0,
+    " занят на этом компьютере, поэтому вход не сможет вернуться",
+  ],
   "The widget did not open": "Виджет не открылся",
   "{0} asks you to open a page": [0, " просит открыть страницу"],
   "{0} needs you to sign in to continue": [0, ": чтобы продолжить, войдите в аккаунт"],

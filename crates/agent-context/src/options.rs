@@ -189,6 +189,7 @@ pub struct LoopOptions {
     pub sent_at: Option<i64>,
     /// Mode the prompt carries or goes on with; stored with the message.
     pub difficulty: Option<Difficulty>,
+    pub recordings: Option<Vec<fl_events::message::Recording>>,
     pub attachments: Vec<ImagePart>,
     /// The task in the words it was given, for the critic of the changes.
     pub original_prompt: Option<String>,
@@ -242,6 +243,7 @@ impl LoopOptions {
             synthetic_prompt: false,
             sent_at: None,
             difficulty: None,
+            recordings: None,
             attachments: Vec::new(),
             original_prompt: None,
             preflight_text: None,

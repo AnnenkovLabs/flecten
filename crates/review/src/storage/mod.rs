@@ -80,6 +80,25 @@ impl Storage {
         write_json(&self.run_path(&snapshot.id)?, &snapshot).await
     }
 
+    fn diff_path(&self, id: &str) -> Result<PathBuf> {
+        Ok(self.run_path(id)?.with_extension("diff"))
+    }
+
+    /// The diff reviewers of a run may read while it goes on.
+    pub async fn save_diff(&self, id: &str, text: String) -> Option<PathBuf> {
+        let path = self.diff_path(id).ok()?;
+        fl_base::fs::write_atomic(&path, text.into_bytes(), None, &Abort::new())
+            .await
+            .ok()?;
+        Some(path)
+    }
+
+    pub async fn remove_diff(&self, id: &str) {
+        if let Ok(path) = self.diff_path(id) {
+            let _ = tokio::fs::remove_file(path).await;
+        }
+    }
+
     pub async fn load(&self, id: &str) -> Option<ReviewRun> {
         let value = read_json(&self.run_path(id).ok()?).await?;
         ReviewRun::parse(value).ok()
@@ -109,6 +128,8 @@ impl Storage {
         let path = self.run_path(id)?;
         let _turn = self.writes.turn(&Abort::new()).await?;
         let _ = tokio::fs::remove_file(path).await;
+        // A run that was cut off leaves its diff behind.
+        self.remove_diff(id).await;
         Ok(())
     }
 
@@ -121,8 +142,19 @@ impl Storage {
         }
     }
 
-    pub async fn next_round(&self, target: &ReviewTarget) -> u64 {
-        let runs = self.list().await;
-        runs.iter().filter(|run| run.target == *target).count() as u64 + 1
+    /// The number of a run of `target` from `base`: runs that finished before it, plus one. New
+    /// work moves the base, and a run that stopped or failed told the person nothing.
+    pub async fn round(&self, target: &ReviewTarget, base: Option<&str>, own: &str) -> u64 {
+        let mut finished = 0;
+        for entry in self.list().await {
+            if entry.id == own || entry.status != ReviewRunStatus::Done || entry.target != *target {
+                continue;
+            }
+            let known = self.load(&entry.id).await.and_then(|run| run.scope);
+            if known.is_some_and(|scope| scope.base.as_deref() == base) {
+                finished += 1;
+            }
+        }
+        finished + 1
     }
 }

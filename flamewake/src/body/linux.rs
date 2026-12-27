@@ -44,9 +44,10 @@ impl Body {
         if !plugin.is_loaded() {
             return Err("The Hyprland plugin is not loaded or does not fit this Hyprland. Set it up in the settings, or run ./install.sh.".into());
         }
-        let monitors = plugin.monitors();
+        let monitors = plugin.monitors().await.unwrap_or_default();
         let monitor = monitors.iter().find(|m| m.focused).or(monitors.first()).ok_or("Hyprland reports no monitors.")?;
-        let screen = (Rect { x: monitor.x, y: monitor.y, w: monitor.width / monitor.scale, h: monitor.height / monitor.scale }, monitor.scale);
+        // shortcut: the overlay keeps this origin, so its drawings are off after a monitor was moved, until a restart.
+        let screen = (monitor.area(), monitor.scale);
         plugin.listen(events.clone())?;
         let capture = capture::start(events.clone())?;
         Ok(Body {
@@ -66,7 +67,8 @@ impl Body {
     pub fn screen(&self) -> (Rect, f64) {
         self.screen
     }
-    pub async fn windows(&self) -> Vec<Window> {
+    /// An error and not an empty list: what cannot be listed cannot be painted over either.
+    pub async fn windows(&self) -> Result<Vec<Window>, Refused> {
         #[derive(serde::Deserialize)]
         struct Row {
             id: WindowId,
@@ -81,9 +83,9 @@ impl Body {
             user: bool,
             agent: bool,
         }
-        let Ok(rows) = self.plugin.ask("windows") else { return Vec::new() };
-        let rows: Vec<Row> = sonic_rs::from_str(&rows).unwrap_or_default();
-        rows.into_iter()
+        let rows = self.plugin.ask("windows").await?;
+        let rows: Vec<Row> = sonic_rs::from_str(&rows).map_err(|_| Refused::Unsupported)?;
+        Ok(rows.into_iter()
             .map(|r| Window {
                 id: r.id,
                 app: r.app,
@@ -94,18 +96,23 @@ impl Body {
                 user: r.user,
                 agent: r.agent,
             })
-            .collect()
+            .collect())
     }
     /// Takes a picture. The agent's own sprites are never in it.
     pub async fn look(&self, look: Look) -> Result<Frame, Refused> {
         let (source, area) = match look {
-            Look::Screen => (capture::Source::Screen(self.output.clone()), self.screen.0),
+            Look::Screen => {
+                // Asked each time: the monitor may have been moved, turned or scaled since the start.
+                let monitors = self.plugin.monitors().await?;
+                let monitor = monitors.iter().find(|m| m.name == self.output).ok_or(Refused::Gone)?;
+                (capture::Source::Screen(self.output.clone()), monitor.area())
+            }
             Look::Window(id) => {
                 // A window on another desktop has not painted since it went there.
-                if self.plugin.ask(&format!("wake {id}"))? == "asleep" {
+                if self.plugin.ask(&format!("wake {id}")).await? == "asleep" {
                     compio::time::sleep(std::time::Duration::from_millis(200)).await;
                 }
-                let window = self.windows().await.into_iter().find(|w| w.id == id).ok_or(Refused::Gone)?;
+                let window = self.windows().await?.into_iter().find(|w| w.id == id).ok_or(Refused::Gone)?;
                 (capture::Source::Window(id), window.rect)
             }
         };
@@ -116,15 +123,15 @@ impl Body {
     }
     /// Brings a window from a desktop that is not shown to the user's screen. `Refused::Moved` when it had to.
     pub async fn bring(&self, window: WindowId) -> Result<(), Refused> {
-        self.plugin.ask(&format!("bring {window}")).map(drop)
+        self.plugin.ask(&format!("bring {window}")).await.map(drop)
     }
     /// Moves the agent's pointer. With `window`, the point is delivered to that window even if it is covered.
     pub async fn point(&self, window: Option<WindowId>, x: f64, y: f64) -> Result<(), Refused> {
-        self.plugin.ask(&format!("point {} {x} {y}", window.unwrap_or(0))).map(drop)
+        self.plugin.ask(&format!("point {} {x} {y}", window.unwrap_or(0))).await.map(drop)
     }
     /// Relative motion, for programs that capture the mouse.
     pub async fn nudge(&self, dx: f64, dy: f64) -> Result<(), Refused> {
-        self.plugin.ask(&format!("nudge {dx} {dy}")).map(drop)
+        self.plugin.ask(&format!("nudge {dx} {dy}")).await.map(drop)
     }
     /// Pressing a button also gives the agent's keyboard to that window, as for a person.
     pub async fn button(&self, button: Button, down: bool) -> Result<(), Refused> {
@@ -135,7 +142,7 @@ impl Body {
             Button::Back => 0x113,
             Button::Forward => 0x114,
         };
-        self.plugin.ask(&format!("button {code} {}", down as u8)).map(drop)
+        self.plugin.ask(&format!("button {code} {}", down as u8)).await.map(drop)
     }
     /// `key` is a DOM key name: "Enter", "ArrowUp", "Control", "a", "F5".
     /// With "Meta" held, keys are desktop shortcuts and not input for a window.
@@ -151,7 +158,11 @@ impl Body {
             if bit == keys::META {
                 if !down && self.alone.take() {
                     // Configurations write it with or without Meta as its own modifier.
-                    return self.plugin.ask(&format!("chord {} {code}", held)).or_else(|_| self.plugin.ask(&format!("chord {} {code}", held & !bit))).map(drop);
+                    // Only when nothing is bound to the first form: after a timeout the second would press twice.
+                    return match self.plugin.ask(&format!("chord {} {code}", held)).await {
+                        Err(Refused::Unsupported) => self.plugin.ask(&format!("chord {} {code}", held & !bit)).await,
+                        answer => answer,
+                    }.map(drop);
                 }
                 self.alone.set(down && held & !bit == 0);
                 return Ok(());
@@ -169,13 +180,13 @@ impl Body {
                 self.sent.borrow_mut().retain(|c| *c != code);
             }
         } else if meta_held {
-            return if down { self.plugin.ask(&format!("chord {held} {code}")).map(drop) } else { Ok(()) };
+            return if down { self.plugin.ask(&format!("chord {held} {code}")).await.map(drop) } else { Ok(()) };
         }
         self.plugin.ask_again(&format!("key {code} {}", down as u8)).await.map(drop)
     }
     /// Gives the agent's keyboard to the window and field where the user's keyboard is. For dictation.
     pub async fn follow_user(&self) -> Result<(), Refused> {
-        self.plugin.ask("follow").map(drop)
+        self.plugin.ask("follow").await.map(drop)
     }
     /// Types any text into the window that has the agent's keyboard.
     pub async fn text(&self, text: &str) -> Result<(), Refused> {
@@ -189,13 +200,13 @@ impl Body {
     }
     /// Wheel notches, positive is right and down.
     pub async fn wheel(&self, dx: i32, dy: i32) -> Result<(), Refused> {
-        self.plugin.ask(&format!("wheel {dx} {dy}")).map(drop)
+        self.plugin.ask(&format!("wheel {dx} {dy}")).await.map(drop)
     }
     /// Lets go of every key and button the agent holds. Must work after any error.
     pub async fn release(&self) {
         self.held.set(0);
         self.sent.borrow_mut().clear();
-        let _ = self.plugin.ask("release");
+        let _ = self.plugin.ask("release").await;
     }
     /// The surface for the pen. Called once, after `start`.
     pub fn glass(&self) -> Result<Glass, String> {
@@ -205,7 +216,7 @@ impl Body {
     /// DOM name of the key that is held to talk.
     pub fn talk_key(&self, key: &str) {
         if let Some(code) = keys::code(key) {
-            let _ = self.plugin.ask(&format!("talkkey {code}"));
+            let _ = self.plugin.raw(&format!("flamewake talkkey {code}"));
         }
     }
     /// Keeps the screen awake while the agent works.

@@ -160,7 +160,7 @@
   }
 
   .todo-bar:hover {
-    background: rgba(240, 239, 237, 0.035);
+    background: color-mix(in srgb, var(--text) 3.5%, transparent);
     color: var(--text);
   }
 
@@ -267,7 +267,7 @@
 
   .todo-row.is-done .todo-text {
     text-decoration: line-through;
-    text-decoration-color: rgba(240, 239, 237, 0.22);
+    text-decoration-color: color-mix(in srgb, var(--text) 22%, transparent);
   }
 
   .todo-glyph {

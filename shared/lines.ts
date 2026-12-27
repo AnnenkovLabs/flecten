@@ -210,6 +210,8 @@ export const LinesGitHubStateSchema = z.object({
   appSlug: z.string().optional(),
   botLogin: z.string().optional(),
   personLogin: z.string().optional(),
+  /** Why the last look at GitHub failed. */
+  error: z.string().optional(),
   /** Permissions the App still lacks, with the page on GitHub that grants them. */
   needs: z
     .array(

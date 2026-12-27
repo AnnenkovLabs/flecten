@@ -21,8 +21,8 @@ export interface Slip {
   show(text: string): void;
   /** The word waiting to be replaced, if the person tapped one. */
   readonly picking: boolean;
-  /** Replaces the tapped word and returns the corrected sentence. */
-  replace(word: string): string | undefined;
+  /** Replaces the tapped word: the corrected sentence, and the two words. */
+  replace(word: string): { text: string; was: string; now: string } | undefined;
   hide(): void;
   update(dt: number): void;
 }
@@ -141,11 +141,13 @@ export function createSlip(touch: Touch, picked: (word: string) => void): Slip {
     },
     replace(word) {
       if (chosen < 0) return undefined;
-      parts[chosen] = word.trim();
+      const was = parts[chosen]!;
+      const now = word.trim();
+      parts[chosen] = now;
       chosen = -1;
       left = SHOWN_SECONDS;
       redraw();
-      return parts.join("");
+      return { text: parts.join(""), was, now };
     },
     hide,
     update(dt) {

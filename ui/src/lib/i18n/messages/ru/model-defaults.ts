@@ -16,6 +16,7 @@ export default {
   "Use chat model": "Как в чате",
   "Use main model": "Основная модель",
   "Subagent models": "Модели субагентов",
+  "Role issues: {0}": ["Проблемы с ролями: ", 0],
   "Choose a default for each role. Unset roles inherit the model of the agent that starts them.":
     "Выберите модель для каждой роли. Без отдельного выбора используется модель агента, который запускает субагента.",
   "Use parent model": "Модель родителя",

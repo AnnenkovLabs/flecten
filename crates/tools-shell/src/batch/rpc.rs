@@ -5,10 +5,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use fl_base::json::stringify;
 use fl_base::{Error, Result, strings};
 use fl_events::ToolResult;
-use fl_ports::{Tool, ToolContext};
+use fl_ports::{Deadline, Tool, ToolContext};
 use serde_json::{Value, json};
 use tokio::sync::Semaphore;
-use tokio::time::Instant;
 
 use super::exchange::Call;
 use super::runner::RPC_PREFIX;
@@ -34,7 +33,7 @@ pub(super) struct Rpc {
     context: ToolContext,
     fallback: Arc<[Arc<dyn Tool>]>,
     scratch: ScratchTools,
-    deadline: Instant,
+    deadline: Arc<Deadline>,
     places: Semaphore,
     edited: Mutex<Vec<String>>,
 }
@@ -44,7 +43,7 @@ impl Rpc {
         context: ToolContext,
         fallback: Arc<[Arc<dyn Tool>]>,
         scratch: ScratchTools,
-        deadline: Instant,
+        deadline: Arc<Deadline>,
     ) -> Self {
         Self {
             context,
@@ -120,7 +119,7 @@ impl Rpc {
                 let name = name.ok_or_else(|| needs("(name: string, args?: unknown)"))?;
                 let args = params.get("args").unwrap_or(&Value::Null);
                 self.scratch
-                    .run(name, args, &self.context, self.deadline)
+                    .run(name, args, &self.context, &self.deadline)
                     .await
             }
             _ => Err(Error::invalid(format!("Unknown RPC method: {method}"))),

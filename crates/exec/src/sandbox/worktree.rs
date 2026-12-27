@@ -102,9 +102,35 @@ async fn registered(top: &Path, path: &Path) -> bool {
         .any(|known| comparable(&known.path) == wanted)
 }
 
+/// `ensure_excluded` for the repository `project` is in, found without git: the settings of a project
+/// nobody trusts yet can run programs.
+pub fn exclude_state(project: &Path) -> Result<()> {
+    let Some(top) = project.ancestors().find(|top| top.join(".git").exists()) else {
+        return Ok(());
+    };
+    let folder = top.join(".git");
+    let common_dir = if folder.is_dir() {
+        Some(folder)
+    } else {
+        crate::os_sandbox::git_folders(top).pop()
+    };
+    match common_dir.filter(|common_dir| common_dir.is_dir()) {
+        Some(common_dir) => ensure_excluded(&common_dir),
+        None => Ok(()),
+    }
+}
+
 /// Keeps the state folders of the app out of `git status` and out of commits in every worktree.
 pub fn ensure_excluded(common_dir: &Path) -> Result<()> {
-    const EXCLUDED: [&str; 2] = [".flecten/", ".flecten-scratch/"];
+    // Skills, agents, modules and the setup of worktrees are written to be shared.
+    const EXCLUDED: [&str; 6] = [
+        "**/.flecten/*",
+        "!**/.flecten/skills/",
+        "!**/.flecten/agents/",
+        "!**/.flecten/modules/",
+        "!**/.flecten/sandbox.json",
+        ".flecten-scratch/",
+    ];
     let folder = common_dir.join("info");
     let file = folder.join("exclude");
     let current = fs::read(&file).unwrap_or_default();
@@ -201,12 +227,16 @@ async fn create(repo: &LocatedRepo, new: NewWorktree) -> Result<CreatedWorktree>
         ..GitOptions::default()
     };
     let added = git(top, &args, options).await;
-    // A hook that fails after the checkout gives an error although git has the worktree.
-    if !added.ok && !registered(top, &path).await {
-        if let Some(before) = &before {
-            let args = ["update-ref", &reference, before, &base];
-            git(top, &args, GitOptions::default()).await;
-        }
+    // A hook that fails after the checkout gives an error although git has the worktree. A
+    // checkout that was cut off leaves it locked and half filled.
+    if !added.ok && (!registered(top, &path).await || half_made(&path).await) {
+        let args = ["worktree", "remove", "--force", "--force", &*folder];
+        git(top, &args, GitOptions::default()).await;
+        let args = match &before {
+            Some(before) => ["update-ref", &reference, before, &base],
+            None => ["update-ref", "-d", &reference, &base],
+        };
+        git(top, &args, GitOptions::default()).await;
         let reason = tail(&added.stderr);
         return Err(failed(format!("git worktree add failed: {reason}")));
     }
@@ -214,6 +244,13 @@ async fn create(repo: &LocatedRepo, new: NewWorktree) -> Result<CreatedWorktree>
         existed: before.is_some(),
         tree: Worktree { path, branch, base },
     })
+}
+
+/// Whether git still holds the lock it takes while it fills a new worktree.
+async fn half_made(path: &Path) -> bool {
+    let args = ["rev-parse", "--git-path", "locked"];
+    let lock = git(path, &args, GitOptions::default()).await;
+    !lock.ok || path.join(lock.text().trim()).exists()
 }
 
 /// Removes the worktree, and its branch unless the caller keeps it. The caller has decided that the

@@ -15,10 +15,14 @@ use crate::schemas::{Issue, Pull, PullFile, who};
 
 const HOUR: i64 = 3_600_000;
 const THREAD_ID_MAX: usize = 80;
+/// Far more than the turns that can still wait.
+const ORIGINS: usize = 500;
 
-/// The bot is mentioned as `@slug`, not as part of a longer word or name.
+/// The bot is mentioned as `@slug` in any case, as GitHub reads logins, and not as part of a longer
+/// word or name.
 pub fn mentions(body: &str, slug: &str) -> bool {
-    let token = format!("@{slug}");
+    let body = body.to_ascii_lowercase();
+    let token = format!("@{}", slug.to_ascii_lowercase());
     let word = |c: Option<char>| {
         c.is_some_and(|c| {
             c == '-' || c == '_' || c.is_ascii_digit() || c.is_lowercase() || c.is_uppercase()
@@ -216,16 +220,22 @@ impl Hub {
             saving.await?;
             thread = Some(row.id);
         }
-        lock(&self.origins).insert(
-            event.key.clone(),
-            Origin {
-                repo: event.repo,
-                number: event.number,
-                person: event.person,
-                reply: event.reply,
-                triage: event.triage,
-            },
-        );
+        // Kept with the event, so a turn after a restart may still answer there.
+        let origin = Origin {
+            repo: event.repo,
+            number: event.number,
+            person: event.person,
+            reply: event.reply,
+            triage: event.triage,
+        };
+        {
+            let mut data = self.app.store.data();
+            while data.origins.len() >= ORIGINS {
+                data.origins.shift_remove_index(0);
+            }
+            data.origins.insert(event.key.clone(), origin);
+        }
+        self.app.store.save().await?;
         let mut wake = Wake::new(
             LinesJournalKind::Github,
             event.from,

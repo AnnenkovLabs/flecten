@@ -228,23 +228,31 @@ impl Sidecar {
             app.pool.flush(None).await?;
             app.logs().indexed().await?;
         }
-        let is_working = app.pool.activity().iter().any(|entry| {
+        let (mut chats, mut jobs) = (0, 0);
+        for entry in app.pool.activity() {
             let peek = &entry.peek;
             let questions = peek
                 .state
                 .as_ref()
                 .and_then(|state| state.questions.as_ref());
-            peek.running
+            let is_working = peek.running
                 || peek.approvals > 0
                 || peek.jobs > 0
-                || questions.is_some_and(|questions| !questions.is_empty())
-        });
+                || questions.is_some_and(|questions| !questions.is_empty());
+            chats += usize::from(is_working);
+            jobs += peek.jobs;
+        }
+        let terminals = app.terminal().tabs();
+        let terminals = terminals.iter().filter(|tab| tab.running).count();
         let is_restartable = !is_starting()
             && !app.review.busy()
             && !app.pool.is_busy()
-            && !is_working
-            && !app.terminal().tabs().iter().any(|tab| tab.running);
+            && chats == 0
+            && terminals == 0;
         let mut reply = Map::from_iter([("restartable".to_owned(), is_restartable.into())]);
+        // What a person is told before an update cuts it off.
+        let work = json!({ "chats": chats, "tasks": jobs, "terminals": terminals });
+        reply.insert("work".into(), work);
         if let Some(schedules) = &self.runtime.schedules {
             reply.insert("scheduled".into(), schedules.holds().await?.into());
         }

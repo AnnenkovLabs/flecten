@@ -63,6 +63,7 @@ export default {
   "Repository upkeep": "Лад у репозиторії",
   "Look after GitHub for my projects from end to end. Keep track of pull requests, issues, checks, dependency updates, security alerts and releases, and tell me what needs me and why. Do the routine work yourself by the usual GitHub standards: triage, reviews, replies, labels, fixes, dependency updates, release notes. I approve, merge and publish.":
     "Стеж за GitHub моїх проєктів від початку до кінця. Відстежуй пул-реквести, задачі, перевірки, оновлення залежностей, сповіщення безпеки та релізи й кажи, що потребує моєї участі і чому. Рутину роби сам за звичними стандартами GitHub: сортування, рев'ю, відповіді, мітки, виправлення, оновлення залежностей, описи релізів. Схвалюю, зливаю й публікую я.",
+  "GitHub could not be checked: {0}": "Не вдалося перевірити GitHub: {0}",
   "GitHub permissions are missing": "Бракує дозволів GitHub",
   "Your lines cannot do everything on GitHub until the app has these permissions.":
     "Доки застосунок не має цих дозволів, ваші лінії не зможуть робити на GitHub усе.",

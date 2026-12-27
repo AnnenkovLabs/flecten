@@ -204,7 +204,13 @@ pub(super) fn build_anthropic_body(
         output_config.insert("format".into(), format);
     }
 
-    let messages = anthropic_messages(&request.messages, cache, &updates, &sent.references)?;
+    let messages = anthropic_messages(
+        &request.messages,
+        cache,
+        &updates,
+        &sent.references,
+        &runtime.base_url,
+    )?;
     let mut body = JsonObject::new();
     let mut put = |key: &str, value: Value| body.insert(key.to_owned(), value);
     put("model", api_model(request).into());

@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { tick } from "svelte";
+  import { getContext, tick } from "svelte";
+  import { type AtlasStore, atlasKey } from "../../../lib/atlas/store.svelte";
   import { flip } from "svelte/animate";
   import { placeMark } from "../../../lib/computers/status";
   import { computers } from "../../../lib/computers/store.svelte";
@@ -10,6 +11,7 @@
   import type { SettingsSectionId } from "../../../lib/settings/sections";
   import { chosenComputer, projectsOfComputer, readSidebarProjects, saveSidebarProjects, searchSidebarProjects } from "../../../lib/sidebar-projects";
   import { themeColorOverrides } from "../../../lib/theme.svelte";
+  import { headSeat, listSeat, updateSeat } from "../../../lib/themes/flexure/guest.svelte";
   import { paletteOf, type Palette } from "../../../lib/themes/flexure/light";
   import { PLACE_ICON, PLACE_LIGHT, type PlaceId, visitPlace } from "../../../lib/themes/flexure/places";
   import { readFlexure, saveFlexure } from "../../../lib/themes/flexure/preferences";
@@ -54,16 +56,19 @@
     reviewActive: boolean;
     onOpenReview: () => void;
     linesActive: boolean;
+    /** The file on screen in the IDE. */
+    openFile: string | undefined;
   }
 
   let {
     hidden, mode, onModeChange, onToggle, projects, activeTask, opening, user, onRenameUser,
     onOpenSettings, onSelectTask, onNewTask, onRenameTask, onDeleteTask, onSelectProject,
     onRemoveProject, onProjectTrust, twinActive, onOpenTwin, kanbanActive, onOpenKanban,
-    reviewActive, onOpenReview, linesActive,
+    reviewActive, onOpenReview, linesActive, openFile,
   }: Props = $props();
 
   const lines = useLines();
+  const atlas = getContext<AtlasStore>(atlasKey);
   const string = new StringEdge();
   const saved = readFlexure();
   let width = $state(saved.width);
@@ -71,13 +76,18 @@
   let folded = $state(saved.workFolded);
   let query = $state("");
   let finding = $state(false);
-  let past = $state(false);
+  let settledOpen = $state(saved.settledOpen);
+  let page = $state(25);
+  let marks = $state.raw(saved.marks);
+  /** Moves on once a minute, so a chat goes to Settled on its own while the window is open. */
+  let now = $state(Date.now());
+  $effect(() => {
+    const timer = setInterval(() => (now = Date.now()), 60_000);
+    return () => clearInterval(timer);
+  });
   let prefs = $state(readSidebarProjects());
   let search = $state<HTMLInputElement>();
   let sheet: HTMLElement;
-
-  const collapsed = $derived(hidden && mode === "agent");
-  const elsewhere = $derived(mode !== "agent");
 
   /* places */
   const current = $derived<PlaceId>(
@@ -105,6 +115,14 @@
     saveFlexure({ recent: next.filter((id) => id !== "agent") });
   });
 
+  // Buttons, focus and links take the colour of the place; a colour the person chose stays theirs.
+  $effect(() => {
+    const root = document.documentElement.style;
+    if (current === "agent") root.removeProperty("--place");
+    else root.setProperty("--place", PLACE_LIGHT[current][3]);
+    return () => root.removeProperty("--place");
+  });
+
   function palette(id: PlaceId): Palette {
     const accent = id === "agent" ? themeColorOverrides("flexure").primary : undefined;
     return accent ? paletteOf(accent) : PLACE_LIGHT[id];
@@ -120,10 +138,7 @@
   const chosen = $derived(chosenComputer(prefs.computer, computers.list.map((computer) => computer.id)));
   const shown = $derived(searchSidebarProjects(projectsOfComputer(projects, chosen), query, i18n.locale));
   const searching = $derived(Boolean(query.trim()));
-  const plan = $derived(seatChats(shown, seats, active, searching));
-  const holds = (rows: SeatRow[]): boolean =>
-    rows.some(({ project, family }) => [family.task, ...family.led].some((task) => chatKey(project, task.id) === active));
-  const pastOpen = $derived(past || holds(plan.old));
+  const plan = $derived(seatChats(shown, seats, active, searching, marks, now));
 
   $effect(() => {
     if (picked && front && picked === chatKey(front, activeTask)) picked = null;
@@ -142,19 +157,27 @@
     onSelectProject(project, id);
   }
 
+  /** The row of what is open in a place with a list of its own. */
+  const OPEN_ROW = { ide: ".tree-row.active", atlas: ".row.active, .link.is-active" } as const;
+
   $effect(() => {
-    void [active, plan, pastOpen, folded, linesActive, elsewhere];
+    void [active, plan, settledOpen, folded, linesActive, mode, atlas.current, atlas.view, openFile];
     void tick().then(() => {
-      const row = sheet?.querySelector<HTMLElement>('[data-task-active="true"], .lines-list [aria-current="page"]');
-      const head = row && folded ? row.closest(".work")?.querySelector<HTMLElement>(".work-head") : null;
-      string.hold(current === "agent" || current === "lines" ? (head ?? row ?? null) : null);
+      const row = sheet?.querySelector<HTMLElement>(
+        mode === "agent" ? '[data-task-active="true"], .lines-list [aria-current="page"]' : OPEN_ROW[mode],
+      );
+      const away = mode === "agent" && !row && plan.settled.some(({ project, family }) =>
+        [family.task, ...family.led].some((task) => chatKey(project, task.id) === active));
+      const shelf = away ? sheet?.querySelector(".settled") : row?.closest(".shelf.folded");
+      const head = shelf?.querySelector<HTMLElement>(".shelf-head");
+      const frame = head ? null : row?.closest<HTMLElement>(".chats, .shelf-rows, .tree, .at-scroll");
+      string.hold(current === mode || current === "lines" || current === "kanban" ? (head ?? row ?? null) : null, frame ?? null);
     });
   });
   $effect(() => {
     string.fold.to = Number(folded);
     clock.wake();
   });
-  $effect(() => string.show(!elsewhere));
 
   function nameAt(y: number): string | undefined {
     for (const row of sheet.querySelectorAll<HTMLElement>(".task")) {
@@ -167,6 +190,19 @@
   function fold(): void {
     folded = !folded;
     saveFlexure({ workFolded: folded });
+  }
+
+  function openSettled(): void {
+    settledOpen = !settledOpen;
+    page = 25;
+    saveFlexure({ settledOpen });
+  }
+
+  /** shortcut: marks of deleted chats stay in the profile, about 80 bytes each; prune them when a list of all chats is at hand. */
+  function mark(row: SeatRow, settled: boolean): void {
+    marks = { ...marks, [row.key]: { settled, at: new Date().toISOString() } };
+    now = Date.now();
+    saveFlexure({ marks });
   }
 
   function find(open: boolean): void {
@@ -203,7 +239,7 @@
   }
 </script>
 
-{#snippet chat(row: SeatRow)}
+{#snippet chat(row: SeatRow, settled = false)}
   {#snippet tile()}
     <ProjectTile project={row.project} onNewTask={(project) => onSelectProject(project)} {onProjectTrust} {onRemoveProject} />
   {/snippet}
@@ -213,24 +249,36 @@
     onSelect={(id) => select(row.project, id)} onRename={onRenameTask} onDelete={onDeleteTask}
     look={{
       instant: true, tile, note: note(row), attach: string.row(row.sign),
+      ...(row.sign === "rest" || row.sign === "fresh" ? { action: {
+        label: t(settled ? "Return to the list" : "Settle"), icon: settled ? "undo" as const : "check" as const,
+        run: () => mark(row, !settled),
+      } } : {}),
       tone: row.sign === "need" ? "need" : row.family.task.status === "error" ? "error" : undefined,
     }} />
 {/snippet}
 
-<FlexureString {string} {width} {collapsed} {nameAt} {onToggle} onResize={(next) => (width = next)} />
-<aside class="flexure-side" class:collapsed inert={hidden} bind:this={sheet} aria-label={t("Projects and tasks")}>
+<FlexureString {string} {width} collapsed={hidden} {nameAt} {onToggle} onResize={(next) => (width = next)} />
+<aside class="flexure-side" class:collapsed={hidden} inert={hidden} bind:this={sheet} aria-label={t("Projects and tasks")}>
   <FlexurePlaces {places} {current} {palette}>
     <input class="find" class:open={finding} bind:this={search} bind:value={query} type="text" spellcheck="false"
       tabindex={finding ? 0 : -1} aria-hidden={!finding} aria-label={t("Search tasks")} onkeydown={searchKey}
       onblur={() => { if (!query) finding = false; }} />
-    {#if !linesActive}
+    {#if mode === "ide"}
+      <div class="head-guest" {@attach headSeat.offer}></div>
+    {:else if mode === "atlas"}
+      <button type="button" aria-label={t("Search")} data-tooltip={t("Search")} onclick={() => (atlas.searching = true)}><Icon name="search" size={17} /></button>
+      <button type="button" aria-label={t("New page")} data-tooltip={t("New page")} onclick={() => void atlas.draft({})}><Icon name="edit" size={17} /></button>
+    {:else if !linesActive}
       <button type="button" aria-label={t("Search tasks")} aria-pressed={finding} data-tooltip={t("Search tasks")}
         onpointerdown={(event) => event.preventDefault()} onclick={() => find(!finding)}><Icon name={finding ? "x" : "search"} size={17} /></button>
       <button type="button" aria-label={t("New task")} data-tooltip={t("New task")} onclick={onNewTask}><Icon name="edit" size={17} /></button>
     {/if}
   </FlexurePlaces>
 
-  {#if linesActive}
+  <div class="guest" class:atlas={mode === "atlas"} data-mode={mode} hidden={mode === "agent"} {@attach listSeat.offer} {@attach string.list}></div>
+  {#if mode !== "agent"}
+    <!-- The place brings its own list. -->
+  {:else if linesActive}
     <div class="chats is-lines" {@attach string.list}><LinesList /></div>
   {:else}
     {#if computers.any}
@@ -242,32 +290,37 @@
       {:else}
         {#if searching && !plan.work.length}<p class="none" role="status">{t("No results")}</p>{/if}
       {/each}
-      {#if plan.old.length && !pastOpen}
-        <button class="stack" type="button" aria-label={t("Show {0} chats", [plan.old.length])} data-tooltip={t("Show {0} chats", [plan.old.length])}
-          onclick={() => (past = true)}>
-          {#each plan.old.slice(0, 7) as row, index (row.key)}
-            <i style:width={`${Math.min(92, 18 + row.family.task.title.length * 2.1)}%`} style:opacity={0.34 * (1 - index / 8)}></i>
-          {/each}
-        </button>
-      {:else if plan.old.length}
-        <div class="old">
-          {#each plan.old as row (row.key)}<div class="seat" data-sign={row.sign}>{@render chat(row)}</div>{/each}
-        </div>
-      {/if}
     </div>
     {#if plan.work.length}
-      <section class="work" class:folded {@attach string.group}>
-        <button class="work-head" type="button" aria-expanded={!folded} onclick={fold}>
+      <section class="shelf work" class:folded {@attach string.group}>
+        <button class="shelf-head" type="button" aria-expanded={!folded} onclick={fold}>
           <span class="turn"><Icon name="chevron-down" size={15} /></span>{t("At work")}<span class="number">{plan.work.length}</span>
         </button>
-        <div class="work-rows" inert={folded}>
+        <div class="shelf-rows" inert={folded}>
           <div>
             {#each plan.work as row (row.key)}<div class="seat" data-sign="work" animate:flip={settle}>{@render chat(row)}</div>{/each}
           </div>
         </div>
       </section>
     {/if}
+    {#if plan.settled.length}
+      <section class="shelf settled" class:folded={!settledOpen}>
+        <button class="shelf-head" type="button" aria-expanded={settledOpen} onclick={openSettled}>
+          <span class="turn"><Icon name="chevron-down" size={15} /></span>{t("Settled")}<span class="number">{plan.settled.length}</span>
+        </button>
+        <div class="shelf-rows" inert={!settledOpen} {@attach string.wake}>
+          <div>
+            {#if settledOpen}
+              {#each plan.settled.slice(0, page) as row (row.key)}<div class="seat" data-sign="rest">{@render chat(row, true)}</div>{/each}
+              {#if plan.settled.length > page}<button class="more" type="button" onclick={() => (page += 25)}>{t("Show more")}</button>{/if}
+            {/if}
+          </div>
+        </div>
+      </section>
+    {/if}
   {/if}
+
+  <div class="update-guest" {@attach updateSeat.offer}></div>
 
   <div class="foot">
     {#each shortcuts as entry (entry.id)}

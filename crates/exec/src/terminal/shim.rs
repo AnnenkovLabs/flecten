@@ -57,6 +57,7 @@ fn spec(command: &str, args: &[String], host: &Host<'_>) -> Result<CommandLine> 
         program: processor,
         args,
         verbatim: true,
+        script: None,
     })
 }
 

@@ -1,6 +1,7 @@
 import type { InlineImage } from "../../../../shared/inline-images";
 import type { LinesMessageOrigin } from "../../../../shared/lines";
 import type { ContextReference } from "../composer/context-types";
+import { takeHandedDraft } from "../composer/drafts.svelte";
 import { promptAttachments } from "../composer/images";
 import type { SendMode } from "../composer/types";
 import { requestAgent, sendAgent } from "../desktop";
@@ -34,15 +35,17 @@ export function followUp(
   const type = mode === "steer" ? "steer" : "queue.add";
   const { text, attachments, contexts, inlineImages, origin, voiceShare } = message;
   const extra = promptAttachments(attachments, contexts, inlineImages);
+  const giveBack = takeHandedDraft(id);
   if (origin && type === "steer") Object.assign(extra, { origin });
   if (voiceShare) Object.assign(extra, { voiceShare });
   requestAgent({ type, sessionId: id, id: uniqueId("q"), text, ...extra }, 10_000)
     .then((response) => {
       if (sessionId() === id && view.generation === generation) view.attach(response.state);
     })
-    .catch((error: unknown) =>
-      toast.error(t("Message was not queued: {0}", [errorMessage(error)])),
-    );
+    .catch((error: unknown) => {
+      giveBack?.();
+      toast.error(t("Message was not queued: {0}", [errorMessage(error)]));
+    });
 }
 
 interface RunRequest extends Outgoing {
@@ -59,9 +62,18 @@ interface RunRequest extends Outgoing {
 /** Shows the message and asks the core to run it, after a pending model choice has landed. */
 export function dispatchRun(request: RunRequest): boolean {
   const { view, models, sessionId, text, continuation, origin, voiceShare } = request;
-  const clientId = continuation ? view.beginContinuation() : view.begin(text, request.inlineImages);
+  const giveBack = takeHandedDraft(sessionId);
+  // A refusal before the composer has cleared leaves the draft where it is.
+  let cleared = false;
+  const refused = giveBack && (() => cleared && giveBack());
+  const clientId = continuation
+    ? view.beginContinuation()
+    : view.begin(text, request.inlineImages, refused);
   const dispatch = (): boolean => {
-    if (!request.current()) return false;
+    if (!request.current()) {
+      giveBack?.();
+      return false;
+    }
     const sent = sendAgent({
       type: "run",
       prompt: text,
@@ -83,7 +95,12 @@ export function dispatchRun(request: RunRequest): boolean {
       );
     return sent;
   };
-  if (!models.pending(sessionId)) return dispatch();
+  if (!models.pending(sessionId)) {
+    const sent = dispatch();
+    cleared = true;
+    return sent;
+  }
+  cleared = true;
   void models.ready(sessionId).then(dispatch);
   return true;
 }

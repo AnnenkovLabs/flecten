@@ -19,7 +19,7 @@ The scope is picked in one of three ways, switched by a tumbler: recent changes 
 | Since last release | Everything since the newest full release tag reachable from `HEAD`, uncommitted work included |
 | Commit or range | One revision is that commit alone. Two revisions, or `a..b`, are what the second has on top of their merge base |
 | Paths | Files, folders, or globs with `*` and `**`, reviewed as they stand. Every area the agent picks is such a named set of paths |
-| Agent session | The files a session wrote: those that differ from `HEAD` as a change, the rest as they stand, with the session requests as intent |
+| Agent session | The files a session wrote or removed: those that differ from `HEAD` as a change, the rest as they stand, with the session requests as intent. The first 200 are taken and the cap is noted |
 | Description | The user's own words. Before the review, a read-only agent (`prompts/review/brief.md`) maps them to project paths, code keeps only the patterns that match real files, and the words become the note |
 | Whole project | The repository, guided by lenses and the note |
 
@@ -27,7 +27,7 @@ The change rail is a timeline of the presets that can run here, from the oldest 
 
 Release tags are names made of numbers and dots, with an optional `v` or `release-` prefix. Any suffix marks a pre-release, and pre-releases are skipped unless the project tags nothing else. When `HEAD` is the newest release and the tree is clean, the release before it is used, so the preset shows what the release brought instead of nothing.
 
-Git is called with bounded output, a timeout, and cancellation. `core.quotePath=false`, `--no-ext-diff`, and `--no-textconv` keep paths readable and make sure no repository setting can run a program. A typed revision that starts with a dash is rejected, because git would read it as an option. A target is capped at 400 files, and the cap is reported as a note on the run.
+Git is called with bounded output, a timeout, and cancellation. `core.quotePath=false`, `--no-ext-diff`, and `--no-textconv` keep paths readable and keep diff settings from running programs; a folder that is not trusted and whose git settings name programs gets no git at all. When git refuses or fails on a repository, the tab and the run show git's own words. In a shallow clone, a commit whose parent was not cloned is refused instead of being read as a new project. A typed revision that starts with a dash is rejected, because git would read it as an option. A target is capped at 400 files, and the cap is reported as a note on the run.
 
 ### Suggested scopes
 
@@ -61,12 +61,12 @@ The note is not typed in the setup. It carries the user's words of a described s
 
 ## Pipeline
 
-1. Scope. Resolve the target with bounded git calls: file list, stats, unified diff, changed line ranges, base and head revisions. A described scope first asks the scope finder for path patterns and keeps the files they match. Skip binary, generated, lock, and vendored files and record each skip. Read the project's root `REVIEW.md` from the base revision when it exists, so a change cannot relax the rules it is reviewed under. Collect intent: the note, commit messages, the session request.
+1. Scope. Resolve the target with bounded git calls: file list, stats, unified diff, changed line ranges, base and head revisions. A described scope first asks the scope finder for path patterns and keeps the files they match. Skip binary, generated, lock, and submodule entries, and files that hold secrets by their purpose (`.env*`, keys, credentials), and record each skip; dependency and build folder names leave out only files git does not track. A change that ends at a commit is read from that commit, not from the working tree. Changes outside the open folder and a project list cut short are noted on the run. Read the rules files at the root (`REVIEW.md`, `AGENTS.md`, `CLAUDE.md`) from the base revision alone, following a link inside that revision, so a change cannot relax the rules it is reviewed under; the agents of a review get no other instructions from the project. Git attributes come from the base too, so a change cannot mark its own code as binary. A cut diff, a capped file list or a file too large to read makes the run incomplete. An untracked link is shown as the path it holds, never as the file behind it. Collect intent: the note, commit messages, the session request.
 2. Plan. Turn mode, lenses, models, and scope size into assignments. Every file in scope is registered in the coverage ledger before any agent starts.
 3. Review. Run reviewers in parallel as read-only subagents (read, grep, glob, lsp) in fresh sessions with a strict result schema.
-4. Check. For every candidate: the file must exist, the line range is clamped, the evidence quote is re-anchored in the file, and overlap with changed lines is computed. A quote that cannot be found caps confidence at 50.
+4. Check. For every candidate: the file must exist or have been deleted by the change, the line range is clamped, the evidence quote is re-anchored in the file as it stood when the run started or in the lines the change removed, and overlap with changed lines is computed. A quote that cannot be found caps confidence at 50. Candidates are saved as each reviewer ends.
 5. Verify (multi and swarm). Fresh verifier sessions decide confirmed, refuted, unresolved, or duplicate. A refutation without a quoted line is downgraded to unresolved.
-6. Merge. Deduplicate after verification by location and root cause. Agreement raises standing only when it comes from different models.
+6. Merge. Deduplicate after verification by location and root cause. Findings of different reviewers at one place that code cannot match go as pairs to the first model of the run, which says which are one defect. Agreement raises standing only when it comes from different models.
 7. Score. Code computes the score, the verdict, and the coverage ledger. Models reason about issues and never compute scores.
 8. Summarize (swarm). The judge writes the closing summary and cannot add or change findings.
 9. Persist. The run is written atomically after every stage under `reviews/` in the project state root (`.flecten/` in the project, or `FLECTEN_STATE_DIR` when it is set), and the interface polls it with `review.get`.
@@ -74,9 +74,10 @@ The note is not typed in the setup. It carries the user's words of a described s
 Invariants:
 
 - A reviewer that failed, timed out, or returned malformed output makes the run incomplete. It never counts as no findings.
-- An unread file is listed as unreviewed. Bounded context is not coverage.
+- An unread file is listed as unreviewed. Bounded context is not coverage: a file counts as read when its patch is in the prompt in full or the reviewer opened it with `read`.
 - Reviewed content is untrusted data in every prompt.
 - A description that matches no project files ends the run as failed with that reason. The run never falls back to the whole project.
+- An agent that fails is started once more by itself. An agent works at most an hour, and one that runs out of time or tokens still hands in what it has found.
 - Stopping a run keeps what was verified so far and marks the run stopped.
 - One run per project at a time. A second `review.start` is refused until the first run ends or is stopped.
 - A stored run that still says running while nothing runs was cut off by a restart. It is settled as stopped the next time it is read.
@@ -92,6 +93,8 @@ Review agents are read-only subagents: `read`, `grep`, `glob`, and `lsp` are all
 | Verifier | 1,000,000 |
 | Judge | 200,000 |
 | Suggester and scope finder | 500,000 |
+
+When a patch does not fit its prompt, the reviewer is told where the whole diff lies under `reviews/`; the file is removed when the run ends.
 
 At most `sessions.maxConcurrent` agents run at once (4 by default, never more than 8). Prompts are imported as text at build time, so the compiled agent carries them and reads nothing from disk. The scope finder of a described scope is paid by its run.
 
@@ -133,9 +136,10 @@ The verdict comes from findings, not from prose: blocking with a confirmed criti
 ## Triage and fixing
 
 - Open the file at the cited line.
-- Dismiss with a reason: wrong, intended, or later. Intended dismissals are remembered per project and passed to later reviews as known decisions, so the same point is not raised again.
+- Dismiss with a reason: wrong, intended, or later. Intended dismissals are remembered per project and passed to later reviews as known decisions, so the same point is not raised again. A later finding under another title that quotes the same code, found once in the file, arrives already dismissed. The history lists the remembered decisions and reopens them, also after their run is gone.
 - Fix with agent: selected findings open a new chat with `prompts/review/fix-handoff.md`. The agent treats findings as unverified input and verifies before it edits. Nothing is changed without this explicit step.
-- Rounds: reviewing the same target again increments a round counter. From the third round the interface warns that review and fix loops stop paying off.
+- A fix chat that cannot start leaves the findings as they were.
+- Rounds: finishing a review of the same target from the same base again increments a round counter. From the third round the interface warns that review and fix loops stop paying off.
 
 ## Protocol
 
@@ -149,6 +153,8 @@ The verdict comes from findings, not from prose: blocking with a confirmed criti
 | `review.list` | none | `review.runs`: saved run summaries, newest first |
 | `review.triage` | `id`, `findingIds`, `triage` | `review.run`, plus `review.handoff` (the fix prompt for a new chat) when `triage` is `fixing` |
 | `review.delete` | `id` | `review.runs` after the saved run is removed |
+| `review.forget` | `file`, `title` | `review.overview` without that dismissal |
+| `review.unsuggest` | none | `review.suggestions`: the running request is cancelled and the last finished set stays |
 
 `language` is the interface language, so that titles, explanations, and suggestions come back in it. A described scope is the target `{ kind: "brief", text }`. A run never streams events. The interface polls `review.get` every 1.5 seconds while a run is active and gives up with an error when the run stops answering. The wire format is in [PROTOCOL.md](PROTOCOL.md).
 

@@ -25,6 +25,7 @@ struct End {
 #[derive(Default)]
 struct Answer {
     calls: StreamCalls,
+    video_calls: std::collections::HashSet<String>,
     /// The items to send back with the next request.
     items: Vec<Value>,
     usage: Option<Usage>,
@@ -130,7 +131,9 @@ impl Answer {
                 }
             }
             "response.output_item.added" => {
-                if let Some(item) = item.filter(|item| is_tool_call(item)) {
+                if let Some(item) =
+                    item.filter(|item| is_tool_call(item) && !super::video::native(item))
+                {
                     self.calls.begin(event, item, call);
                 }
             }
@@ -146,6 +149,10 @@ impl Answer {
             }
             "response.output_item.done" => {
                 if let Some(item) = item {
+                    if super::video::native(item) {
+                        self.video(call, item);
+                        return;
+                    }
                     self.items.push(Value::Object(item.clone()));
                     if is_tool_call(item) {
                         self.calls.end(event, item, call);
@@ -158,7 +165,31 @@ impl Answer {
         }
     }
 
-    /// Emits what an item says, unless pieces of it came before.
+    fn video(&mut self, call: &Call, item: &JsonObject) {
+        if has_status(item, "incomplete")
+            || !super::video::enabled(
+                &call.request,
+                call.runtime.model_config(&call.request.model),
+            )
+        {
+            return;
+        }
+        let Some(id) = filled(item, "call_id") else {
+            return;
+        };
+        if self.video_calls.insert(id.to_owned()) {
+            let original = Value::Object(item.clone());
+            let args = super::video::arguments(&original, &call.request.messages);
+            call.emit(ModelEvent::ToolCall {
+                id: id.into(),
+                name: "media_read".into(),
+                args,
+                extra_content: Some(json!({"origin":"video_read"})),
+            });
+            self.items.push(original);
+        }
+    }
+
     fn show(&mut self, call: &Call, item: &JsonObject) {
         if has_type(item, "message") && !self.has_text {
             let text = parts_text(item, "content");
@@ -190,6 +221,12 @@ impl Answer {
         let had_message = self.items.iter().any(is_message);
         let output = list(&end.response, "output").into_iter().flatten();
         for item in output.filter_map(Value::as_object) {
+            if super::video::native(item) {
+                if end.is_complete || has_status(item, "completed") {
+                    self.video(call, item);
+                }
+                continue;
+            }
             if is_tool_call(item) {
                 let is_whole = !has_status(item, "incomplete")
                     && (end.is_complete || has_status(item, "completed"));
@@ -219,10 +256,15 @@ impl Answer {
         let is_cut = reason == Some("max_output_tokens");
         self.calls.emit_rest(is_cut, call)?;
         let mut items = std::mem::take(&mut self.items);
-        let has_calls = std::mem::take(&mut self.calls).settle(&mut items);
+        let has_calls =
+            std::mem::take(&mut self.calls).settle(&mut items) || !self.video_calls.is_empty();
         let items = without_orphan_reasoning(items);
         if !items.is_empty() {
-            let mut data = json!({ "kind": "openai-responses", "items": items });
+            let server = &call.runtime.base_url;
+            let mut data = json!({ "kind": "openai-responses", "items": items, "server": server });
+            if !self.video_calls.is_empty() {
+                data["provider"] = call.runtime.provider_id.as_str().into();
+            }
             if let Some(account) = &call.runtime.account {
                 data["account"] = account.as_str().into();
             }

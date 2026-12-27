@@ -102,6 +102,9 @@ const env = {
   FLECTEN_CWD: cwd,
   FLECTEN_CONFIG: configPath,
   FLECTEN_PROFILE: profileDir,
+  // The trial key and the Twin stay out of the person's own keychain and library.
+  FLECTEN_SECRET_BACKEND: "file",
+  FLECTEN_TWIN_HOME: join(home, "twin"),
   HOME: home,
   XDG_CONFIG_HOME: join(home, "config"),
   XDG_CACHE_HOME: join(home, "cache"),

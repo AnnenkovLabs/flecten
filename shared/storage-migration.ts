@@ -10,11 +10,13 @@ export const StorageMigrationStateSchema = z.object({
   currentPath: z.string().optional(),
   backups: z.array(z.string()),
   error: z.string().optional(),
+  /** A record of the migration that cannot be read any more. */
+  damaged: z.object({ path: z.string(), canRepair: z.boolean() }).optional(),
 });
 
 export type StorageMigrationState = z.infer<typeof StorageMigrationStateSchema>;
 export type StorageMigrationEvent = { type: "storage.migration"; migration: StorageMigrationState };
 export type StorageMigrationCommand = {
-  type: "storage.migrate" | "storage.accept" | "storage.status";
+  type: "storage.migrate" | "storage.accept" | "storage.status" | "storage.repair";
   requestId?: string;
 };

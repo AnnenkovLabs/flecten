@@ -279,4 +279,20 @@ async fn redirects_are_followed_shown_or_refused() {
     );
     assert!(!error.retry().allowed);
     assert_eq!(server.requests().len(), 4);
+
+    let near = get(Redirect::SameHost).await.expect("an answer");
+    assert_eq!(near.text().await.expect("text"), "arrived");
+    let away =
+        Server::new(|_| Reply::Whole(307, &[("location", "http://localhost:1/")], String::new()))
+            .await;
+    let request = HttpRequest {
+        redirect: Redirect::SameHost,
+        ..HttpRequest::get(&away.url)
+    };
+    let error = failure(send(ProviderFetchOptions::default(), request).await);
+    assert!(
+        error.message.ends_with("redirected to another host"),
+        "{error}"
+    );
+    assert_eq!(away.requests().len(), 1);
 }

@@ -90,11 +90,12 @@ impl Hub {
         Ok(parts.join("\n\n"))
     }
 
-    async fn pull_view(&self, repo: &str, n: i64) -> Result<String> {
+    async fn pull_view(&self, repo: &str, n: i64, chat: &str) -> Result<String> {
         let path = format!("/repos/{repo}/pulls/{n}");
         let Some(pull) = self.get::<Pull>(repo, &path).await? else {
             return Ok("Not found.".to_owned());
         };
+        self.saw_head(chat, repo, n, &pull.head.sha);
         let path = format!("/repos/{repo}/pulls/{n}/reviews?per_page=100");
         let reviews: Vec<Review> = self.list(repo, &path).await?;
         let path = format!("/repos/{repo}/pulls/{n}/comments?per_page=100");
@@ -154,14 +155,18 @@ impl Hub {
         Ok(parts.join("\n\n"))
     }
 
-    pub(crate) async fn read(&self, repo: &str, a: &Args) -> Result<String> {
+    pub(crate) async fn read(&self, repo: &str, a: &Args, chat: &str) -> Result<String> {
         match a.operation {
             Operation::Search => self.search(repo, need(a.query.as_deref(), "query")?).await,
             Operation::Issue => self.issue_view(repo, need(a.number, "number")?).await,
-            Operation::Pull => self.pull_view(repo, need(a.number, "number")?).await,
+            Operation::Pull => self.pull_view(repo, need(a.number, "number")?, chat).await,
             Operation::Diff => {
                 let number = need(a.number, "number")?;
                 let path = format!("/repos/{repo}/pulls/{number}");
+                // Before the diff: a push between the two leaves the older head.
+                if let Some(pull) = self.get::<Pull>(repo, &path).await? {
+                    self.saw_head(chat, repo, number, &pull.head.sha);
+                }
                 let accept = Some("application/vnd.github.diff");
                 let diff = self.text(repo, &path, accept).await?;
                 let total = utf16::len(&diff);

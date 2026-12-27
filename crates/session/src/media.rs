@@ -56,7 +56,7 @@ fn assert_media<'a>(
         } else {
             listed.iter().any(|one| one == modality)
         };
-        if !taken {
+        if !(taken || part.at_seconds.is_some() && listed.iter().any(|item| item == "video")) {
             let name = part.name.as_deref().unwrap_or(&part.media_type);
             return Err(Error::invalid(format!(
                 "The current model does not accept the saved {modality} attachment {name}. Select a compatible model before continuing."
@@ -128,13 +128,19 @@ async fn load(
             inline_source: request.inline_source,
             cwd: options.cwd.clone(),
             describe_images: options.vision.is_some(),
+            audio_types: options.audio_types.clone(),
             modalities: options.modalities.as_deref().cloned(),
         },
     )
     .await?;
     let media = match &options.save_media {
         Some(save) if !loaded.parts.is_empty() => {
-            save(session_id.clone(), loaded.parts.clone()).await?
+            save(
+                session_id.clone(),
+                loaded.parts.clone(),
+                fl_events::attachment::MAX_ATTACHMENT_FILES,
+            )
+            .await?
         }
         _ => Vec::new(),
     };
@@ -157,6 +163,7 @@ async fn load(
         }
     });
     let snapshot = AttachmentSnapshot {
+        recordings: Some(loaded.recordings).filter(|v| !v.is_empty()),
         media: media.clone(),
         blocks: blocks.clone(),
         entries: Some(entries.collect()),
@@ -192,7 +199,12 @@ pub(crate) fn save_tool_media(options: Arc<SessionOptions>, session_id: &str) ->
             let save = options.save_media.as_ref().ok_or_else(|| {
                 Error::invalid("Tool media requires durable session attachment storage")
             })?;
-            save(session_id, parts).await
+            let limit = if parts.iter().all(|part| part.at_seconds.is_some()) {
+                fl_events::attachment::MAX_VIDEO_FILES
+            } else {
+                fl_events::attachment::MAX_TOOL_FILES
+            };
+            save(session_id, parts, limit).await
         })
     })
 }

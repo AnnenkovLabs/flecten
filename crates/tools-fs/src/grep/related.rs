@@ -55,7 +55,7 @@ async fn candidates(scope: &Scope, words: &str, context: &ToolContext) -> Result
         multiline: false,
         walked: true,
     };
-    let (hits, _) = scope.search(pattern, options, context).await?;
+    let (hits, ..) = scope.search(pattern, options, context).await?;
     let mut found: Vec<(f64, String)> = hits
         .into_iter()
         .map(|hit| {

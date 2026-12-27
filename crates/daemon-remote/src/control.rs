@@ -32,7 +32,7 @@ use crate::listener::Listener;
 use crate::notifications::Notifications;
 use crate::routes::Routes;
 use crate::server::hub::{HubHooks, LinkHub};
-use crate::storage::Storage;
+use crate::storage::{Config, Storage};
 
 /// What remote control gets from the daemon.
 pub struct RemoteOptions {
@@ -169,7 +169,10 @@ impl RemoteControl {
             self.storage.change(&RemoteSettingsPatch::default()).await?;
         }
         let mut running = self.changes.lock().await;
-        self.start_listener(&mut running).await
+        let blocked = self.open_listener(&mut running).await?;
+        self.hold_awake(&mut running);
+        self.routes.configure(blocked).await;
+        Ok(())
     }
 
     fn listener(&self) -> Listener {
@@ -193,7 +196,8 @@ impl RemoteControl {
         }
     }
 
-    async fn start_listener(&self, running: &mut Running) -> Result<()> {
+    /// Listens when remote control is on; true when the port was taken.
+    async fn open_listener(&self, running: &mut Running) -> Result<bool> {
         let config = self.storage.config();
         if config.enabled {
             tokio::fs::create_dir_all(self.options.profile.join("projectless")).await?;
@@ -207,31 +211,49 @@ impl RemoteControl {
                 Err(error) if error.kind() == std::io::ErrorKind::AddrInUse => {}
                 Err(error) => return Err(error.into()),
             }
-            if config.keep_awake {
-                let registry = Arc::clone(&self.options.context.registry);
-                keep_awake(registry, running.awake.clone());
-            }
         }
-        let blocked = config.enabled && running.server.is_none();
-        self.routes.configure(blocked).await;
-        Ok(())
+        Ok(config.enabled && running.server.is_none())
     }
 
-    async fn stop_listener(&self, running: &mut Running) {
+    fn hold_awake(&self, running: &mut Running) {
         running.awake.abort(fl_base::Error::cancelled());
         running.awake = Abort::new();
+        let config = self.storage.config();
+        if config.enabled && config.keep_awake {
+            let registry = Arc::clone(&self.options.context.registry);
+            keep_awake(registry, running.awake.clone());
+        }
+    }
+
+    async fn close_listener(&self, running: &mut Running) {
         self.notifications.stop();
         self.devices.close();
         if let Some(server) = running.server.take() {
-            tokio::join!(server.stop(), self.routes.stop());
-        } else {
-            self.routes.stop().await;
+            server.stop().await;
         }
+    }
+
+    /// Restarts only what a change of the settings is about: phones stay connected, and a quick
+    /// tunnel, which gets a new address on every start, keeps running.
+    async fn apply(&self, running: &mut Running, before: &Config) -> Result<()> {
+        let config = self.storage.config();
+        let moved =
+            (before.enabled, before.port, before.lan) != (config.enabled, config.port, config.lan);
+        if moved || running.server.is_none() {
+            self.close_listener(running).await;
+            self.open_listener(running).await?;
+        }
+        self.hold_awake(running);
+        self.routes
+            .configure(config.enabled && running.server.is_none())
+            .await;
+        Ok(())
     }
 
     pub async fn stop(&self) {
         let mut running = self.changes.lock().await;
-        self.stop_listener(&mut running).await;
+        running.awake.abort(fl_base::Error::cancelled());
+        tokio::join!(self.close_listener(&mut running), self.routes.stop());
         self.streams.close();
         self.storage.close().await;
     }
@@ -239,15 +261,18 @@ impl RemoteControl {
     async fn change(&self, patch: RemoteSettingsPatch) -> Result<()> {
         let mut running = self.changes.lock().await;
         let registry = &self.options.context.registry;
-        // An owned AppImage host can take over after a unit pointing at a vanished mount failed.
-        let restore =
-            patch.background == Some(true) && is_app_image() && (self.options.hello)().owned;
+        // An owned host takes over after the service was lost: an AppImage unit that pointed at a
+        // vanished mount, or a Windows task that the installer of an update ended.
+        let restore = patch.background == Some(true)
+            && (is_app_image() || cfg!(windows))
+            && (self.options.hello)().owned;
         let wanted = patch
             .background
             .filter(|background| *background != self.storage.config().background || restore);
         if wanted.is_some() {
             registry.prepare_restart().await?;
         }
+        let before = self.storage.config();
         let done = async {
             let bootout = match wanted {
                 Some(enabled) => {
@@ -258,8 +283,7 @@ impl RemoteControl {
             };
             self.storage.change(&patch).await?;
             let Some(enabled) = wanted else {
-                self.stop_listener(&mut running).await;
-                return self.start_listener(&mut running).await;
+                return self.apply(&mut running, &before).await;
             };
             self.emit();
             let handoff = Arc::clone(&self.options.handoff);

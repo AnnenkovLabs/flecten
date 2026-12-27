@@ -2,24 +2,25 @@
 
 use fl_base::hash::sha256_hex;
 use fl_base::strings::trim;
-use fl_base::utf16;
+use fl_base::{time, utf16};
 use fl_proto_services::twin::{TwinEpisode, TwinSourceId};
-use fl_twin_data::SourceMessage;
+use fl_twin_data::{SourceMessage, clip_words};
 
 use crate::answer::cleaned;
 
 /// Units of the work around the words.
 const CONTEXT: usize = 4000;
 
-/// The words of the user with the work around them. Nothing when they teach nothing: known ones,
-/// words with a credential, and short words without any work before them. After work, even "no"
+/// The words of the user, without credentials, with the work around them. Nothing when they teach
+/// nothing: known ones, and short words without any work before them. After work, even "no"
 /// means something.
 pub(crate) fn episode_message(
     episode: &TwinEpisode,
     secrets: &[String],
     processed: &[String],
 ) -> Option<SourceMessage> {
-    let text = trim(&episode.text);
+    let said = clip_words(&cleaned(&episode.text, secrets));
+    let text = trim(&said);
     let around = |value: &Option<String>| {
         let value = value.as_deref().filter(|value| !trim(value).is_empty())?;
         Some(cleaned(utf16::tail(value, CONTEXT), secrets))
@@ -27,7 +28,7 @@ pub(crate) fn episode_message(
     let before = around(&episode.before);
     let preceding_assistant = around(&episode.preceding_assistant);
     let has_work = before.is_some() || preceding_assistant.is_some();
-    if text.is_empty() || !has_work && utf16::len(text) < 12 || cleaned(text, secrets) != text {
+    if text.is_empty() || !has_work && utf16::len(text) < 12 {
         return None;
     }
     let digest = match &before {
@@ -49,6 +50,7 @@ pub(crate) fn episode_message(
         preceding_assistant,
         before,
         after: around(&episode.after),
+        said_at: Some(time::now_ms()),
     })
 }
 
@@ -69,5 +71,8 @@ mod tests {
         assert!(episode_message(&said, &[], &[]).is_none());
         said.before = Some("edit: path=a.css".to_owned());
         assert_eq!(episode_message(&said, &[], &[]).unwrap().text, "ужас");
+        said.text = "color token: всегда accent".to_owned();
+        let kept = episode_message(&said, &[], &[]).unwrap().text;
+        assert!(kept.starts_with("color token: ") && !kept.contains("accent"));
     }
 }

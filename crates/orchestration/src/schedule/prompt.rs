@@ -18,6 +18,8 @@ const LATE_MS: i64 = 120_000;
 pub(crate) enum News {
     Monitor(MonitorReport),
     Job(Box<JobView>),
+    /// Its id and whether it did the task.
+    Subagent(String, bool),
 }
 
 fn scheduled(entry: &ScheduleEntry, now: i64) -> String {
@@ -51,6 +53,13 @@ fn job_news(job: &JobView) -> String {
     )
 }
 
+fn subagent_news(id: &str, ok: bool) -> String {
+    let end = if ok { "finished" } else { "failed" };
+    format!(
+        "## Subagent {end}\n\n- Subagent identifier: {id}\n\nRead its result with the `task` tool, operation wait."
+    )
+}
+
 fn monitor_news(report: &MonitorReport) -> String {
     let job = &report.job;
     let mut lines = vec![
@@ -81,6 +90,7 @@ pub(crate) fn wake_prompt(entries: &[ScheduleEntry], news: &[News], now: i64) ->
     parts.extend(entries.iter().map(|entry| scheduled(entry, now)));
     parts.extend(news.iter().map(|news| match news {
         News::Job(job) => job_news(job),
+        News::Subagent(id, ok) => subagent_news(id, *ok),
         News::Monitor(report) => monitor_news(report),
     }));
     parts.join("\n\n")

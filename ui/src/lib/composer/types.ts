@@ -41,9 +41,14 @@ export interface QueuedMessage {
   contexts?: ContextReference[];
 }
 
+/** Saves the new words of a waiting message. `null` holds it back and answers with what lets it go. */
+export type EditQueued = (id: string, text: string | null) => unknown;
+
 export type AttachmentKind = HistoryAttachment["kind"];
 
 export interface Attachment extends HistoryAttachment {
   path?: string;
   previewUrl?: string;
+  /** Still being read or sent to the chat's computer. */
+  pending?: boolean;
 }

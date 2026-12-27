@@ -28,6 +28,13 @@ test("native multi-tab terminal works in IDE and Agent views with zero shortcut 
     await page.keyboard.press("Enter");
     await expect(firstHost).toContainText("TAB_ONE_NATIVE_OK", { timeout: 10_000 });
 
+    // Pasting puts the text of the clipboard at the prompt.
+    await app.evaluate(({ clipboard }) => clipboard.writeText("printf 'PASTED_%s' OK"));
+    await page.keyboard.press("ControlOrMeta+v");
+    await expect(firstHost).toContainText("PASTED_%s");
+    await page.keyboard.press("Enter");
+    await expect(firstHost).toContainText("PASTED_OK");
+
     // Shell shortcuts must NOT trigger IDE Quick Open or New File while terminal is focused.
     await page.keyboard.press("Control+p");
     await expect(page.locator(".quick-open")).toHaveCount(0);

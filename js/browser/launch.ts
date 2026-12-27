@@ -33,11 +33,15 @@ function camoufoxEnv(addons: string[]): Record<string, string> {
   return { ...env, CAMOU_CONFIG_1: JSON.stringify(config) };
 }
 
-/** Without `live` the browser starts clean. */
+/**
+ * Without `live` the browser starts clean. `loopback`: a Chrome for development takes any
+ * certificate from this computer itself; every other address is still checked.
+ */
 export async function launchEngine(
   kind: Engine["kind"],
   { path: executablePath, addons, extensions }: EngineParts,
   live?: LiveChrome,
+  loopback = false,
 ): Promise<Engine> {
   // Loaded on first use: it is large and most runs never open a browser.
   const { chromium, firefox } = await import("playwright-core");
@@ -47,7 +51,11 @@ export async function launchEngine(
     const env = camoufoxEnv(live ? addons : []);
     return { kind, browser: await firefox.launch({ ...options, env }), ...loaded };
   }
-  const chrome = { ...options, ...(live ? CHROME_EXTENSION_LAUNCH : {}) };
+  const args = [
+    ...(live ? CHROME_EXTENSION_LAUNCH.args : []),
+    ...(loopback ? ["--allow-insecure-localhost"] : []),
+  ];
+  const chrome = { ...options, ...(live ? CHROME_EXTENSION_LAUNCH : {}), args };
   const browser = await chromium
     .launch({ ...chrome, chromiumSandbox: true })
     .catch((error: unknown) => {

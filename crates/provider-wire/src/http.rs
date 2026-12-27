@@ -27,7 +27,8 @@ use crate::rate_limit::{
 };
 use crate::stream_error::{classify, is_context_overflow};
 use crate::transport::{
-    HttpRequest, HttpResponse, ProviderFetch, error_text, is_retryable_status, sanitize_body,
+    HttpRequest, HttpResponse, ProviderFetch, Redirect, error_text, is_retryable_status,
+    sanitize_body,
 };
 
 const RETRY_BASE: Duration = Duration::from_millis(500);
@@ -100,6 +101,7 @@ async fn send(options: PostOptions, signal: Abort) -> Result<HttpResponse> {
         return Err(still_limited(limit, now));
     }
     let mut request = HttpRequest::post(&options.url, Bytes::from(json::stringify(&options.body)));
+    request.redirect = Redirect::SameHost;
     request
         .headers
         .insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));

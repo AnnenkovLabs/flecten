@@ -14,6 +14,7 @@ const TOOLS: Record<string, { label: MessageKey; icon: IconName; field?: string 
   schedule_run: { label: "Ran a schedule", icon: "clock", field: "id" },
   monitor_command_output: { label: "Started watching", icon: "terminal", field: "description" },
   read: { label: "Read file", icon: "file", field: "path" },
+  media_read: { label: "Watched a recording", icon: "film", field: "path" },
   see_what_user_has_open: { label: "Looked at the window", icon: "layers" },
   window_open_pane: { label: "Opened a pane", icon: "panel-right-open", field: "pane" },
   window_close_pane: { label: "Closed a pane", icon: "panel-right-close" },

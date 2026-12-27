@@ -164,6 +164,10 @@ async fn bad_paths_links_and_missing_data_are_typed_errors() {
         .await
         .unwrap();
     fs::write(dir.join("a.txt"), "v2").unwrap();
+    store
+        .record_after(&taken.id, None, None, Abort::new())
+        .await
+        .unwrap();
     let hash = taken.files[0].before_hash.clone().unwrap();
     fs::remove_file(store.root().join("objects").join(hash)).unwrap();
     let error = store
@@ -207,6 +211,7 @@ async fn prune_keeps_referenced_objects_and_skips_broken_manifests() {
     let options = PruneOptions {
         keep: Some(1),
         max_age_ms: None,
+        ..PruneOptions::default()
     };
     let pruned = store.prune(options, Abort::new()).await.unwrap();
     assert_eq!(pruned.removed, [old.id]);
@@ -215,6 +220,29 @@ async fn prune_keeps_referenced_objects_and_skips_broken_manifests() {
         restore(&store, &new.id, CheckpointTarget::Before).await,
         Vec::<String>::new()
     );
+}
+
+#[tokio::test]
+async fn the_oldest_checkpoints_go_when_their_contents_take_too_much() {
+    let dir = temp_dir();
+    let store = CheckpointStore::new(&dir, None);
+    let mut made = Vec::new();
+    for text in ["aaaa", "bbbb", "cccc"] {
+        fs::write(dir.join("a.txt"), text).unwrap();
+        let captured = store.capture(capture_of(&["a.txt"]), Abort::new()).await;
+        made.push(captured.unwrap().id);
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+    for (max, left) in [(8, 2), (1, 1)] {
+        let options = PruneOptions {
+            max_bytes: Some(max),
+            ..PruneOptions::default()
+        };
+        store.prune(options, Abort::new()).await.unwrap();
+        let kept: Vec<_> = store.list().await.unwrap();
+        let kept: Vec<_> = kept.into_iter().rev().map(|c| c.id).collect();
+        assert_eq!(kept, made[3 - left..]);
+    }
 }
 
 #[tokio::test]
@@ -234,6 +262,10 @@ async fn contents_that_were_already_read_are_what_undo_brings_back() {
     fs::write(dir.join("later.txt"), "later").unwrap();
     let taken = store.capture(capture, Abort::new()).await.unwrap();
     assert_eq!(taken.bytes, 6);
+    store
+        .record_after(&taken.id, None, None, Abort::new())
+        .await
+        .unwrap();
     restore(&store, &taken.id, CheckpointTarget::Before).await;
     assert_eq!(read(&dir.join("pre.txt")), "memory");
     assert!(!dir.join("later.txt").exists());
@@ -316,6 +348,7 @@ async fn equal_contents_are_kept_once_until_the_last_checkpoint_is_too_old() {
     let last = PruneOptions {
         keep: Some(1),
         max_age_ms: None,
+        ..PruneOptions::default()
     };
     let pruned = store.prune(last, Abort::new()).await.unwrap();
     assert_eq!(
@@ -333,10 +366,100 @@ async fn equal_contents_are_kept_once_until_the_last_checkpoint_is_too_old() {
     let old = PruneOptions {
         keep: None,
         max_age_ms: Some(0),
+        ..PruneOptions::default()
     };
     assert_eq!(
         store.prune(old, Abort::new()).await.unwrap().removed,
         ids[2..]
     );
     assert_eq!(objects(), 0);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_rollback_goes_on_past_what_is_in_the_way_and_leaves_no_folders_of_the_step() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = temp_dir();
+    let mode = |name: &str| fs::metadata(dir.join(name)).unwrap().permissions().mode() & 0o777;
+    for name in ["a", "moved", "run.sh"] {
+        fs::write(dir.join(name), name).unwrap();
+    }
+    fs::set_permissions(dir.join("run.sh"), fs::Permissions::from_mode(0o644)).unwrap();
+    fs::create_dir(dir.join("kept")).unwrap();
+    // A folder made before the step is older than its checkpoint.
+    tokio::time::sleep(std::time::Duration::from_millis(60)).await;
+    let store = CheckpointStore::new(&dir, None);
+    let paths = ["a", "a/b", "moved", "run.sh", "kept/new", "made/deep/file"];
+    let mut capture = capture_of(&paths);
+    let image = |name: &str| {
+        Some(FileImage {
+            content: name.into(),
+            mode: Some(0o644),
+        })
+    };
+    capture.before = paths
+        .iter()
+        .map(|path| {
+            let before = ["a", "moved", "run.sh"].contains(path);
+            ((*path).to_owned(), before.then(|| image(path)).flatten())
+        })
+        .collect();
+    let taken = store.capture(capture, Abort::new()).await.unwrap();
+    // The step: `a` became a folder, `moved` a link, `run.sh` executable.
+    fs::remove_file(dir.join("a")).unwrap();
+    fs::create_dir(dir.join("a")).unwrap();
+    fs::write(dir.join("a/b"), "b").unwrap();
+    fs::remove_file(dir.join("moved")).unwrap();
+    std::os::unix::fs::symlink("run.sh", dir.join("moved")).unwrap();
+    fs::set_permissions(dir.join("run.sh"), fs::Permissions::from_mode(0o755)).unwrap();
+    fs::write(dir.join("kept/new"), "n").unwrap();
+    fs::create_dir_all(dir.join("made/deep")).unwrap();
+    fs::write(dir.join("made/deep/file"), "f").unwrap();
+
+    // Unfinished: what differs from before may be somebody's later work.
+    let result = store
+        .restore(
+            &taken.id,
+            CheckpointTarget::Before,
+            RestoreOptions::default(),
+            Abort::new(),
+        )
+        .await
+        .unwrap();
+    assert!(
+        result.restored.is_empty() && result.removed.is_empty(),
+        "{result:?}"
+    );
+    assert_eq!(read(&dir.join("kept/new")), "n");
+
+    let forced = RestoreOptions {
+        force: true,
+        ..RestoreOptions::default()
+    };
+    let result = store
+        .restore(&taken.id, CheckpointTarget::Before, forced, Abort::new())
+        .await
+        .unwrap();
+    assert_eq!(read(&dir.join("a")), "a");
+    assert!(dir.join("kept").is_dir() && !dir.join("made").exists());
+    let skipped: Vec<_> = result
+        .skipped
+        .iter()
+        .map(|skip| skip.path.as_str())
+        .collect();
+    assert_eq!(skipped, ["moved"]);
+
+    // A step that changed nothing but the permissions.
+    fs::set_permissions(dir.join("run.sh"), fs::Permissions::from_mode(0o644)).unwrap();
+    let taken = store
+        .capture(capture_of(&["run.sh"]), Abort::new())
+        .await
+        .unwrap();
+    fs::set_permissions(dir.join("run.sh"), fs::Permissions::from_mode(0o755)).unwrap();
+    store
+        .record_after(&taken.id, None, None, Abort::new())
+        .await
+        .unwrap();
+    restore(&store, &taken.id, CheckpointTarget::Before).await;
+    assert_eq!(mode("run.sh"), 0o644);
 }

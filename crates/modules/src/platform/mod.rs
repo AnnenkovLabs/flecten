@@ -9,6 +9,7 @@ mod remote;
 
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
 
 use fl_base::{Abort, Error, Result, abortable};
 use fl_ports::Services;
@@ -20,6 +21,9 @@ pub use link::MODULE_FAILED;
 use crate::package::{ModuleFiles, ModulePackage};
 use layer::Opened;
 use process::HostProcess;
+
+/// How long the setup of a module may take. A project waits for it before it opens.
+const SETUP: Duration = Duration::from_secs(30);
 
 /// Where the services of a module run and what they reach.
 pub(crate) struct PlatformInput<'a> {
@@ -53,7 +57,13 @@ pub(crate) async fn open_platform(
         params["sessionId"] = session_id.into();
     }
     let link = &process.link;
-    let answer = abortable(link.ask(link.next_id(), "open", params), signal).await;
+    let text = format!(
+        "The setup of module {} did not finish in {} seconds",
+        manifest.name,
+        SETUP.as_secs()
+    );
+    let limit = signal.with_timeout_reason(SETUP, Error::new(MODULE_FAILED, text));
+    let answer = abortable(link.ask(link.next_id(), "open", params), &limit).await;
     let opened = answer.and_then(|mut answer| {
         let value = answer.get_mut("value").map(serde_json::Value::take);
         fl_base::json::from_value::<Opened>(value.unwrap_or_default())

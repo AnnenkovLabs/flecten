@@ -101,13 +101,18 @@ export class ReviewForm {
     return { kind: choice };
   }
 
+  /** A range or a described scope is counted by the engine, after the run starts. */
+  get filesUnknown(): boolean {
+    return this.choice === "range" || this.choice === "brief";
+  }
+
   /** Files of the chosen target as far as the overview knows: 0 when it cannot know. */
   files(overview: ReviewOverview | null): number {
     const choice = this.choice;
     if (choice === "project") return overview?.projectFiles ?? 0;
     if (choice === "session") return this.session?.files ?? 0;
     if (choice === "paths") return this.area?.files ?? 0;
-    if (choice === "range" || choice === "brief") return 0;
+    if (this.filesUnknown) return 0;
     return overview?.presets.find((preset) => preset.kind === choice)?.files ?? 0;
   }
 

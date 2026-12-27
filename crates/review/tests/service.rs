@@ -224,6 +224,10 @@ async fn suggestions_name_only_what_exists() {
 
     let (again, _) = service(&dir, logs(), answer);
     assert_eq!(suggested(&again).await["status"], "ready");
+    again.suggest(ask(json!({}))).await.unwrap();
+    let kept = json!(again.unsuggest().await.unwrap().suggestions.unwrap());
+    assert_eq!(kept["status"], "ready");
+    assert!(!again.busy());
     failing.store(true, Ordering::SeqCst);
     again.suggest(ask(json!({}))).await.unwrap();
     let failed = suggested(&again).await;

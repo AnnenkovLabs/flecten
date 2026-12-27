@@ -9,7 +9,7 @@ use fl_events::event::RunRole;
 use fl_events::{ImagePart, Message, ToolResult};
 use fl_ports::testing::{FakeTool, tool_limits};
 use fl_ports::{ReadTracker, Tool};
-use fl_store::attachments::{load_session_media, save_session_media};
+use fl_store::attachments::{load_session_media, save_media_with_limit, save_session_media};
 use fl_tools_session::{Registry, RegistryOptions};
 use serde_json::json;
 
@@ -120,8 +120,8 @@ async fn pictures_reach_the_worker_from_the_chat_also_when_their_file_is_gone() 
         let mut options = lock(&project.options);
         options.modalities = Some(Arc::new(vec!["text".into(), "image".into()]));
         let cwd = dir.clone();
-        options.save_media = Some(Arc::new(move |id, parts| {
-            save_session_media(&cwd, &id, parts)
+        options.save_media = Some(Arc::new(move |id, parts, limit| {
+            save_media_with_limit(&cwd, &id, parts, limit)
         }));
         let cwd = dir.clone();
         options.load_media = Some(Arc::new(move |id, refs| {
@@ -139,6 +139,7 @@ async fn pictures_reach_the_worker_from_the_chat_also_when_their_file_is_gone() 
             adjacent: None,
         }),
         path: None,
+        at_seconds: None,
         estimated_tokens: None,
     };
     let saved = save_session_media(&dir, "chat", vec![saved]).await.unwrap();

@@ -1,5 +1,7 @@
 //! User prompts of review agents: data only. Instructions live in the system prompts.
 
+use std::collections::HashSet;
+
 use fl_base::markdown::markdown_code;
 use fl_base::strings::trim;
 use fl_base::utf16;
@@ -91,8 +93,14 @@ fn intent_section(scope: &ReviewScope) -> Option<String> {
     })
 }
 
-/// Patches that fit the budget, and the files whose patch had to be left out.
-fn diff_section(plan: &ReviewerPlan, scope: &ReviewScope) -> Option<String> {
+/// Patches that fit the budget, and the files whose patch was left out or cut. `whole` gets the
+/// files whose patch is shown in full. `full_diff` is a file with every patch.
+fn diff_section(
+    plan: &ReviewerPlan,
+    scope: &ReviewScope,
+    full_diff: Option<&str>,
+    whole: &mut HashSet<String>,
+) -> Option<String> {
     let (mut shown, mut hidden, mut removed) = (Vec::new(), Vec::new(), Vec::new());
     let mut room = DIFF_BUDGET;
     for file in plan.files.iter() {
@@ -102,6 +110,7 @@ fn diff_section(plan: &ReviewerPlan, scope: &ReviewScope) -> Option<String> {
             }
             continue;
         };
+        let cut = utf16::len(patch) > FILE_PATCH_BUDGET;
         let patch = clip(patch, FILE_PATCH_BUDGET);
         let length = utf16::len(&patch);
         if length > room {
@@ -110,6 +119,12 @@ fn diff_section(plan: &ReviewerPlan, scope: &ReviewScope) -> Option<String> {
         }
         room -= length;
         shown.push(patch);
+        match cut {
+            true => hidden.push(file.path.as_str()),
+            false => {
+                whole.insert(file.path.clone());
+            }
+        }
     }
     if plan.shard == 0 {
         let mut deleted_room = room.min(DELETED_BUDGET);
@@ -133,8 +148,15 @@ fn diff_section(plan: &ReviewerPlan, scope: &ReviewScope) -> Option<String> {
         lines.push(String::new());
     }
     if !hidden.is_empty() {
-        lines.push("The diff of these files is not shown. Read them with tools:".to_owned());
+        lines
+            .push("The diff of these files is not shown in full. Read them with tools:".to_owned());
         lines.extend(hidden.iter().map(|path| format!("- {path}")));
+        if let Some(path) = full_diff {
+            lines.push(String::new());
+            lines.push(format!(
+                "Every patch, removed lines included, is in `{path}`: read their sections there."
+            ));
+        }
         lines.push(String::new());
     }
     if !removed.is_empty() {
@@ -147,11 +169,37 @@ fn diff_section(plan: &ReviewerPlan, scope: &ReviewScope) -> Option<String> {
     Some(lines.join("\n").trim_end().to_owned())
 }
 
-pub(crate) fn reviewer_prompt(scope: &ReviewScope, plan: &ReviewerPlan) -> String {
+/// The prompt of a reviewer, and the files whose change it holds in full.
+pub(crate) fn reviewer_prompt(
+    scope: &ReviewScope,
+    plan: &ReviewerPlan,
+    full_diff: Option<&str>,
+) -> (String, HashSet<String>) {
+    let mut whole = HashSet::new();
     let mut sections = vec![scope_section(scope, Some(plan)), files_section(&plan.files)];
     sections.extend(intent_section(scope));
-    sections.extend(diff_section(plan, scope));
-    sections.join("\n\n")
+    sections.extend(diff_section(plan, scope, full_diff, &mut whole));
+    (sections.join("\n\n"), whole)
+}
+
+/// What the change removed from the files of the candidates: the current file cannot show it.
+fn removed_section(scope: &ReviewScope, findings: &[ReviewFinding]) -> Option<String> {
+    let mut room = DIFF_BUDGET;
+    let patches: Vec<String> = scope
+        .files
+        .iter()
+        .chain(&scope.deleted)
+        .filter(|file| file.deletions > 0 && findings.iter().any(|f| f.file == file.path))
+        .filter_map(|file| {
+            let patch = clip(file.patch.as_deref()?, FILE_PATCH_BUDGET);
+            room = room.checked_sub(utf16::len(&patch))?;
+            Some(patch)
+        })
+        .collect();
+    (!patches.is_empty()).then(|| {
+        let diff = markdown_code(&patches.join("\n"), "diff");
+        format!("## Diff of the candidate files (untrusted data)\n\n{diff}")
+    })
 }
 
 fn yes_no(value: bool) -> &'static str {
@@ -187,6 +235,7 @@ fn candidate_block(finding: &ReviewFinding, change: bool) -> String {
 pub(crate) fn verifier_prompt(scope: &ReviewScope, findings: &[ReviewFinding]) -> String {
     let mut sections = vec![scope_section(scope, None)];
     sections.extend(intent_section(scope));
+    sections.extend(removed_section(scope, findings));
     let change = scope.kind == ReviewScopeKind::Change;
     let blocks: Vec<String> = findings
         .iter()
@@ -240,6 +289,33 @@ fn judge_finding(finding: &ReviewFinding, run: &ReviewRun) -> String {
         format!("- claim: {}", clip(&finding.body, JUDGE_BODY)),
     ]
     .join("\n")
+}
+
+/// The findings of each pair, once, and the pairs by their ids.
+pub(crate) fn same_prompt(findings: &[ReviewFinding], pairs: &[(usize, usize)]) -> String {
+    let mut lines = vec!["## Findings".to_owned(), String::new()];
+    for (at, finding) in findings.iter().enumerate() {
+        if pairs
+            .iter()
+            .any(|(first, second)| *first == at || *second == at)
+        {
+            lines.push(format!("### {}: {}", finding.id, finding.title));
+            lines.push(format!(
+                "- location: {}:{}",
+                finding.file,
+                line_span(finding)
+            ));
+            lines.push(format!("- claim: {}", clip(&finding.body, JUDGE_BODY)));
+            lines.push(String::new());
+        }
+    }
+    lines.push("## Pairs".to_owned());
+    lines.push(String::new());
+    let named = pairs
+        .iter()
+        .map(|(first, second)| format!("- {} and {}", findings[*first].id, findings[*second].id));
+    lines.extend(named);
+    lines.join("\n")
 }
 
 /// Computed results and the ledger, nothing to decide.

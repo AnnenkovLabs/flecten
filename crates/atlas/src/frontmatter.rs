@@ -20,6 +20,8 @@ pub struct SplitPage<'a> {
 
 /// Divides a text into header fields and body. A text without a header is all body.
 pub fn split_page(text: &str) -> Result<SplitPage<'_>> {
+    // Some editors put a byte order mark before the header.
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let eol = if text.starts_with("---\r\n") {
         "\r\n"
     } else {
@@ -220,6 +222,7 @@ fn patch(yaml: &str, eol: &str, mut changes: Vec<(&str, Value)>) -> String {
 pub struct PageEdits<'a> {
     pub sessions: Option<&'a [String]>,
     pub body: Option<&'a str>,
+    pub milestone: Option<&'a str>,
 }
 
 /// `text` with its header brought up to date for a write by `author`.
@@ -248,6 +251,9 @@ pub fn write_page(
     }
     if let Some(sessions) = edits.sessions {
         changes.push(("sessions", json!(sessions)));
+    }
+    if let Some(milestone) = edits.milestone {
+        changes.push(("milestone", json!(milestone)));
     }
     let eol = page.eol;
     let header = patch(page.yaml, eol, changes);

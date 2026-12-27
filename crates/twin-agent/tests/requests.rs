@@ -142,7 +142,7 @@ async fn an_import_opens_the_original_history_with_general_tools() {
         .map(|tool| tool.name.as_str())
         .collect();
     assert!(
-        names == ["bash", "read"] || names == ["read", "grep", "glob"],
+        names == ["bash", "read", "media_read"] || names == ["read", "media_read", "grep", "glob"],
         "{names:?}"
     );
     assert!(sent(&requests[1]).contains("message.finished"));

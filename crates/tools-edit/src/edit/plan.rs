@@ -13,6 +13,8 @@ pub(super) struct Planned {
     /// ` (how it matched)` or empty, then the unit of `count`.
     pub label: String,
     pub unit: &'static str,
+    /// Whether a place was found by something weaker than its whole text.
+    pub guessed: bool,
 }
 
 struct Selected {
@@ -51,6 +53,8 @@ pub(super) fn plan(args: &EditArgs, body: &str) -> Result<Planned, String> {
             count: applied.applied,
             label: " (hashline)".into(),
             unit: "hashline edit(s)",
+            // Two hex digits name a line only to someone who read this version of the file.
+            guessed: true,
         });
     }
     replace(&hunks(args)?, body)
@@ -172,6 +176,7 @@ fn replace(hunks: &[(&str, &str, bool)], body: &str) -> Result<Planned, String> 
         cursor = item.at.end;
     }
     out.push_str(&body[cursor..]);
+    let guessed = !anchored.is_empty();
     let mut notes: Vec<String> = loosest.and_then(note).map(Into::into).into_iter().collect();
     if !anchored.is_empty() {
         notes.push(format!(
@@ -189,5 +194,6 @@ fn replace(hunks: &[(&str, &str, bool)], body: &str) -> Result<Planned, String> 
         count: selected.len(),
         label,
         unit: "replacement(s)",
+        guessed,
     })
 }

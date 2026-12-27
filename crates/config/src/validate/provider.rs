@@ -113,12 +113,21 @@ fn limits(model: &ModelConfig, path: &str) -> Check {
 
 fn cost(cost: &Option<ModelCost>, path: &str) -> Check {
     let Some(cost) = cost else { return Ok(()) };
-    for (value, key) in [
+    let base = [
         (Some(cost.input), "input"),
         (Some(cost.output), "output"),
         (cost.cache_read, "cacheRead"),
         (cost.cache_write, "cacheWrite"),
-    ] {
+    ];
+    let tiers = cost.tiers.iter().flat_map(|tier| {
+        [
+            (Some(tier.input), "tiers.input"),
+            (Some(tier.output), "tiers.output"),
+            (tier.cache_read, "tiers.cacheRead"),
+            (tier.cache_write, "tiers.cacheWrite"),
+        ]
+    });
+    for (value, key) in base.into_iter().chain(tiers) {
         if let Some(value) = value {
             range(value, 0.0, f64::MAX, &join(path, "cost"), key)?;
         }

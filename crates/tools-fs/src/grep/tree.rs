@@ -7,7 +7,7 @@ use std::sync::{Mutex, PoisonError};
 use fl_base::{Abort, Result};
 use ignore::WalkState;
 
-use super::file::{FileOptions, Record, search_file};
+use super::file::{FileOptions, Record, left_out, search_file};
 use super::pattern::Pattern;
 use crate::walk::{WalkOptions, relative, walker};
 
@@ -23,15 +23,17 @@ pub(super) struct FileHits {
     pub records: Vec<Record>,
 }
 
-/// Files with matches in the order of their paths, and whether the limit left some out.
+/// Files with matches in the order of their paths, whether the limit left some out, and the files
+/// that were too large for the pattern.
 pub(super) fn search_tree(
     root: &Path,
     walk: &WalkOptions<'_>,
     pattern: &Pattern,
     options: FileOptions,
     signal: &Abort,
-) -> Result<(Vec<FileHits>, bool)> {
+) -> Result<(Vec<FileHits>, bool, Vec<String>)> {
     let found = Mutex::new(Vec::new());
+    let large = Mutex::new(Vec::new());
     let failure = Mutex::new(None);
     let bytes = AtomicUsize::new(0);
     walker(root, walk)?.build_parallel().run(|| {
@@ -43,6 +45,13 @@ pub(super) fn search_tree(
                 return WalkState::Continue;
             };
             if !entry.file_type().is_some_and(|kind| kind.is_file()) {
+                return WalkState::Continue;
+            }
+            if left_out(pattern, entry.path()) {
+                large
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .push(entry.into_path());
                 return WalkState::Continue;
             }
             match search_file(pattern, entry.path(), options) {
@@ -80,5 +89,8 @@ pub(super) fn search_tree(
     let mut found: Vec<FileHits> = found.into_inner().unwrap_or_else(PoisonError::into_inner);
     found.sort_by(|left, right| left.relative.cmp(&right.relative));
     let capped = bytes.load(Ordering::Relaxed) > MAX_COLLECT;
-    Ok((found, capped))
+    let mut large: Vec<PathBuf> = large.into_inner().unwrap_or_else(PoisonError::into_inner);
+    large.sort();
+    let large = large.iter().map(|path| relative(root, path)).collect();
+    Ok((found, capped, large))
 }

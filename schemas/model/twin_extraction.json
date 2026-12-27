@@ -67,6 +67,9 @@
                 "type": "string"
               }
             },
+            "standing": {
+              "type": "string"
+            },
             "evidence": {
               "type": "array",
               "items": {
@@ -101,6 +104,7 @@
             "after",
             "basis",
             "contradicts",
+            "standing",
             "evidence"
           ],
           "additionalProperties": false

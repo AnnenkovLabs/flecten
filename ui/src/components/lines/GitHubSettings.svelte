@@ -66,6 +66,7 @@
         {/each}
       </div>
     {/if}
+    {#if data.error}<div class="ln-error" role="alert">{t("GitHub could not be checked: {0}",[data.error])}</div>{/if}
     <div class="ln-row ln-between"><span class="st-label">{t("Bot")}</span><span>{data.botLogin??data.appSlug}</span></div>
     <form class="st-field" onsubmit={e=>{e.preventDefault();void save()}}>
       <label class="st-label" for="gh-login">{t("Your GitHub login")}</label>

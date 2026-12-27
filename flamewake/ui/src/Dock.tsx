@@ -4,7 +4,7 @@ import { Liquid } from "liquid-gooey";
 import { MetalFx } from "metal-fx";
 import { Down, Mic, Plus, Stop, Up } from "./icons";
 import { Caps } from "./ui";
-import { onLevel, patch, pressAt, say, send, setSetting, useStore } from "./core";
+import { onLevel, patch, pressAt, SAY_LIMIT, say, send, setSetting, useStore } from "./core";
 import { keyName, useWords } from "./words";
 import { Fuse, Notices } from "./Chips";
 import "./metal";
@@ -113,6 +113,8 @@ export function Dock() {
     const a = (spread[i] ?? 0);
     return { x: Math.round(a * 56), y: -Math.round(64 - Math.abs(a) * 7) };
   };
+  const length = draft.trim().length;
+  const sendable = length > 0 && length <= SAY_LIMIT;
   const submit = (e: { preventDefault(): void }) => {
     e.preventDefault();
     say(draft);
@@ -123,7 +125,7 @@ export function Dock() {
         ref={input} type="text" value={draft} placeholder={w.field} aria-label={w.fieldLabel} autoComplete="off" spellCheck={false} enterKeyHint="send"
         onChange={(e) => patch({ draft: e.target.value })}
       />
-      <button type="submit" className="send" aria-label={w.send} disabled={!draft.trim()} tabIndex={draft.trim() ? 0 : -1}><Up /></button>
+      <button type="submit" className="send" aria-label={w.send} disabled={!sendable} tabIndex={sendable ? 0 : -1}><Up /></button>
     </form>
   );
   // A phone has no key and no microphone to press: the state, the drops that still make sense, and the field.

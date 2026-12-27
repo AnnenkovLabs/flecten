@@ -156,20 +156,81 @@ pub(crate) fn rename_pair(
     target: &Path,
     companion: Option<&(PathBuf, PathBuf)>,
 ) -> Result<()> {
-    rename_with_retry(source, target)?;
+    move_path(source, target)?;
     let Some((from, to)) = companion else {
         return Ok(());
     };
-    rename_with_retry(from, to).inspect_err(|_| {
+    move_path(from, to).inspect_err(|_| {
         // Undone as far as it can be; the first failure is the one to report.
-        let _ = rename_with_retry(target, source);
+        let _ = move_path(target, source);
+    })
+}
+
+/// A rename cannot cross disks, and the trash of a project may sit on another one.
+fn move_path(source: &Path, target: &Path) -> Result<()> {
+    rename_with_retry(source, target).or_else(|error| {
+        let crosses = error
+            .io_error()
+            .is_some_and(|io| io.kind() == ErrorKind::CrossesDevices);
+        if !crosses {
+            return Err(error);
+        }
+        copy_across(source, target)
+    })
+}
+
+/// Copies first and removes after, so a failure leaves the source whole.
+fn copy_across(source: &Path, target: &Path) -> Result<()> {
+    let failed = |action, path: &Path, error| Error::file(action, path, error);
+    let folder = fs::symlink_metadata(source)
+        .map_err(|error| failed("read", source, error))?
+        .is_dir();
+    copy_tree(source, target)
+        .inspect_err(|_| {
+            let _ = match folder {
+                true => fs::remove_dir_all(target),
+                false => fs::remove_file(target),
+            };
+        })
+        .map_err(|error| failed("replace", target, error))?;
+    match folder {
+        true => fs::remove_dir_all(source),
+        false => fs::remove_file(source),
+    }
+    .map_err(|error| failed("remove", source, error))
+}
+
+fn copy_tree(source: &Path, target: &Path) -> std::io::Result<()> {
+    let kind = fs::symlink_metadata(source)?.file_type();
+    #[cfg(unix)]
+    if kind.is_symlink() {
+        return std::os::unix::fs::symlink(fs::read_link(source)?, target);
+    }
+    if !kind.is_dir() {
+        return fs::copy(source, target).map(drop);
+    }
+    fs::create_dir(target)?;
+    for entry in fs::read_dir(source)? {
+        let entry = entry?;
+        copy_tree(&entry.path(), &target.join(entry.file_name()))?;
+    }
+    Ok(())
+}
+
+/// Text that is about to be edited: read any other way, the save would replace its characters.
+fn utf8(path: &Path, bytes: Vec<u8>) -> Result<String> {
+    String::from_utf8(bytes).map_err(|_| {
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        Error::invalid(format!(
+            "{name} is not UTF-8 text. Save it as UTF-8 to edit it here."
+        ))
     })
 }
 
 /// The text of a file, or nothing when it is absent.
 pub(crate) fn optional_text(path: &Path) -> Result<Option<String>> {
     match fs::read(path) {
-        Ok(bytes) => Ok(Some(lossy(bytes))),
+        Ok(bytes) => utf8(path, bytes).map(Some),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
         Err(error) => Err(Error::file("read", path, error)),
     }
@@ -180,6 +241,12 @@ fn lossy(bytes: Vec<u8>) -> String {
         .unwrap_or_else(|error| String::from_utf8_lossy(error.as_bytes()).into_owned())
 }
 
+pub(crate) fn utf8_text(path: &Path) -> Result<String> {
+    let bytes = fs::read(path).map_err(|error| Error::file("read", path, error))?;
+    utf8(path, bytes)
+}
+
+/// The text as far as it reads, for what only looks at it.
 pub(crate) fn text(path: &Path) -> Result<String> {
     fs::read(path)
         .map(lossy)
@@ -209,4 +276,21 @@ pub(crate) fn children(path: &Path) -> Result<Vec<WalkEntry>> {
 pub(crate) async fn locked(file: &Path, locks: &Path, signal: &Abort) -> Result<FileLock> {
     let key = revision(&paths::canonical_path(file)?.to_string_lossy());
     FileLock::acquire(&locks.join(format!(".atlas-{key}.lock")), signal).await
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_folder_that_cannot_be_renamed_is_copied_whole() {
+        let dir = fl_base::testing::temp_dir();
+        let (from, to) = (dir.join("a"), dir.join("b"));
+        std::fs::create_dir_all(from.join("sub")).unwrap();
+        std::fs::write(from.join("sub/page.md"), "text").unwrap();
+        super::copy_across(&from, &to).unwrap();
+        assert!(!from.exists());
+        assert_eq!(
+            std::fs::read_to_string(to.join("sub/page.md")).unwrap(),
+            "text"
+        );
+    }
 }

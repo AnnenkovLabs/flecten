@@ -7,13 +7,16 @@ mod git;
 pub(crate) mod patterns;
 pub(crate) mod refs;
 mod resolve;
+mod source;
 
 use fl_proto_services::review_run::{ReviewNote, ReviewScopeKind, ReviewSkipReason, ReviewSkipped};
 
 pub(crate) use change::change_stats;
 pub(crate) use filters::{classify_path_skip, list_project_files, reviewable_files};
 pub(crate) use git::{GitOptions, git, git_line};
+pub(crate) use refs::repository_refusal;
 pub(crate) use resolve::resolve_review_scope;
+pub(crate) use source::read_source;
 
 /// How a change touched a file; `Present` marks a file reviewed as it stands, without a diff.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -79,7 +82,7 @@ pub(crate) struct ReviewScope {
     pub skipped: Vec<ReviewSkipped>,
     /// Commit messages or the session request. Untrusted.
     pub intent: String,
-    /// The root REVIEW.md, read from the base revision.
+    /// The rules files at the root, read from the base revision.
     pub rules: String,
     pub notes: Vec<ReviewNote>,
 }

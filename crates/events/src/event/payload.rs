@@ -210,6 +210,8 @@ pub struct SteerApplied {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NoticeApplied {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub media_of: Option<String>,
     pub text: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub internal: Option<bool>,

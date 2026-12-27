@@ -68,40 +68,6 @@ html:root[data-theme="flexure"] {
     color: var(--muted);
   }
 
-  /* The editor and Atlas bring their own panels, so the strip comes back with the way out. */
-  .app:has(> .titlebar[data-mode="ide"], > .titlebar[data-mode="atlas"]) {
-    --titlebar-h: 48px;
-
-    .titlebar {
-      position: relative;
-      z-index: auto;
-      left: auto;
-      height: auto;
-      pointer-events: auto;
-    }
-
-    :is(.brand, .mode-switch) {
-      display: flex;
-    }
-
-    .tb-btn {
-      display: grid;
-    }
-
-    .project-sidebar {
-      display: none;
-    }
-
-    .body {
-      grid-template-columns: 0 minmax(0, 1fr);
-    }
-  }
-
-  .mode-switch {
-    background: none;
-    box-shadow: none;
-  }
-
   /* Over the chat: what changed, the branch and the panel. The name of the chat is in the sidebar. */
   .main-head {
     position: absolute;
@@ -157,30 +123,38 @@ html:root[data-theme="flexure"] {
     }
   }
 
+  /* A narrow window keeps every place in this row, so it takes its own height and hides nothing. */
+  .main-head[data-layout="focus"] {
+    position: relative;
+    top: 0;
+    right: 0;
+    flex: none;
+    min-height: 44px;
+    padding: 0 122px 0 8px;
+  }
+
+  .main-head[data-layout="focus"] ~ * .thread {
+    mask-image: none;
+  }
+
+  .main-head[data-layout="focus"] ~ * .thread-inner {
+    padding-top: 20px;
+  }
+
   .thread-surface,
   .task-workspace {
     position: relative;
   }
 
   /* The panel on the right is cut into the window. */
-  aside.panel {
+  :is(aside.panel, .ide-agent) {
     border: 0;
     background: var(--panel);
     box-shadow: inset 1px 0 0 var(--shade), inset 5px 0 5px rgb(3 3 5 / 0.5), inset 16px 0 18px rgb(3 3 5 / 0.3);
   }
 
-  &[style*="color-scheme: light"] aside.panel {
+  &[style*="color-scheme: light"] :is(aside.panel, .ide-agent) {
     box-shadow: inset 1px 0 0 var(--shade), inset 5px 0 8px rgb(60 55 80 / 0.06);
-  }
-
-  /* The heads of the other places end where the window buttons begin. */
-  :is(.review-head, .lines.space > header) {
-    padding-right: 122px;
-  }
-
-  /* The open chat in the sidebar is the way back. */
-  .twin-header > .st-btn {
-    display: none;
   }
 
   /* Its row of tabs ends where the window buttons begin. */

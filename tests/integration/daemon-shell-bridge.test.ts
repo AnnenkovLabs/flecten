@@ -377,7 +377,10 @@ describe("shell daemon client", () => {
 
     const newer = async (): Promise<Response> =>
       Response.json({ name: "flectend", version: "9.0.0", protocolVersion: 99 });
-    await expect(locateDaemon(profile, { fetch: newer })).rejects.toThrow("flecten host stop");
+    await expect(locateDaemon(profile, { fetch: newer })).rejects.toMatchObject({
+      code: "host_incompatible",
+      older: false,
+    });
   });
 
   test("reports why a daemon did not start", async () => {

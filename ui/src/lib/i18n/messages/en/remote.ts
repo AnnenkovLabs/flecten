@@ -40,6 +40,8 @@ export default {
   Disconnect: "Disconnect",
   "No devices yet.": "No devices yet.",
   "Keep this computer awake while agents work": "Keep this computer awake while agents work",
+  "A laptop can still go to sleep when its lid is closed.":
+    "A laptop can still go to sleep when its lid is closed.",
   "Keep Flecten running after closing the window": "Keep Flecten running after closing the window",
   "Remote access stops when you close Flecten.": "Remote access stops when you close Flecten.",
   "Send a test notification": "Send a test notification",

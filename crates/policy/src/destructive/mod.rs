@@ -136,7 +136,7 @@ fn find_paths(mut words: &[ShellWord]) -> &[ShellWord] {
 }
 
 /// The words after the options git takes before its subcommand, and the folders these lead to.
-fn git_options(words: &[ShellWord]) -> (&[ShellWord], Vec<Option<PathBuf>>) {
+pub(crate) fn git_options(words: &[ShellWord]) -> (&[ShellWord], Vec<Option<PathBuf>>) {
     let mut moves = Vec::new();
     let mut tree = None;
     let mut index = 0;

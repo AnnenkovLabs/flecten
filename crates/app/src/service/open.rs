@@ -11,10 +11,12 @@ use fl_app_config::{
     ShellSnapshots, config_secrets, hydrate_models, open_chatgpt, prune_checkpoints,
 };
 use fl_atlas::Atlas;
+use fl_base::foreign_git::set_git_trust;
 use fl_base::paths::ProjectTrust;
 use fl_base::{Abort, Result, Serializer, env, task};
 use fl_checkpoints::CheckpointStore;
 use fl_config::HarnessConfig;
+use fl_exec::sandbox::exclude_state;
 use fl_mcp_host::{
     AppExtensions, ExtensionRuntime, active_skills, create_extensions, deferred_extensions,
     discover_app_skills,
@@ -131,6 +133,11 @@ pub(super) async fn open(options: &AppOptions) -> Result<Opened> {
     let checkpoints = CheckpointStore::new(cwd, None);
     let trust = Live::new(project_trust(cwd, root.as_deref())?);
     let is_trusted = trust.get() == ProjectTrust::Trusted;
+    set_git_trust(cwd, is_trusted).await;
+    if root.is_some() {
+        // A repository that cannot be written to is still one to work in.
+        let _ = exclude_state(cwd);
+    }
     let first = config.get();
     // Memory and checkpoints that cannot be read now say so when they are used.
     let (hydrated, _, skills, rules, _, (), has_remote) = tokio::join!(

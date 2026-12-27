@@ -8,7 +8,7 @@ use reqwest::Method;
 use reqwest::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderMap, HeaderValue};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, json};
-use url::form_urlencoded::Serializer;
+use url::form_urlencoded::{Serializer, byte_serialize};
 
 use super::http::{Http, body, failed};
 use super::service::Service;
@@ -187,7 +187,7 @@ pub(super) async fn request_tokens(
             let secret = secret.filter(|secret| !secret.is_empty()).ok_or_else(|| {
                 failed("client_secret_basic authentication requires a client_secret")
             })?;
-            let credentials = STANDARD.encode(format!("{}:{secret}", client.client_id));
+            let credentials = basic_credentials(&client.client_id, secret);
             let mut value = HeaderValue::try_from(format!("Basic {credentials}"))
                 .map_err(|_| failed("The client secret is not valid"))?;
             value.set_sensitive(true);
@@ -225,6 +225,12 @@ pub(super) async fn request_tokens(
         return Err(failed("Invalid OAuth answer: the access token is empty"));
     }
     Ok(tokens)
+}
+
+/// Id and secret for `Basic`, each written as a form value first, as RFC 6749 2.3.1 says.
+fn basic_credentials(id: &str, secret: &str) -> String {
+    let form = |text: &str| byte_serialize(text.as_bytes()).collect::<String>();
+    STANDARD.encode(format!("{}:{}", form(id), form(secret)))
 }
 
 fn refusal(answer: &Value) -> Option<Error> {
@@ -281,6 +287,12 @@ mod tests {
             public.auth_method(&supported(&["client_secret_basic"])),
             "none"
         );
+    }
+
+    #[test]
+    fn basic_credentials_keep_special_characters_apart() {
+        let sent = STANDARD.decode(basic_credentials("a:b", "c+d %")).unwrap();
+        assert_eq!(sent, b"a%3Ab:c%2Bd+%25");
     }
 
     #[test]

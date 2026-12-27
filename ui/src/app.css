@@ -21,6 +21,38 @@
     U+2212, U+2215, U+FEFF, U+FFFD;
 }
 
+/* Only for Mermaid diagrams, see lib/markdown/mermaid.ts. */
+@font-face {
+  font-family: "Excalifont";
+  src: url("./assets/fonts/excalifont-cyrillic.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0400-045F, U+0490-0491, U+2116;
+}
+
+@font-face {
+  font-family: "Excalifont";
+  src: url("./assets/fonts/excalifont-latin-ext.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0100-0130, U+0132-0137, U+0139-0149, U+014C-0151, U+0154-017E, U+0192, U+01FC-01FF,
+    U+0218-021B, U+0237, U+1E80-1E85, U+1EF2-1EF3, U+2113;
+}
+
+@font-face {
+  font-family: "Excalifont";
+  src: url("./assets/fonts/excalifont-latin.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0020-007E, U+00A0-00A3, U+00A5-00A6, U+00A8-00AB, U+00AD-00B1, U+00B4, U+00B6-00B8,
+    U+00BA-00FF, U+0131, U+0152-0153, U+02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308,
+    U+2013-2014, U+2018-201A, U+201C-201E, U+2020, U+2022, U+2024-2026, U+2030, U+2039-203A,
+    U+20AC, U+2122, U+2212;
+}
+
 :root {
   color-scheme: dark;
   --bg: #171717;
@@ -298,7 +330,7 @@ kbd {
 ::-webkit-scrollbar-thumb {
   border: 3px solid transparent;
   border-radius: 999px;
-  background: rgba(240, 239, 237, 0.16);
+  background: color-mix(in srgb, var(--text) 16%, transparent);
   background-clip: content-box;
   transition:
     background-color 240ms var(--ease),
@@ -306,18 +338,18 @@ kbd {
 }
 
 :where(:hover, :focus-within)::-webkit-scrollbar-thumb {
-  background-color: rgba(240, 239, 237, 0.24);
+  background-color: color-mix(in srgb, var(--text) 24%, transparent);
 }
 
 ::-webkit-scrollbar-thumb:hover {
   border-width: 2px;
-  background-color: rgba(240, 239, 237, 0.34);
+  background-color: color-mix(in srgb, var(--text) 34%, transparent);
 }
 
 ::-webkit-scrollbar-thumb:active {
   border-width: 1px;
   border-radius: calc(6px * var(--round));
-  background-color: rgba(240, 239, 237, 0.44);
+  background-color: color-mix(in srgb, var(--text) 44%, transparent);
 }
 
 @media (max-width: 1220px) {

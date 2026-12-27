@@ -60,6 +60,7 @@ pub(crate) async fn with_picture(
         path: None,
         data: STANDARD.encode(&bytes).into(),
         name: Some("browser-shot.jpg".into()),
+        at_seconds: None,
         estimated_tokens: Some(estimate_media(&bytes, "image/jpeg")),
     };
     if let Some(inspect) = &context.inspect_image {

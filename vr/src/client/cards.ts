@@ -1,12 +1,12 @@
+import { PLAN_CHANGE, PLAN_START } from "../../../shared/plan";
 import {
   type PendingQuestion,
   parseRecommendedLabel,
   type QuestionAnswer,
 } from "../../../shared/question";
-import type { Card } from "../contracts";
+import type { Card, CardChoice } from "../contracts";
 import { type MessageKey, t } from "../text";
 import type { Approval } from "./events";
-import { baseName } from "./labels";
 
 const TITLES: Record<string, MessageKey> = {
   shell: "May I run this command?",
@@ -18,14 +18,10 @@ const TITLES: Record<string, MessageKey> = {
   external_path: "May I touch a file outside the project?",
 };
 
-/** The one thing being allowed, in words a person can check. */
-function subject(approval: Approval): string {
-  const { action, target } = approval;
-  if (action === "shell") return target.length > 180 ? `${target.slice(0, 180)}…` : target;
-  if (action === "network") return URL.canParse(target) ? new URL(target).host : target;
-  if (action === "read" || action === "write" || action === "external_path")
-    return baseName(target);
-  return approval.tool;
+/** The one thing being allowed, whole: what is left out could be the dangerous part. */
+function subject({ action, target, tool }: Approval): string {
+  if (["shell", "network", "read", "write", "external_path"].includes(action)) return target;
+  return target && target !== tool ? `${tool}\n${target}` : tool;
 }
 
 export function approvalCard(approval: Approval): Card {
@@ -35,7 +31,8 @@ export function approvalCard(approval: Approval): Card {
     id: approval.id,
     kind: "approval",
     title: t(TITLES[approval.action] ?? "May I use an external tool?"),
-    detail: [subject(approval), ...risks.map((risk) => risk.label)].join("\n"),
+    detail: subject(approval),
+    risks: risks.map((risk) => risk.label),
     dangerous,
     choices: [
       { id: "allow", label: t("Yes, once"), tone: "yes" },
@@ -47,6 +44,12 @@ export function approvalCard(approval: Approval): Card {
   };
 }
 
+/** The two answers to a plan are wire words; the person reads them in their language. */
+const PLAN_LABELS: Record<string, MessageKey> = {
+  [PLAN_START]: "Start work",
+  [PLAN_CHANGE]: "Change the plan",
+};
+
 /** A request with several questions is asked one card at a time, then answered at once. */
 export interface Asking {
   question: PendingQuestion;
@@ -57,16 +60,29 @@ export const cardId = (asking: Asking): string => `${asking.question.id}#${askin
 
 export function questionCard(asking: Asking): Card {
   const item = asking.question.questions[asking.answers.length]!;
+  // A plan is what is being approved; otherwise the options are explained under each other.
+  const detail =
+    item.plan?.text ??
+    item.options
+      .flatMap(({ label, description }) =>
+        description ? [`${parseRecommendedLabel(label).text}: ${description}`] : [],
+      )
+      .join("\n");
   return {
     id: cardId(asking),
     kind: "question",
     title: item.question,
+    ...(detail ? { detail } : {}),
+    ...(item.multiple ? { multiple: true } : {}),
     choices: [
       ...item.options.map((option, index) => ({
         id: String(index),
-        label: parseRecommendedLabel(option.label).text,
+        label: PLAN_LABELS[option.label]
+          ? t(PLAN_LABELS[option.label]!)
+          : parseRecommendedLabel(option.label).text,
         tone: "plain" as const,
       })),
+      ...(item.multiple ? [{ id: "done", label: t("Confirm"), tone: "yes" as const }] : []),
       { id: "skip", label: t("Skip"), tone: "plain" },
     ],
   };
@@ -75,15 +91,15 @@ export function questionCard(asking: Asking): Card {
 /** Records one answer. Returns the command once the last question is answered or the request is skipped. */
 export function answerQuestion(
   asking: Asking,
-  choice: { id?: string; text?: string },
+  choice: CardChoice,
 ): Record<string, unknown> | undefined {
   const { question, answers } = asking;
   if (choice.id === "skip") return { type: "question.dismiss", id: question.id };
   const item = question.questions[answers.length]!;
-  const option = choice.id === undefined ? undefined : item.options[Number(choice.id)];
+  const picked = choice.ids ?? (choice.id === undefined ? [] : [choice.id]);
   answers.push({
     id: item.id,
-    values: option ? [option.label] : [],
+    values: picked.flatMap((id) => item.options[Number(id)]?.label ?? []),
     ...(choice.text ? { customText: choice.text } : {}),
   });
   return answers.length < question.questions.length

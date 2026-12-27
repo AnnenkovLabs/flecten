@@ -8,9 +8,10 @@ use fl_base::{Abort, Error, Result, utf16};
 use fl_proto_services::review_run::{ReviewNote, ReviewNoteCode, ReviewSkipReason, ReviewSkipped};
 
 use super::diff::parse_unified_diff;
-use super::filters::{MAX_REVIEW_FILES, classify_path_skip, is_file_too_large};
-use super::refs::{ChangeRange, EMPTY_TREE};
-use super::{DiffStatus, GitOptions, ScopeFile, git, skipped};
+use super::filters::{MAX_REVIEW_FILES, classify_file_skip, classify_path_skip, is_file_too_large};
+use super::refs::{ChangeRange, is_empty_tree};
+use super::source::content_skip;
+use super::{DiffStatus, GitOptions, ScopeFile, git, git_line, skipped};
 use crate::text::split_lines;
 
 // Paths stay readable, and the person's git settings cannot run a program or rename the sides.
@@ -26,7 +27,6 @@ const DIFF_OPTIONS: [&str; 7] = [
 ];
 const INLINE_PATCH_CHARS: usize = 24_000;
 const UNTRACKED_LIMIT: usize = MAX_REVIEW_FILES * 2;
-const RULES_BYTES: usize = 64 * 1024;
 const INTENT_BYTES: usize = 16 * 1024;
 
 #[derive(Default)]
@@ -49,6 +49,15 @@ fn options(signal: &Abort, max_bytes: Option<usize>) -> GitOptions {
     GitOptions {
         signal: signal.clone(),
         max_bytes,
+        attributes: None,
+    }
+}
+
+/// The attributes come from the base: a change must not mark its own code as binary to hide it.
+fn diff_options(range: &ChangeRange, signal: &Abort) -> GitOptions {
+    GitOptions {
+        attributes: Some(range.base.clone()),
+        ..options(signal, None)
     }
 }
 
@@ -63,18 +72,27 @@ fn diff_args<'a>(extra: &[&'a str], range: &'a ChangeRange) -> Vec<&'a str> {
     args
 }
 
-async fn list_untracked(cwd: &Path, signal: &Abort) -> Vec<String> {
-    let args = ["ls-files", "--others", "--exclude-standard", "-z"];
-    let listed = git(cwd, &args, &options(signal, None)).await;
+/// The paths of a `-z` listing, or git's words about why there is none.
+async fn listed(
+    cwd: &Path,
+    args: &[&str],
+    signal: &Abort,
+) -> std::result::Result<Vec<String>, String> {
+    let listed = git(cwd, args, &options(signal, None)).await;
     if !listed.ok {
-        return Vec::new();
+        return Err(listed.stderr);
     }
-    listed
+    Ok(listed
         .stdout
         .split('\0')
         .filter(|path| !path.is_empty())
         .map(str::to_owned)
-        .collect()
+        .collect())
+}
+
+async fn list_untracked(cwd: &Path, signal: &Abort) -> std::result::Result<Vec<String>, String> {
+    let args = ["ls-files", "--others", "--exclude-standard", "-z"];
+    listed(cwd, &args, signal).await
 }
 
 fn added_patch(path: &str, lines: &[String]) -> String {
@@ -95,16 +113,20 @@ async fn untracked_file(
     path: &str,
 ) -> std::result::Result<ScopeFile, ReviewSkipReason> {
     let full = cwd.join(path);
-    let skip = match classify_path_skip(path) {
-        Some(reason) => Some(reason),
-        None => is_file_too_large(&full).await,
-    };
-    if let Some(reason) = skip {
+    if let Some(reason) = classify_path_skip(path) {
         return Err(reason);
     }
-    let bytes = tokio::fs::read(&full)
-        .await
-        .map_err(|_| ReviewSkipReason::Missing)?;
+    // As git shows it, a link is the path it holds; the file behind it can be anywhere.
+    let bytes = match tokio::fs::read_link(&full).await {
+        Ok(target) => target.to_string_lossy().into_owned().into_bytes(),
+        Err(_) => {
+            if let Some(reason) = is_file_too_large(&full).await {
+                return Err(reason);
+            }
+            let read = tokio::fs::read(&full).await;
+            read.map_err(|_| ReviewSkipReason::Missing)?
+        }
+    };
     if bytes.contains(&0) {
         return Err(ReviewSkipReason::Binary);
     }
@@ -136,7 +158,7 @@ pub(super) async fn read_change(
 ) -> Result<ChangeRead> {
     let mut args = diff_args(&["-U3"], range);
     args.extend(paths.unwrap_or_default().iter().map(String::as_str));
-    let diff = git(cwd, &args, &options(signal, None)).await;
+    let diff = git(cwd, &args, &diff_options(range, signal)).await;
     if !diff.ok {
         let message = if diff.stderr.is_empty() {
             "Git could not read this change."
@@ -162,10 +184,10 @@ pub(super) async fn read_change(
         let mut skip = if binary {
             Some(ReviewSkipReason::Binary)
         } else {
-            classify_path_skip(&file.path)
+            classify_file_skip(&file.path)
         };
         if skip.is_none() {
-            skip = is_file_too_large(&cwd.join(&file.path)).await;
+            skip = content_skip(cwd, range.head.as_deref(), &file.path, signal).await;
         }
         match skip {
             Some(reason) => read.skipped.push(skipped(file.path, reason)),
@@ -176,6 +198,7 @@ pub(super) async fn read_change(
         let wanted: Option<HashSet<&String>> = paths.map(|paths| paths.iter().collect());
         let untracked = list_untracked(cwd, signal)
             .await
+            .map_err(Error::invalid)?
             .into_iter()
             .filter(|path| {
                 !seen.contains(path) && wanted.as_ref().is_none_or(|w| w.contains(path))
@@ -200,10 +223,17 @@ pub(super) async fn read_change(
 }
 
 /// The size of a change without reading its patches.
-pub(crate) async fn change_stats(cwd: &Path, range: &ChangeRange, signal: &Abort) -> ChangeStats {
+pub(crate) async fn change_stats(
+    cwd: &Path,
+    range: &ChangeRange,
+    signal: &Abort,
+) -> std::result::Result<ChangeStats, String> {
     let mut stats = ChangeStats::default();
     let args = diff_args(&["--numstat"], range);
-    let listed = git(cwd, &args, &options(signal, None)).await;
+    let listed = git(cwd, &args, &diff_options(range, signal)).await;
+    if !listed.ok {
+        return Err(listed.stderr);
+    }
     for line in listed.stdout.split('\n') {
         let cells: Vec<&str> = line.split('\t').collect();
         if cells.len() < 3 {
@@ -215,20 +245,52 @@ pub(crate) async fn change_stats(cwd: &Path, range: &ChangeRange, signal: &Abort
         stats.deletions += cells[1].parse().unwrap_or(0);
     }
     if range.untracked {
-        let untracked = list_untracked(cwd, signal).await;
+        let untracked = list_untracked(cwd, signal).await?;
         let read = untracked
             .iter()
             .filter(|p| classify_path_skip(p).is_none())
             .count();
         stats.files += read as u64;
     }
-    stats
+    Ok(stats)
+}
+
+/// Changed files of the repository that lie outside the folder that is open. Nothing is read of
+/// them: the person is told they are there.
+pub(super) async fn outside_changes(cwd: &Path, range: &ChangeRange, signal: &Abort) -> usize {
+    let prefix = ["rev-parse", "--show-prefix"];
+    let Some(prefix) = git_line(cwd, &prefix, signal).await else {
+        return 0;
+    };
+    let top = ["rev-parse", "--show-toplevel"];
+    let Some(top) = git_line(cwd, &top, signal).await else {
+        return 0;
+    };
+    let top = Path::new(&top);
+    let mut args = vec![
+        "diff",
+        "--name-only",
+        "--no-ext-diff",
+        "--no-relative",
+        "-z",
+    ];
+    args.push(&range.base);
+    args.extend(range.head.as_deref());
+    args.push("--");
+    let mut changed = listed(top, &args, signal).await.unwrap_or_default();
+    if range.untracked {
+        changed.extend(list_untracked(top, signal).await.unwrap_or_default());
+    }
+    changed
+        .iter()
+        .filter(|path| !path.starts_with(&prefix))
+        .count()
 }
 
 /// Commit subjects and bodies of the range, newest first. Untrusted text.
 pub(super) async fn change_intent(cwd: &Path, range: &ChangeRange, signal: &Abort) -> String {
     let head = range.head.as_deref().unwrap_or("HEAD");
-    let commits = if range.base == EMPTY_TREE {
+    let commits = if is_empty_tree(&range.base) {
         head.to_owned()
     } else {
         format!("{}..{head}", range.base)
@@ -247,22 +309,6 @@ pub(super) async fn change_intent(cwd: &Path, range: &ChangeRange, signal: &Abor
     } else {
         String::new()
     }
-}
-
-/// The root REVIEW.md. The copy of the base revision wins, so a change cannot rewrite rules that
-/// already bind it.
-pub(super) async fn project_rules(cwd: &Path, base: Option<&str>, signal: &Abort) -> String {
-    if let Some(base) = base.filter(|base| *base != EMPTY_TREE) {
-        let spec = format!("{base}:./REVIEW.md");
-        let shown = git(cwd, &["show", &spec], &options(signal, Some(RULES_BYTES))).await;
-        if shown.ok && !trim(&shown.stdout).is_empty() {
-            return shown.stdout;
-        }
-    }
-    let bytes = tokio::fs::read(cwd.join("REVIEW.md"))
-        .await
-        .unwrap_or_default();
-    utf16::head(&fl_base::strings::lossy(bytes), RULES_BYTES).to_owned()
 }
 
 /// Files of a committed range that the working tree has changed again since.

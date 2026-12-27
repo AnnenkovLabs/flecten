@@ -15,6 +15,10 @@ use super::{
 /// Longest a push or an update may take.
 pub const PUSH_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 
+/// Git replaces an ignored file without a word when the other commit has one of that name, such as a
+/// local `.env`. With this it stops and names the file.
+pub(super) const KEEP_IGNORED: &str = "--no-overwrite-ignore";
+
 /// A branch name that is free here and on the remote.
 pub(super) async fn new_branch_name(
     cwd: &Path,
@@ -69,8 +73,6 @@ fn rejected(stdout: &str) -> bool {
 pub(super) struct Push<'a> {
     pub cwd: &'a Path,
     pub branch: String,
-    /// The default branch of the repository.
-    pub base: Option<&'a str>,
     pub tracking: SelectedRemote,
     /// Subject of the commit that was just made.
     pub subject: Option<&'a str>,
@@ -84,22 +86,43 @@ pub(super) async fn push(input: Push<'_>, done: &mut Vec<String>) -> Result<Stri
     let Push {
         cwd,
         mut branch,
-        base,
         tracking,
         subject,
         sandbox,
         options,
         on_line,
     } = input;
-    // A branch cut from origin/main tracks main; its own commits belong on a branch of its own
-    // name. A branch that follows a local one must not move it.
+    // A branch cut from origin/develop tracks develop; its own commits belong on a branch of its
+    // own name. A branch that follows a local one must not move it. The branch of a pull request
+    // can have another name here, which `pushRemote` or `push.default` then says.
+    let own = format!("refs/heads/{branch}");
+    let key = format!("branch.{branch}.pushRemote");
+    let push_remote = run(Binary::Git, cwd, &["config", "--get", &key], options).await;
+    let every = ["config", "--get", "remote.pushDefault"];
+    let push_default = run(Binary::Git, cwd, &every, options).await;
+    // Where the person has said pushes go, which is a fork as often as not.
+    let said = [&push_remote, &push_default]
+        .into_iter()
+        .find(|found| found.ok)
+        .map(|found| found.stdout.trim().to_owned());
+    let default = run(
+        Binary::Git,
+        cwd,
+        &["config", "--get", "push.default"],
+        options,
+    )
+    .await;
+    let follows = push_remote.ok || matches!(default.stdout.trim(), "upstream" | "tracking");
+    // Then the branch goes on tracking what it did.
+    let elsewhere = said.as_ref().is_some_and(|said| {
+        let tracked = tracking.upstream.as_ref();
+        tracked.is_some_and(|upstream| upstream.remote != *said)
+    });
     let upstream = tracking.upstream.filter(|upstream| {
-        let inherited = Some(branch.as_str()) != base
-            && base.is_some_and(|base| upstream.merge == format!("refs/heads/{base}"));
-        upstream.remote != "." && !inherited
+        !elsewhere && upstream.remote != "." && (upstream.merge == own || follows)
     });
     let target = upstream.as_ref().map(|upstream| upstream.remote.clone());
-    let Some(target) = target.or_else(|| tracking.remote.clone()) else {
+    let Some(target) = said.or(target).or_else(|| tracking.remote.clone()) else {
         return Err(Error::invalid("There is no remote to push to."));
     };
     if let Some(sandbox) = sandbox
@@ -122,7 +145,7 @@ pub(super) async fn push(input: Push<'_>, done: &mut Vec<String>) -> Result<Stri
     );
     let refspec = format!("HEAD:{merge}");
     let mut args = vec!["push", "--porcelain"];
-    if upstream.is_none() {
+    if upstream.is_none() && !elsewhere {
         args.push("-u");
     }
     args.extend(["--", &target, &refspec]);
@@ -146,7 +169,7 @@ pub(super) async fn push(input: Push<'_>, done: &mut Vec<String>) -> Result<Stri
 /// Fetches and fast-forwards to the upstream branch.
 pub(super) async fn update(cwd: &Path, remote: &str, options: &RunOptions) -> Result<()> {
     let options = options.clone().timeout(PUSH_TIMEOUT);
-    must_git(cwd, &["fetch", "--", remote], &options).await?;
+    must_git(cwd, &["fetch", "--prune", "--", remote], &options).await?;
     let ancestor = async |from: &str, to: &str| {
         run(
             Binary::Git,
@@ -162,6 +185,11 @@ pub(super) async fn update(cwd: &Path, remote: &str, options: &RunOptions) -> Re
             "Your branch and the remote have both moved. Ask Flecten to combine them.",
         ));
     }
-    must_git(cwd, &["merge", "--ff-only", "@{upstream}"], &options).await?;
+    must_git(
+        cwd,
+        &["merge", KEEP_IGNORED, "--ff-only", "@{upstream}"],
+        &options,
+    )
+    .await?;
     Ok(())
 }

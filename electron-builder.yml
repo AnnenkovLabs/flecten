@@ -17,6 +17,7 @@ files:
     to: shared
     filter:
       - "*.cjs"
+      - file-preview.ts
       - remote.ts
   - ui/dist/**
   - package.json
@@ -29,6 +30,9 @@ protocols:
   - name: Flecten task
     schemes: [flecten, liquid-harness]
 npmRebuild: false
+# The AppImage toolset with a static runtime: the old one does not start without libfuse2.
+toolsets:
+  appimage: 1.0.3
 afterPack: ./scripts/signing-status.cjs
 
 extraResources:
@@ -102,6 +106,8 @@ publish:
   channel: beta
 
 linux:
+  # No version in the name: an update then replaces the file in place and shortcuts keep working.
+  artifactName: Flecten-${os}-${arch}.${ext}
   target:
     - AppImage
   category: Development

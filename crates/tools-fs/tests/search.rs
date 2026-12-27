@@ -307,3 +307,28 @@ async fn a_search_from_above_shows_nothing_that_is_denied_below() {
     .await;
     assert_eq!(files.output, "public.txt");
 }
+
+#[tokio::test]
+async fn grep_ends_lines_as_windows_does_and_names_what_it_leaves_out() {
+    let dir = temp_dir();
+    put(&dir, "a.txt", "alpha\r\nbeta\r\n");
+    let found = grep(&dir, json!({ "pattern": "alpha$" })).await.output;
+    assert!(found.contains("a.txt") && !found.contains(BM25), "{found}");
+    put(&dir, "big.txt", &"alpha\n".repeat(200_000));
+    let found = grep(&dir, json!({ "pattern": "al(?=pha)" })).await.output;
+    assert!(
+        found.contains("big.txt") && found.contains("over 1 MB"),
+        "{found}"
+    );
+}
+
+#[tokio::test]
+async fn rules_above_a_folder_without_a_repository_hide_nothing_in_it() {
+    // Not `temp_dir`: that one is inside the repository of these sources.
+    let dir = std::env::temp_dir().join(format!("flecten-walk-{}", std::process::id()));
+    put(&dir, ".gitignore", "*.ts\n");
+    put(&dir, "plain/kept.ts", "needle\n");
+    let found = glob(&dir.join("plain"), json!({ "pattern": "*.ts" })).await;
+    std::fs::remove_dir_all(&dir).expect("a folder of the test");
+    assert!(found.output.contains("kept.ts"), "{}", found.output);
+}

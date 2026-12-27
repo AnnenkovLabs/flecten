@@ -1,4 +1,4 @@
-use ring::rand::{SecureRandom, SystemRandom};
+use ring::rand::SystemRandom;
 use sha2::{Digest, Sha256};
 
 /// Lowercase hexadecimal.
@@ -63,11 +63,9 @@ impl Fnv1a {
 
 /// Random bytes from the operating system, fit for keys and tokens.
 pub fn random_bytes<const N: usize>() -> [u8; N] {
-    let mut bytes = [0; N];
-    SystemRandom::new()
-        .fill(&mut bytes)
-        .expect("the operating system gives random bytes");
-    bytes
+    ring::rand::generate(&SystemRandom::new())
+        .expect("the operating system gives random bytes")
+        .expose()
 }
 
 /// A random UUID (version 4) in its usual text form.

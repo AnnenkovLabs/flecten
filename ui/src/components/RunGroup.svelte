@@ -272,7 +272,7 @@
   }
 
   .run-summary:hover {
-    background: rgba(240, 239, 237, 0.04);
+    background: color-mix(in srgb, var(--text) 4%, transparent);
     color: var(--text-2);
   }
 
@@ -372,7 +372,7 @@
   }
 
   .sep {
-    color: rgba(240, 239, 237, 0.24);
+    color: color-mix(in srgb, var(--text) 24%, transparent);
   }
 
   .run-details,
@@ -430,7 +430,7 @@
     min-height: 26px;
     padding: 0 9px;
     border-radius: calc(7px * var(--round));
-    background: rgba(240, 239, 237, 0.02);
+    background: color-mix(in srgb, var(--text) 2%, transparent);
     box-shadow:
       0 0 0 1px rgba(255, 255, 255, 0.07),
       inset 0 1px 0 rgba(255, 255, 255, 0.055);
@@ -443,7 +443,7 @@
   }
 
   button.run-files:hover {
-    background: rgba(240, 239, 237, 0.045);
+    background: color-mix(in srgb, var(--text) 4.5%, transparent);
     box-shadow:
       0 0 0 1px rgba(255, 255, 255, 0.12),
       inset 0 1px 0 rgba(255, 255, 255, 0.07);

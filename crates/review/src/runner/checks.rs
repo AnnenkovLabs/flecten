@@ -5,6 +5,7 @@ use fl_base::utf16;
 use fl_proto_services::review::{ReviewSeverity, ReviewTriage};
 use fl_proto_services::review_run::{ReviewFinding, ReviewSource, ReviewVerification};
 
+use crate::scope::diff::OldLines;
 use crate::text::squash;
 
 const CONFIDENCE_ANCHORS: [f64; 5] = [0.0, 25.0, 50.0, 75.0, 100.0];
@@ -41,6 +42,8 @@ pub struct CheckedFile<'a> {
     pub changed: Option<&'a [(u64, u64)]>,
     /// The target is a change that did not touch this file.
     pub outside_change: bool,
+    /// What the change replaced, for a quote of a removed line.
+    pub old: &'a [OldLines],
 }
 
 /// Why a candidate is not kept.
@@ -125,6 +128,29 @@ fn anchor_quote(flat: &[String], quote: &[String], near: usize) -> Option<usize>
         .or_else(|| (0..flat.len()).find(|&at| matches(at)))
 }
 
+/// The line of the current file where a quote of removed code stood, the closest to the cited one.
+fn anchor_removed(old: &[OldLines], quote: &[String], near: u64) -> Option<u64> {
+    old.iter()
+        .filter_map(|hunk| {
+            let flat: Vec<String> = hunk.lines.iter().map(|line| squash(line)).collect();
+            hunk.at.get(anchor_quote(&flat, quote, 0)?).copied()
+        })
+        .min_by_key(|line| line.abs_diff(near))
+}
+
+/// Whether the quote names one place of the file, so that it says which code a finding is about.
+pub(crate) fn quoted_once(lines: &[String], evidence: &str) -> bool {
+    let quote = quote_lines(evidence);
+    let flat: Vec<String> = lines.iter().map(|line| squash(line)).collect();
+    let starts = |at: &usize| {
+        quote.iter().enumerate().all(|(offset, part)| {
+            flat.get(at + offset)
+                .is_some_and(|line| line.contains(part.as_str()))
+        })
+    };
+    !quote.is_empty() && (0..flat.len()).filter(starts).take(2).count() == 1
+}
+
 /// The file exists, the range is inside it, the quote is re-anchored and the overlap with changed
 /// lines is computed. A quote that cannot be found caps confidence at 50.
 pub fn check_candidate(
@@ -149,6 +175,7 @@ pub fn check_candidate(
     let quote = quote_lines(&raw.evidence);
     let flat: Vec<String> = lines.iter().map(|line| squash(line)).collect();
     let at = anchor_quote(&flat, &quote, start as usize - 1);
+    let mut anchored = at.is_some();
     match at {
         Some(at) => {
             let first = at as u64 + 1;
@@ -159,7 +186,14 @@ pub fn check_candidate(
                 end = total.min(last.max(first + span));
             }
         }
-        None => confidence = confidence.min(50.0),
+        None => match anchor_removed(file.old, &quote, start) {
+            Some(line) => {
+                anchored = true;
+                start = line.min(total);
+                end = start;
+            }
+            None => confidence = confidence.min(50.0),
+        },
     }
     let in_change = !file.outside_change
         && file.changed.is_none_or(|ranges| {
@@ -190,7 +224,7 @@ pub fn check_candidate(
             reviewer: raw.reviewer.clone(),
             model: raw.model.clone(),
         }],
-        anchored: at.is_some(),
+        anchored,
         in_change,
         verification: ReviewVerification::Unverified,
         verification_reason: None,

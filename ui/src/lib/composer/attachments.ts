@@ -10,6 +10,7 @@ export interface PickedFile {
 
 const KINDS: Record<string, AttachmentKind> = {
   audio: "audio",
+  video: "video",
   image: "image",
   pdf: "pdf",
   text: "text",

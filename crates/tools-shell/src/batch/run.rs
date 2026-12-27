@@ -9,13 +9,13 @@ use fl_base::paths::{canonical_path, temp_dir};
 use fl_base::{Result, strings};
 use fl_events::ToolResult;
 use fl_exec::CommandEnd;
-use fl_ports::{Tool, ToolContext};
+use fl_ports::{Deadline, Tool, ToolContext};
 use fl_tool_util::prepare_scratch;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{ChildStdin, ChildStdout};
 use tokio::sync::mpsc;
 use tokio::task::JoinSet;
-use tokio::time::{Instant, timeout};
+use tokio::time::timeout;
 
 use super::exchange::Told;
 use super::output::Finished;
@@ -37,7 +37,7 @@ pub(super) async fn run(
     if context.signal.is_aborted() {
         return Ok(failed("batch_exec aborted before start."));
     }
-    let deadline = Instant::now() + limit;
+    let deadline = Deadline::new(limit);
     prepare_scratch(context.scratch_dir.as_deref())?;
     let base = context.scratch_dir.as_deref().map_or_else(
         || {
@@ -59,12 +59,17 @@ pub(super) async fn run(
         Ok(script) => script,
         Err(error) => return Ok(failed(error.message)),
     };
-    let mut inner = context.clone();
+    let mut inner = deadline.pausing(context.clone());
     inner.signal = context.signal.child();
     let scratch = ScratchTools {
         folder: base.join("tools"),
     };
-    let rpc = Arc::new(Rpc::new(inner.clone(), fallback.clone(), scratch, deadline));
+    let rpc = Arc::new(Rpc::new(
+        inner.clone(),
+        fallback.clone(),
+        scratch,
+        deadline.clone(),
+    ));
 
     let (mut told, mut errors) = (Told::default(), Vec::new());
     let mut calls = JoinSet::new();
@@ -80,13 +85,15 @@ pub(super) async fn run(
             collect(stderr, &mut errors),
         );
     };
-    let (mut end, exit) = script.finish(pipes, deadline, &context.signal).await?;
+    let (mut end, exit) = script
+        .finish(pipes, deadline.expired(), &context.signal)
+        .await?;
 
     // Calls that the script did not wait for still count, as long as there is time.
     if end == CommandEnd::Finished {
         tokio::select! {
             () = settled(&mut calls) => {}
-            () = tokio::time::sleep_until(deadline) => end = CommandEnd::TimedOut,
+            () = deadline.expired() => end = CommandEnd::TimedOut,
             _ = context.signal.cancelled() => end = CommandEnd::Aborted,
         }
     }

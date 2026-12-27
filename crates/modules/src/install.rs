@@ -3,42 +3,94 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use fl_base::{Error, Result, paths};
+use fl_base::{Error, Result, hash, paths};
 
-use crate::package::{MANIFEST, ModulePackage, create_private, read_module, write_files};
+use crate::package::{
+    MANIFEST, ModulePackage, create_private, read_module, runtime_dir, write_files,
+};
 
 /// Folder of the modules that Flecten installed itself.
 pub(crate) fn managed_dir(cwd: &Path) -> PathBuf {
     cwd.join(".flecten").join("modules")
 }
 
-/// Copies the module at `source` into the project and gives its new folder.
-pub fn install_module(cwd: &Path, source: &Path) -> Result<PathBuf> {
+/// Folder of the last removed or replaced copy of each module: a person may have changed files
+/// there that exist nowhere else.
+fn removed_dir(cwd: &Path) -> PathBuf {
+    cwd.join(".flecten").join("modules-removed")
+}
+
+/// A module that was written into the project.
+#[derive(Debug)]
+pub struct Published {
+    pub folder: PathBuf,
+    /// Where the version it replaced waits.
+    replaced: Option<PathBuf>,
+}
+
+impl Published {
+    /// Puts the project back as it was.
+    pub(crate) fn undo(&self) {
+        let _ = fs::remove_dir_all(&self.folder);
+        if let Some(replaced) = &self.replaced {
+            let _ = fs::rename(replaced, &self.folder);
+        }
+    }
+}
+
+/// Moves the folder of an installed module out of the way and gives its new place.
+pub(crate) fn set_aside(cwd: &Path, folder: &Path) -> Result<PathBuf> {
+    let failed = |error| Error::file("move", folder, error);
+    let parent = removed_dir(cwd);
+    fs::create_dir_all(&parent).map_err(failed)?;
+    let aside = parent.join(folder.file_name().unwrap_or_default());
+    if aside.symlink_metadata().is_ok() {
+        fs::remove_dir_all(&aside).map_err(failed)?;
+    }
+    fs::rename(folder, &aside).map_err(failed)?;
+    Ok(aside)
+}
+
+/// Copies the module at `source` into the project, in place of the version that is there.
+pub fn install_module(cwd: &Path, source: &Path) -> Result<Published> {
     let module = read_module(&module_source(&paths::resolve_from(cwd, source))?)?;
-    let name = &module.manifest.name;
-    let target = managed_dir(cwd).join(name);
+    let target = managed_dir(cwd).join(&module.manifest.name);
     let origin = paths::canonical_existing_path(&module.path)?;
     if target.starts_with(&origin) {
         return Err(Error::invalid("Install destination is inside its source"));
     }
-    if target.exists() {
-        let text = format!("Module \"{name}\" is already installed. Remove it first to reinstall.");
-        return Err(Error::invalid(text));
-    }
     publish_module(cwd, &module)
 }
 
-/// Writes a module into the project. Its folder must not exist yet; nothing stays of a failure.
-pub fn publish_module(cwd: &Path, module: &ModulePackage) -> Result<PathBuf> {
+/// Writes a module into the project. It appears there whole and only then takes the place of an
+/// older version, so a failure leaves the project as it was.
+pub(crate) fn publish_module(cwd: &Path, module: &ModulePackage) -> Result<Published> {
     let parent = managed_dir(cwd);
     let target = parent.join(&module.manifest.name);
     fs::create_dir_all(&parent).map_err(|error| Error::file("create", &parent, error))?;
-    create_private(&target, false).map_err(|error| Error::file("create", &target, error))?;
-    if let Err(error) = write_files(&target, module) {
-        let _ = fs::remove_dir_all(&target);
-        return Err(error);
+    let staging = runtime_dir(cwd)?.join(format!("install-{}", hash::uuid()));
+    create_private(&staging, false).map_err(|error| Error::file("create", &staging, error))?;
+    let written = write_files(&staging, module).and_then(|()| {
+        let is_there = target.symlink_metadata().is_ok();
+        is_there.then(|| set_aside(cwd, &target)).transpose()
+    });
+    let moved = written.and_then(|replaced| {
+        let published = Published {
+            folder: target.clone(),
+            replaced,
+        };
+        match fs::rename(&staging, &target) {
+            Ok(()) => Ok(published),
+            Err(error) => {
+                published.undo();
+                Err(Error::file("create", &target, error))
+            }
+        }
+    });
+    if moved.is_err() {
+        let _ = fs::remove_dir_all(&staging);
     }
-    Ok(target)
+    moved
 }
 
 /// The module folder that the user meant: its manifest, the folder of that, or the single folder

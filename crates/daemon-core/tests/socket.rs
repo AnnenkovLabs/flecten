@@ -175,6 +175,19 @@ async fn stays_open_after_a_frame_it_cannot_read_and_refuses_what_it_cannot_run(
         .send(json!({ "type": "status", "requestId": "still-works" }))
         .await;
     assert_eq!(socket.answer("still-works").await["ok"], true);
+    // Nor once it was answered: the reply is on the stream already.
+    let done =
+        json!({ "command": { "type": "status", "requestId": "still-works" }, "again": true });
+    socket.send_text(&done.to_string()).await;
+    socket
+        .send(json!({ "type": "status", "requestId": "last" }))
+        .await;
+    assert_eq!(socket.answer("last").await["ok"], true);
+    let answers = socket.seen();
+    assert_eq!(
+        answers.iter().filter(|name| *name == "still-works").count(),
+        1
+    );
     assert_eq!(
         socket.seen().iter().filter(|name| *name == "twice").count(),
         2

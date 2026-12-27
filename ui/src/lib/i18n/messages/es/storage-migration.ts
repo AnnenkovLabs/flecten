@@ -26,4 +26,9 @@ export default {
   "Migration in progress": "Migración en curso",
   "Retry migration": "Reintentar migración",
   "Open another project": "Abrir otro proyecto",
+  "The record of this update is damaged, for example after a power cut. Your chats are in place. Flecten will set the record aside and check the chats again.":
+    "El registro de esta actualización está dañado, por ejemplo tras un corte de luz. Tus chats siguen en su sitio. Flecten apartará el registro y volverá a comprobar los chats.",
+  "The record of this update is damaged while your chats were being moved. All copies are still in its folder. Keep a copy of the project folder and write to us.":
+    "El registro de esta actualización se dañó mientras se movían tus chats. Todas las copias siguen en su carpeta. Guarda una copia de la carpeta del proyecto y escríbenos.",
+  "Repair and continue": "Reparar y continuar",
 } as const;

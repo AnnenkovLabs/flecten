@@ -20,6 +20,8 @@ export default {
   "Changes restored": "已恢复更改",
   "Nothing to undo": "没有可撤销的更改",
   "Nothing to retry": "没有可重试的内容",
+  "A newer step has no ready snapshot and was left as it is.":
+    "较新的一步没有可用的快照，因此保持原样。",
   "Model: {0}": ["模型：", 0],
   "Resuming the task after the core restarted": "智能体进程重启后正在恢复任务",
   "History, plan, and files are intact; the model checks the current state before acting":
@@ -55,6 +57,11 @@ export default {
   "Could not read file": "无法读取文件",
   "Read {0}": ["已读取 ", 0],
   "Read file": "读取文件",
+  "Watched a recording": "查看录制内容",
+  Frames: "画面",
+  Sound: "声音",
+  "Frames in words": "画面转文字描述",
+  "Sound not heard": "无声音",
   "Could not write {0}": ["未能写入 ", 0],
   "Could not write file": "无法写入文件",
   Created: "已创建",

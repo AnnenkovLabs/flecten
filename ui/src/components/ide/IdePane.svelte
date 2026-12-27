@@ -6,6 +6,7 @@
   import type { EditorAction } from "../../lib/ide/editor-actions";
   import { releaseClosedModels } from "../../lib/ide/model-store";
   import { revealDockFromRight, revealWhenShown } from "../../lib/motion";
+  import { headSeat, listSeat } from "../../lib/themes/flexure/guest.svelte";
   import { modLabel } from "../../lib/platform";
   import type { RunStore } from "../../lib/run.svelte";
   import { isTerminalFocused } from "../../lib/terminal/xterm-config";
@@ -70,8 +71,10 @@
   const agentWidth = $derived(Math.min(prefs.agentWidth, Math.max(300, viewportWidth - (explorerHidden ? 0 : 180) - 464)));
   const filesWidth = $derived(Math.min(prefs.filesWidth, Math.max(180, viewportWidth - (agentOpen ? agentWidth : 0) - 464)));
 
-  const compactExplorer = $derived(viewportWidth <= 700 || (agentOpen && viewportWidth <= 980));
-  const explorerVisible = $derived(!explorerHidden && (!compactExplorer || showLeft));
+  /** In the sidebar of the window the files take no room from the editor. */
+  const seated = $derived(listSeat.offered);
+  const compactExplorer = $derived(!seated && (viewportWidth <= 700 || (agentOpen && viewportWidth <= 980)));
+  const explorerVisible = $derived(seated || (!explorerHidden && (!compactExplorer || showLeft)));
 
   function showAgent(): void { showLeft = false; agentOpen = true; agentFocus += 1; }
   function showEditor(): void {
@@ -90,11 +93,12 @@
     if (tab === "search" && showLeft) void tick().then(() => window.document.getElementById("project-query")?.focus());
   }
   function leftKeydown(event: KeyboardEvent): void {
-    if (!["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;
+    const [back, forward] = seated ? ["ArrowLeft", "ArrowRight"] : ["ArrowUp", "ArrowDown"];
+    if (![back, forward, "Home", "End"].includes(event.key)) return;
     event.preventDefault(); onShowExplorer(); showLeft = true;
     const tabs = ["files", "search", "git", "changes"] as const;
     const index = tabs.indexOf(leftTab);
-    leftTab = tabs[event.key === "Home" ? 0 : event.key === "End" ? 3 : (index + (event.key === "ArrowDown" ? 1 : 3)) % 4]!;
+    leftTab = tabs[event.key === "Home" ? 0 : event.key === "End" ? 3 : (index + (event.key === forward ? 1 : 3)) % 4]!;
     if (leftTab === "git") void ide.git.refresh();
     void tick().then(() => window.document.getElementById(`ide-tab-${leftTab}`)?.focus());
   }
@@ -174,16 +178,14 @@
   $effect(() => { releaseClosedModels(ide.tabs.map((tab) => tab.path)); });
   onMount(() => {
     ide.layout.restore();
-    const beforeUnload = (event: BeforeUnloadEvent): void => { if (ide.dirty) { event.preventDefault(); event.returnValue = ""; } };
-    window.addEventListener("beforeunload", beforeUnload);
     window.addEventListener("keydown", keydown, true);
-    return () => { window.removeEventListener("beforeunload", beforeUnload); window.removeEventListener("keydown", keydown, true); };
+    return () => window.removeEventListener("keydown", keydown, true);
   });
 </script>
 
 <svelte:window bind:innerWidth={viewportWidth} onpointerdown={outsidePanel} />
-<section class="ide" class:explorer-hidden={explorerHidden} class:agent-open={agentOpen} class:show-left={compactExplorer && explorerVisible} aria-label="IDE" hidden={!active} style={`--ide-files-size:${filesWidth}px;--ide-agent-size:${agentWidth}px;--ide-output-size:${prefs.outputHeight}px`}>
-  <div class="ide-activity" role="tablist" aria-label={t("IDE panels")} aria-orientation="vertical">
+<section class="ide" class:explorer-hidden={explorerHidden} class:is-seated={seated} class:agent-open={agentOpen} class:show-left={compactExplorer && explorerVisible} aria-label="IDE" hidden={!active} style={`--ide-files-size:${filesWidth}px;--ide-agent-size:${agentWidth}px;--ide-output-size:${prefs.outputHeight}px`}>
+  <div class="ide-activity" role="tablist" aria-label={t("IDE panels")} aria-orientation={seated ? "horizontal" : "vertical"} {@attach headSeat.take}>
     {#each [{ id: "files", label: t("Files"), icon: "file" }, { id: "search", label: t("Search project"), icon: "search" }, { id: "git", label: t("Source control"), icon: "branch" }, { id: "changes", label: t("Agent changes"), icon: "spark" }] as tab}
       <button id={`ide-tab-${tab.id}`} class:changes-trigger={tab.id === "changes"} type="button" role="tab" aria-selected={leftTab === tab.id && explorerVisible} aria-controls="ide-left-panel" tabindex={leftTab === tab.id ? 0 : -1} data-tooltip={tab.label} aria-label={tab.label} onclick={() => selectLeft(tab.id as typeof leftTab)} onkeydown={leftKeydown}>
         <Icon name={tab.icon as "file" | "search" | "branch" | "spark"} size={21} />
@@ -193,7 +195,7 @@
     <span class="activity-spacer"></span>
     <button type="button" aria-label={t("Command palette")} data-tooltip={t("Command palette ({0}+Shift+P)", [modLabel])} onclick={() => execute("palette")}><Icon name="terminal" size={20} /></button>
   </div>
-  <div class="ide-explorer" hidden={!explorerVisible} use:revealWhenShown={explorerVisible} id="ide-left-panel" role="tabpanel" aria-labelledby={`ide-tab-${leftTab}`}>
+  <div class="ide-explorer" hidden={!explorerVisible} use:revealWhenShown={explorerVisible} id="ide-left-panel" role="tabpanel" aria-labelledby={`ide-tab-${leftTab}`} {@attach listSeat.take}>
     <div class="left-surface" hidden={leftTab !== "files"}>
       {#key workspacePath}
         <FileExplorer {ide} project={run.project} onOpen={open} {onChooseProject} onOperation={(name, path) => (operation = { name, path })} />
@@ -234,7 +236,8 @@
         {#if secondary}<EditorDocument {ide} document={secondary} action={secondaryAction} autofocus={active} focused={active && focused === "secondary"} onFocus={() => (focused = "secondary")} onCursor={cursor} onClose={() => (splitPathValue = null)} />{/if}
       </div>
     </div>
-    <section class="ide-output" aria-label={t("Terminal and output")} hidden={!outputOpen}>
+    <!-- A command may have changed the project, and the terminal says nothing about that. -->
+    <section class="ide-output" aria-label={t("Terminal and output")} hidden={!outputOpen} onfocusout={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) void ide.requestRefresh(); }}>
       <ResizeHandle value={prefs.outputHeight} min={120} max={Math.min(560, window.innerHeight * 0.65)} initial={260} label={t("Terminal height")} horizontal reverse onChange={(outputHeight) => ide.layout.set({ outputHeight })} />
       <div class="terminal-surface">
         {#if active && outputOpen}

@@ -16,25 +16,26 @@ pub(super) struct Change {
     pub path: PathBuf,
     /// Where content is written: the file behind `path` when that is a link.
     pub target: PathBuf,
-    pub display: String,
     pub previous: Option<Original>,
     /// `None` removes the file.
     pub content: Option<String>,
     pub encoding: Encoding,
     pub bom_bytes: usize,
     pub mode: Option<u32>,
+    /// Whether the model knows all of `content`, not only what it changed.
+    pub known: bool,
 }
 
 impl Change {
-    pub fn removal(path: PathBuf, display: String, previous: Original) -> Self {
+    pub fn removal(path: PathBuf, previous: Original) -> Self {
         Self {
             target: path.clone(),
             path,
-            display,
             content: None,
             encoding: previous.encoding,
             bom_bytes: previous.bom_bytes,
             mode: previous.mode,
+            known: true,
             previous: Some(previous),
         }
     }

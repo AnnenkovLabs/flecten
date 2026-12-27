@@ -179,6 +179,9 @@ async function fixture() {
   executor.createRequest = NodeHttpExecutor.prototype.createRequest;
   updater.httpExecutor = executor;
   updater._testOnlyOptions = { platform: "linux" };
+  // Where the download of the difference fails, AppImageUpdater falls back to the full one only on
+  // Linux, the one system that has AppImages.
+  if (process.platform !== "linux") updater.disableDifferentialDownload = true;
   updater.logger = { info() {}, warn() {}, error() {}, debug() {} };
   let installs = 0;
   updater.quitAndInstall = () => {

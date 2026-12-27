@@ -31,10 +31,12 @@ async fn send_once(
     url: &str,
     call: &ChatGptCall,
     account: &StoredAccount,
+    proxy: Option<String>,
     signal: &Abort,
 ) -> Result<HttpResponse> {
     let fetch = create_provider_fetch(ProviderFetchOptions {
         http_errors: HttpErrors::Answer,
+        proxy,
         ..ProviderFetchOptions::default()
     })?;
     let mut headers = call.headers.clone();
@@ -59,12 +61,12 @@ impl ChatGptPool {
         signal: &Abort,
     ) -> Result<HttpResponse> {
         let url = self.api_url(path);
-        let response = send_once(&url, call, &account, signal).await?;
+        let response = send_once(&url, call, &account, self.proxy(), signal).await?;
         if response.status != 401 {
             return Ok(response);
         }
         match self.refresh(account).await? {
-            Some(renewed) => send_once(&url, call, &renewed, signal).await,
+            Some(renewed) => send_once(&url, call, &renewed, self.proxy(), signal).await,
             None => Ok(response),
         }
     }

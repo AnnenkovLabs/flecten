@@ -77,6 +77,16 @@ async fn only_failures_that_can_pass_are_tried_again() {
         signal.cancel();
         assert_eq!(running.await.error.as_deref(), Some("Tool aborted"));
     }
+    // A wait the failed call names is sat out before the next attempt.
+    let limited = ToolResult {
+        error: Some("failed".into()),
+        data: Some(json!({ "errorKind": "transient", "retryAfterMs": 5000 })),
+        ..ToolResult::default()
+    };
+    let started = tokio::time::Instant::now();
+    let runs = Arc::new(AtomicUsize::new(0));
+    run(counted(limited, &runs, |_| ()), tool_context(&dir)).await;
+    assert_eq!(started.elapsed().as_secs(), 10);
     for attempt in 1..=20 {
         let (low, high) = (
             tool_retry_delay(attempt, 0.0),

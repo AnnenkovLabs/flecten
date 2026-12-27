@@ -31,16 +31,17 @@ const IMAGE_MIME: Record<string, string> = {
   ico: "image/x-icon",
 };
 
-const VIDEO_MIME: Record<string, string> = {
+export const VIDEO_MIME: Record<string, string> = {
   mp4: "video/mp4",
   m4v: "video/mp4",
   webm: "video/webm",
   mov: "video/quicktime",
   ogv: "video/ogg",
   mkv: "video/x-matroska",
+  avi: "video/x-msvideo",
 };
 
-const AUDIO_MIME: Record<string, string> = {
+export const AUDIO_MIME: Record<string, string> = {
   mp3: "audio/mpeg",
   wav: "audio/wav",
   ogg: "audio/ogg",

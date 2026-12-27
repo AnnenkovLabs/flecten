@@ -5,11 +5,9 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use fl_base::{Error, Result};
 use fl_events::ImagePart;
-use fl_events::attachment::{AttachmentMediaType, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENT_FILES};
+use fl_events::attachment::{AttachmentMediaType, MAX_ATTACHMENT_FILES, max_attachment_bytes};
 use fl_events::media::estimate_media;
 use serde_json::Value;
-
-const MAX_BASE64_CHARS: usize = (MAX_ATTACHMENT_BYTES as usize).div_ceil(3) * 4;
 
 /// `type/subtype` in the characters of registered types.
 fn is_mime(value: &str) -> bool {
@@ -55,19 +53,21 @@ fn part(kind: &str, block: &Value) -> Result<Option<ImagePart>> {
             "MCP media type does not match its MIME type",
         ));
     }
+    let limit = max_attachment_bytes(&mime);
     let broken = || Error::invalid("MCP media is oversized or has invalid base64");
     let data: String = text("data")
         .chars()
         .filter(|char| !matches!(char, ' ' | '\t'..='\r'))
         .collect();
-    if data.is_empty() || data.len() > MAX_BASE64_CHARS {
+    if data.is_empty() || data.len() > (limit as usize).div_ceil(3) * 4 {
         return Err(broken());
     }
     let bytes = STANDARD.decode(&data).map_err(|_| broken())?;
-    if bytes.len() as u64 > MAX_ATTACHMENT_BYTES {
+    if bytes.len() as u64 > limit {
         return Err(broken());
     }
     Ok(AttachmentMediaType::from_name(&mime).map(|_| ImagePart {
+        at_seconds: None,
         estimated_tokens: Some(estimate_media(&bytes, &mime)),
         media_type: mime,
         inline: None,

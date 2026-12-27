@@ -57,7 +57,13 @@ impl McpOAuthClient {
         let service = discover(&http, described.as_ref()).await?;
         let issuer = service.issuer();
         // Looked up by issuer, so a refresh token never goes to another sign-in service.
+        let before = self.0.saved.tokens(issuer).await?;
+        let _lock = self.0.saved.0.renewal_lock().await?;
         let old = self.0.saved.tokens(issuer).await?;
+        // Another process renewed them or signed out while this one waited.
+        if old != before {
+            return Ok(old.map(|tokens| tokens.access_token));
+        }
         let client = match configured(&self.0.config) {
             Some(client) => Some(client),
             None => self.0.saved.registration(issuer).await?,

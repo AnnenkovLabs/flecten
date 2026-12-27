@@ -11,11 +11,15 @@ use fl_exec::sandbox::{
     NewSandbox, SandboxManager, SandboxManagerOptions, SandboxOwner, SandboxOwnerKind,
 };
 use fl_orchestration::{PeerDeps, PeerService};
-use fl_ports::{CheckpointCapture, Checkpoints, FileImage, HistoryQuery, Peers, Readable};
+use fl_ports::{
+    CheckpointCapture, Checkpoints, FileImage, HistoryQuery, Peers, Readable, SessionPeek,
+};
 use fl_proto::actor::Actor;
 use serde_json::json;
 
-use crate::support::{Fake, MINUTE, config, folder, lock, repository, signal, started, summary};
+use crate::support::{
+    Fake, MINUTE, config, folder, lock, repository, signal, started, summary, until,
+};
 
 struct Setup {
     cwd: TempDir,
@@ -373,4 +377,38 @@ async fn a_command_that_ran_while_another_chat_wrote_is_uncertain_and_a_worktree
         line.contains("chatId: b") && !line.contains("by bash"),
         "{line}"
     );
+}
+
+#[tokio::test]
+async fn the_sender_hears_once_that_a_failed_colleague_has_not_read_its_message() {
+    let setup = setup(&["a", "b"]);
+    let waiting = |id: &str, from: Option<&str>| {
+        json!({ "id": id, "text": "keep x.ts", "mode": "steer", "actor": "agent",
+                "orchestrator": from, "state": "pending" })
+    };
+    let state = serde_json::from_value(json!({
+        "sessionId": "b", "epoch": "1", "revision": 1, "phase": "idle", "running": false,
+        "interrupted": false, "turns": 1, "approvals": [], "jobs": [],
+        "queue": [waiting("q1", Some("a")), waiting("notice", None)],
+    }))
+    .unwrap();
+    let peek = SessionPeek {
+        state: Some(state),
+        running: false,
+        turns: 1,
+        queue: 2,
+        approvals: 0,
+        jobs: 0,
+    };
+    lock(&setup.fake.0.peeks).insert("b".to_owned(), peek);
+    setup.fake.finish("b", RunStopReason::Error, "");
+    until("the sender is told", || !setup.fake.runs().is_empty()).await;
+    setup.fake.finish("b", RunStopReason::Error, "");
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let runs = setup.fake.runs();
+    assert_eq!(runs.len(), 1, "{runs:?}");
+    let (chat, run) = &runs[0];
+    assert_eq!(chat, "a");
+    assert!(run.internal && run.orchestrator.is_none());
+    assert!(run.prompt.contains("chat b, titled \"Chat b\""));
 }

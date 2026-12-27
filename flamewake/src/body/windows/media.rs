@@ -137,7 +137,7 @@ impl Mic {
         }
     }
 
-    pub fn open(name: Option<&str>, mut on_audio: impl FnMut(&[f32]) + Send + 'static) -> Result<Self, String> {
+    pub fn open(name: Option<&str>, mut on_audio: impl FnMut(&[f32]) + Send + 'static, on_lost: impl FnOnce(String) + Send + 'static) -> Result<Self, String> {
         let name = name.map(str::to_owned);
         let (tx, rx) = mpsc::channel();
         let stop = unsafe { CreateEventW(None, true, false, None) }.map_err(|e| e.to_string())?.0 as usize;
@@ -160,7 +160,8 @@ impl Mic {
                 let silence = vec![0f32; client.GetBufferSize()? as usize];
                 client.Start()?;
                 let _ = tx.send(Ok(()));
-                while WaitForMultipleObjects(&[HANDLE(stop as _), *ready], false, INFINITE).0 == WAIT_OBJECT_0.0 + 1 {
+                // An unplugged device may never signal again, so a second without sound asks it, which fails.
+                while matches!(WaitForMultipleObjects(&[HANDLE(stop as _), *ready], false, 1000).0, woke if woke == WAIT_OBJECT_0.0 + 1 || woke == WAIT_TIMEOUT.0) {
                     while audio.GetNextPacketSize()? > 0 {
                         let (mut data, mut n, mut flags) = (std::ptr::null_mut(), 0, 0);
                         audio.GetBuffer(&mut data, &mut n, &mut flags, None, None)?;
@@ -174,7 +175,8 @@ impl Mic {
                 }
                 client.Stop()
             }};
-            if let Err(e) = run() { let _ = tx.send(Err(e.to_string())); }
+            // After the start nobody reads the channel: a failure then is a lost microphone.
+            if let Err(e) = run() && tx.send(Err(e.to_string())).is_err() { on_lost(e.to_string()) }
         });
         let mic = Self { stop, thread: Some(thread) };
         rx.recv().map_err(|e| e.to_string())??;

@@ -102,7 +102,8 @@ impl Mic {
     }
 
     /// `name` is one of `list`, None is the system default.
-    pub fn open(name: Option<&str>, on_audio: impl FnMut(&[f32]) + Send + 'static) -> Result<Self, String> {
+    /// PipeWire moves the stream to another source when its own is unplugged, so nothing is ever lost here.
+    pub fn open(name: Option<&str>, on_audio: impl FnMut(&[f32]) + Send + 'static, _: impl FnOnce(String) + Send + 'static) -> Result<Self, String> {
         let sources = sources().map_err(|e| format!("Cannot reach the audio system: {e}"))?;
         let source = match name {
             Some(wanted) => Some(sources.iter().find(|s| s.description == wanted).ok_or_else(|| format!("There is no microphone called {wanted}."))?),

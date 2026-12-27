@@ -98,4 +98,14 @@ export default {
   Table: "Таблица",
   Preview: "Просмотр",
   Code: "Код",
+  Compare: "Сравнить",
+  "On disk on the left, your text on the right.": "Слева версия на диске, справа ваш текст.",
+  "Keep my version": "Оставить мою версию",
+  "Close comparison": "Закрыть сравнение",
+  "Unsaved changes restored: {0}": ["Восстановлено несохранённых файлов: ", 0],
+  "Only the first part of this diff is shown.": "Показана только первая часть этого диффа.",
+  "Not all changes are listed.": "Показаны не все изменения.",
+  "Left unchanged:": "Оставлены без изменений:",
+  "Mixed line endings. Saving will write them all as CRLF.":
+    "Смешанные концы строк. При сохранении все станут CRLF.",
 } as const;

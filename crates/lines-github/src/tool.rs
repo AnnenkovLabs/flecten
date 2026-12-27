@@ -179,7 +179,7 @@ impl Turn<'_> {
                 let path = a.path.as_deref().unwrap_or_default();
                 self.hub.files(repo, path, reference).await
             }
-            _ => self.hub.read(repo, a).await,
+            _ => self.hub.read(repo, a, self.ctx.owner_session()).await,
         }
     }
 }

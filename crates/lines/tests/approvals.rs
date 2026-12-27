@@ -146,7 +146,7 @@ async fn a_line_settles_a_routine_approval_and_leaves_a_human_only_one_to_the_pe
     assert_eq!(inbox[0]["requestId"], "human");
     assert_eq!(
         *lock(&stage.pushed),
-        ["Lines: Waiting for your approval: Build"]
+        ["Lines: Waiting for your approval: Build (approval)"]
     );
     stage.end().await;
 }

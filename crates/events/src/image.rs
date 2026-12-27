@@ -6,7 +6,7 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use fl_base::{Error, Result, fs};
 
-use crate::attachment::MAX_ATTACHMENT_BYTES;
+use crate::attachment::max_attachment_bytes;
 use crate::media::estimate_media;
 use crate::message::ImagePart;
 
@@ -38,12 +38,12 @@ pub fn read_image(path: &Path) -> Result<ImagePart> {
     let info = path
         .metadata()
         .map_err(|error| Error::file("read", path, error))?;
-    if !info.is_file() || info.len() == 0 || info.len() > MAX_ATTACHMENT_BYTES {
+    if !info.is_file() || info.len() == 0 || info.len() > max_attachment_bytes("image/jpeg") {
         return Err(Error::invalid(
             "Images must be regular files between 1 byte and 10 MiB.",
         ));
     }
-    let (bytes, more) = fs::read_start(path, MAX_ATTACHMENT_BYTES)?;
+    let (bytes, more) = fs::read_start(path, max_attachment_bytes("image/jpeg"))?;
     if more {
         return Err(Error::invalid("Image grew beyond the 10 MiB limit."));
     }
@@ -57,6 +57,7 @@ pub fn read_image(path: &Path) -> Result<ImagePart> {
         name: path
             .file_name()
             .map(|name| name.to_string_lossy().into_owned()),
+        at_seconds: None,
         estimated_tokens: Some(estimate_media(&bytes, media_type)),
     })
 }

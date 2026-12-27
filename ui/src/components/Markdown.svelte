@@ -5,7 +5,8 @@
   import { parseFileReference } from "../lib/file-text";
   import { fileViewer } from "../lib/file-viewer.svelte";
   import { openLink } from "../lib/link-tags/open";
-  import { renderMarkdownBlocks } from "../lib/markdown/render";
+  import { openExternal } from "../lib/desktop";
+  import { renderMarkdownBlocks, splitCodeBlock } from "../lib/markdown/render";
   import { renderMermaid } from "../lib/markdown/mermaid";
   import {
     parseSummaryDestination,
@@ -103,7 +104,10 @@
   }
 
   async function renderDiagrams(element: HTMLElement, pass: number): Promise<void> {
-    const nodes = Array.from(element.querySelectorAll<HTMLElement>(".mermaid-diagram"));
+    // The block still being written may be half a diagram, which would flash an error.
+    const nodes = Array.from(element.querySelectorAll<HTMLElement>(".mermaid-diagram")).filter(
+      (node) => !streaming || node.closest(".md-block") !== element.lastElementChild,
+    );
     for (const [index, node] of nodes.entries()) {
       const source = node.querySelector(".diagram-source code")?.textContent?.trim();
       const canvas = node.querySelector<HTMLElement>(".mermaid-canvas");
@@ -147,8 +151,12 @@
       if (!(link instanceof HTMLAnchorElement) || !element.contains(link)) return;
       const href = link.getAttribute("href")?.trim() ?? "";
       const lower = href.toLowerCase();
-      if (!href || href.startsWith("#") || lower.startsWith("mailto:") || lower.startsWith("tel:")) return;
+      if (!href || href.startsWith("#")) return;
       event.preventDefault();
+      if (lower.startsWith("mailto:") || lower.startsWith("tel:")) {
+        void openExternal(href).catch(() => undefined);
+        return;
+      }
       if (lower.startsWith("flecten://")) {
         const destination = parseSummaryDestination(href);
         if (destination) {
@@ -200,6 +208,10 @@
 
 <div class="markdown" bind:this={root}>
   {#each blocks as html, index (index)}
-    <div class="md-block" class:is-entering={index >= animateFrom}>{@html html}</div>
+    {@const code = splitCodeBlock(html)}
+    <!-- Each block takes its own direction, so Arabic and Hebrew read right to left. -->
+    <div class="md-block" class:is-entering={index >= animateFrom} dir="auto">
+      {#if code}<div class="code-block">{@html code.head}{@html code.body}</div>{:else}{@html html}{/if}
+    </div>
   {/each}
 </div>

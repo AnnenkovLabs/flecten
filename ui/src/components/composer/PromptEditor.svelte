@@ -15,6 +15,7 @@
   import { newline } from "../../lib/composer/prompt-keys";
   import { PROMPT_CLIPBOARD_TYPE } from "../../lib/composer/clipboard-type";
   import { copiedSelection } from "../../lib/composer/prompt-clipboard";
+  import type { DropPoint } from "../../lib/composer/file-drop.svelte";
   import { pastePrompt } from "../../lib/composer/prompt-paste";
   import { decorateCommand } from "../../lib/composer/command-tag";
   import { decorateDictation } from "../../lib/composer/dictation-preview";
@@ -41,15 +42,12 @@
     oninteract?: (() => void) | undefined;
     onkeydown: (event: KeyboardEvent) => void;
     onpaste: (event: ClipboardEvent) => void;
-    ondragover: (event: DragEvent) => void;
-    ondragleave: () => void;
-    ondrop: (event: DragEvent) => void;
     onImageClick?: ((info: { path: string; label: string }) => void) | undefined;
   }
   let {
     id = "prompt", label = t("Message the agent"),
     value = $bindable(), mentions = $bindable(), rich = $bindable(), attachments = [], commands = [], placeholder, dictation = "", menu,
-    oninput, onselection, oninteract, onkeydown, onpaste, ondragover, ondragleave, ondrop,
+    oninput, onselection, oninteract, onkeydown, onpaste,
     onImageClick,
   }: Props = $props();
   const uid = $props.id();
@@ -174,10 +172,8 @@
             event.preventDefault();
             return true;
           },
-          dragover: (_view, event) => { ondragover(event); return event.defaultPrevented; },
-          dragleave: () => { ondragleave(); return false; },
           drop: (view, event) => {
-            ondrop(event);
+            // Files are taken by the window.
             if (event.defaultPrevented) return true;
             // Text dragged in from another app goes through the same reading as a paste.
             const data = event.dataTransfer;
@@ -297,7 +293,8 @@
   export function insertNewline(): void {
     if (editor) newline(editor.state, editor.view.dispatch);
   }
-  export function focus(): void { editor?.commands.focus(); }
+  /** At once: the command of the editor waits for a frame, and a late one takes the focus from what was opened since. */
+  export function focus(): void { editor?.view.focus(); }
 
   /** The text of the block under the caret, up to the caret. A chip counts as one character. */
   export function before(): string {
@@ -335,6 +332,27 @@
       { type: "text", text: " " },
     ])).run();
     editor.view.dispatch(closeHistory(editor.state.tr));
+  }
+
+  /** Puts the caret where files were dropped, when that is inside the text. */
+  export function caretAt({ x, y }: DropPoint): void {
+    if (!editor) return;
+    const { left, right, top, bottom } = editor.view.dom.getBoundingClientRect();
+    if (x < left || x > right || y < top || y > bottom) return;
+    const target = editor.view.posAtCoords({ left: x, top: y });
+    if (!target) return;
+    const { tr, doc } = editor.state;
+    editor.view.dispatch(tr.setSelection(Selection.near(doc.resolve(target.pos))));
+  }
+
+  export function removeImage(path: string): void {
+    if (!editor) return;
+    const { tr, doc } = editor.state;
+    doc.descendants((node, pos) => {
+      if (node.type.name === "mention" && node.attrs.kind === "image" && node.attrs.path === path)
+        tr.delete(tr.mapping.map(pos), tr.mapping.map(pos + node.nodeSize));
+    });
+    if (tr.docChanged) editor.view.dispatch(tr);
   }
 
   export function replaceImagePath(oldPath: string, newPath: string): void {

@@ -60,6 +60,7 @@ export default {
   "Close window": "Закрыть окно",
   "Dismiss notification": "Скрыть уведомление",
   "Exit code {0}": ["Код выхода ", 0],
+  "Cannot be undone: {0}": ["Отменить нельзя: ", 0],
   "Open {0} in the built-in viewer": ["Открыть ", 0, " во встроенном просмотрщике"],
   "Full log": "Полный журнал",
   "Copy output": "Копировать вывод",

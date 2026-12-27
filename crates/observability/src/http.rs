@@ -12,8 +12,12 @@ pub(crate) fn http_client() -> Result<reqwest::Client> {
     // old for lacking post-quantum key exchange.
     #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
-    reqwest::Client::builder()
-        .redirect(reqwest::redirect::Policy::none())
+    let mut client = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none());
+    // A collector may run on this computer.
+    if let Some(choose) = fl_config::system_proxy() {
+        client = client.proxy(reqwest::Proxy::custom(move |url| choose(url.as_str())));
+    }
+    client
         .build()
         .map_err(|error| Error::internal(error.to_string()))
 }

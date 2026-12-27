@@ -304,6 +304,24 @@ impl Core {
     }
 }
 
+impl Single {
+    /// Ends everything beside the session, which `ending` ends.
+    fn end<T: Send + 'static>(&self, ending: BoxFuture<'static, T>) -> BoxFuture<'static, T> {
+        let core = self.0.clone();
+        Box::pin(async move {
+            if let Some(twin) = &core.twin {
+                twin.dispose();
+            }
+            let ended = ending.await;
+            core.mail
+                .post(|core| core.outlet.track(TaskTracker::stop_review));
+            // The chat was told of a failed write when it happened.
+            let _ = core.written().await;
+            ended
+        })
+    }
+}
+
 impl SessionHandle for Single {
     fn send(&self, command: Command) -> BoxFuture<'static, Result<CommandReply>> {
         let core = self.0.clone();
@@ -405,16 +423,10 @@ impl SessionHandle for Single {
     }
 
     fn dispose(&self) -> BoxFuture<'static, ()> {
-        let core = self.0.clone();
-        Box::pin(async move {
-            if let Some(twin) = &core.twin {
-                twin.dispose();
-            }
-            core.session.dispose().await;
-            core.mail
-                .post(|core| core.outlet.track(TaskTracker::stop_review));
-            // The chat was told of a failed write when it happened.
-            let _ = core.written().await;
-        })
+        self.end(self.0.session.dispose())
+    }
+
+    fn release(&self) -> BoxFuture<'static, bool> {
+        self.end(self.0.session.release())
     }
 }

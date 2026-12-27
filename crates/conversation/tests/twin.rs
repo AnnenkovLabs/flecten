@@ -153,6 +153,33 @@ async fn a_remark_about_work_that_moved_on_is_checked_again() {
 }
 
 #[tokio::test]
+async fn a_twin_switched_off_while_looking_says_nothing_and_a_line_teaches_nothing() {
+    let release = Gate::new();
+    let open = release.clone();
+    let twin = Watcher::new(1, move |_, _, _| {
+        let open = open.clone();
+        Box::pin(async move {
+            open.cancelled().await;
+            Ok(decision(
+                json!({ "verdict": "revise", "voice": "Redo it." }),
+            ))
+        })
+    });
+    let watched = Watched::new(&twin);
+    watched.driver.note(&event(json!({
+        "type": "session.started", "provider": "test", "model": "test",
+        "prompt": "a task the line wrote", "origin": "lines",
+    })));
+    watched.finish();
+    until("the look", || twin.looks().len() == 1).await;
+    twin.off.store(true, std::sync::atomic::Ordering::SeqCst);
+    release.cancel();
+    watched.rests().await;
+    assert!(lock(&watched.sent).is_empty());
+    assert!(lock(&twin.episodes).is_empty());
+}
+
+#[tokio::test]
 async fn twin_sets_his_own_pace() {
     let twin = Watcher::new(0, |number, _, _| {
         let pace = if number == 1 { 2 } else { 60 };

@@ -21,7 +21,7 @@ use fl_ports::{DaemonLink, PermissionEngine, SessionOptions};
 use fl_review::{ReviewConfig, ReviewDeps, ReviewService};
 use fl_session::{AttachmentRequest, SessionParts, Sessions, session_attachments};
 use fl_session_host::{AttachmentSource, PrepareAttachments};
-use fl_store::attachments::{load_session_media, save_session_media};
+use fl_store::attachments::{load_session_media, save_media_with_limit};
 use fl_tools_session::{Registry, RegistryOptions};
 use fl_twin_agent::{ProjectTwin, TwinDeps, TwinToolSet, create_twin};
 use fl_workspace::{GitServiceOptions, git_runtime};
@@ -70,7 +70,9 @@ pub(super) fn child_agents(state: &Arc<ChatSettings>, parts: &SessionParts) -> C
         checkpoints: Arc::new(state.checkpoints.clone()),
         shell_checkpoints: Arc::new(move || shell.service().map(|service| service as _)),
         boundary: Arc::new(move || boundary.get()),
-        save_media: Arc::new(move |id, parts| save_session_media(&save, &id, parts)),
+        save_media: Arc::new(move |id, parts, limit| {
+            save_media_with_limit(&save, &id, parts, limit)
+        }),
         load_media: Arc::new(move |id, media| load_session_media(&load, &id, media)),
         parts: parts.clone(),
         translation: Translation::new(state.make.clone(), translator_maker()),
@@ -108,6 +110,7 @@ pub(super) fn twin(
             tools: TwinToolSet {
                 bash: fl_tools_shell::bash_tool(),
                 read: fl_tools_fs::read_tool(false),
+                media_read: fl_tools_fs::media_read_tool(),
                 grep: fl_tools_fs::grep_tool(),
                 glob: fl_tools_fs::glob_tool(),
             },

@@ -3,12 +3,12 @@
 use fl_base::Abort;
 use futures_util::{SinkExt, StreamExt};
 use tokio::sync::mpsc;
-use tokio_tungstenite::connect_async_with_config;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 use tokio_tungstenite::tungstenite::protocol::{CloseFrame, WebSocketConfig};
 
+use crate::dial::dial;
 use crate::pairing::device_headers;
 
 /// The largest message another computer may send.
@@ -75,7 +75,7 @@ pub(crate) fn peer_socket(
         let config = WebSocketConfig::default()
             .max_message_size(Some(MAX_MESSAGE))
             .max_frame_size(Some(MAX_MESSAGE));
-        let Ok((stream, _)) = connect_async_with_config(request, Some(config), true).await else {
+        let Ok((stream, _)) = dial(request, Some(config)).await else {
             return;
         };
         let (mut sink, mut source) = stream.split();

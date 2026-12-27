@@ -104,7 +104,7 @@
     gap: 8px;
     padding: 12px;
     border-radius: calc(8px * var(--round));
-    background: rgba(240, 239, 237, 0.03);
+    background: color-mix(in srgb, var(--text) 3%, transparent);
   }
 
   .add-actions {

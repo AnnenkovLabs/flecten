@@ -1,7 +1,7 @@
 <script lang="ts">
   import { t } from "../../lib/i18n.svelte";
-  import { tick } from "svelte";
-  import type { QueuedMessage, SendMode } from "../../lib/composer/types";
+  import { tick, untrack } from "svelte";
+  import type { EditQueued, QueuedMessage, SendMode } from "../../lib/composer/types";
   import type { IconName } from "../../lib/types";
   import Icon from "../Icon.svelte";
   import MorphIcon from "../MorphIcon.svelte";
@@ -10,7 +10,7 @@
   interface Props {
     items: readonly QueuedMessage[];
     onSend: (id: string) => void;
-    onEdit: (id: string, text: string) => void;
+    onEdit: EditQueued;
     onRemove: (id: string) => void;
   }
 
@@ -19,6 +19,15 @@
   let editingId = $state<string | null>(null);
   let draft = $state("");
   let editor = $state<HTMLTextAreaElement | null>(null);
+
+  // Held for as long as its editor is on screen: saving, cancelling and leaving the chat release it.
+  const editorShown = $derived(items.some((item) => item.id === editingId));
+  $effect(() => {
+    const id = editingId;
+    if (!id || !editorShown) return;
+    const release = untrack(() => onEdit(id, null));
+    return typeof release === "function" ? () => release() : undefined;
+  });
 
   const modeLabels: Record<SendMode, string> = $derived({
     queue: t("Queue"),

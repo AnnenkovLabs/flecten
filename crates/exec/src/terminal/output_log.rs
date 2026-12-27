@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use fl_base::redact::RedactionStream;
 use fl_base::{BoxFuture, Error, Result};
-use fl_ports::{OutputChannel, OutputGuard, TextSink};
+use fl_ports::{OutputChannel, OutputFile, OutputGuard, TextSink};
 use tokio::fs::{File, OpenOptions};
 use tokio::io::AsyncWriteExt;
 use tokio::sync::Mutex;
@@ -105,6 +105,20 @@ impl ProcessOutputLog {
             }
             Ok(writer.file.sync_all().await?)
         })
+    }
+}
+
+impl OutputFile for ProcessOutputLog {
+    fn path(&self) -> &Path {
+        self.path()
+    }
+
+    fn write<'a>(&'a self, text: &'a str, channel: OutputChannel) -> BoxFuture<'a, Result<()>> {
+        self.write(text, channel)
+    }
+
+    fn close(&self) -> BoxFuture<'static, Result<()>> {
+        self.close()
     }
 }
 

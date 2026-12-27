@@ -90,7 +90,7 @@ impl Default for TerminalConfig {
             ansi: true,
             notify_on_exit: true,
             env_allowlist: None,
-            max_processes: 64,
+            max_processes: 512,
             max_memory_mb: 4096,
             ports: None,
         }

@@ -5,6 +5,7 @@ mod adding;
 mod commands;
 mod computers;
 mod connection;
+mod dial;
 mod folders;
 mod forwards;
 mod heartbeat;
@@ -44,6 +45,7 @@ mod wake;
 
 pub use computers::{Computers, ComputersOptions};
 pub use connection::Connection;
+pub use dial::dial;
 pub use folders::folders;
 pub use load::{LoadWatch, watch_load};
 pub use models::{ModelList, profile_models};

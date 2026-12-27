@@ -93,7 +93,7 @@
     <div class="st-group">
       <h3 class="st-group-title">{t("While you are away")}</h3>
       <div class="st-card">
-        <SettingsRow title={t("Keep this computer awake while agents work")}>
+        <SettingsRow title={t("Keep this computer awake while agents work")} description={t("A laptop can still go to sleep when its lid is closed.")}>
           {@render toggle(t("Keep this computer awake while agents work"), "keepAwake")}
         </SettingsRow>
         <SettingsRow title={t("Keep Flecten running after closing the window")} description={snapshot.background ? "" : t("Remote access stops when you close Flecten.")}>

@@ -21,6 +21,8 @@ pub use failure::{FailureKind, failure, failure_kind};
 pub use logs::{FailedLogs, failed_logs};
 pub use news::{News, NewsItem, NewsKind, Seen, collect_news};
 pub use open::{OpenPullOptions, open_pull};
-pub use read::{PullSnapshot, Workflow, list_pulls, pull_of_branch, read_pull, read_pull_snapshot};
+pub use read::{
+    PullSnapshot, Workflow, list_pulls, parent_of, pull_of_branch, read_pull, read_pull_snapshot,
+};
 pub use update::{review, update_pull};
 pub use write::{act, check_run_ids};

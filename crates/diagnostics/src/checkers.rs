@@ -188,6 +188,14 @@ async fn check_bash(file: &Path, cwd: &Path, signal: &Abort) -> Vec<DiagnosticIt
     }
 }
 
+/// Whether [`run_fast_native_check`] looks at files of this kind at all.
+pub(crate) fn has_fast_check(file: &Path) -> bool {
+    let extension = crate::extension(file);
+    let extension = extension.as_str();
+    matches!(extension, "json" | "py" | "sh" | "bash")
+        || crate::JS_TS_EXTENSIONS.contains(&extension)
+}
+
 /// What the file of this kind shows without a server; empty for kinds nothing local checks.
 pub fn run_fast_native_check<'a>(
     file: &'a Path,

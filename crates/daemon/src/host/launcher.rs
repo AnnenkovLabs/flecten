@@ -146,6 +146,17 @@ pub(super) async fn start(flags: Flags, io: &HostIo) -> Result<u8> {
         retain: flags.retain,
         workspaces,
     };
+    if plan.service {
+        // Exit 0: the unit restarts only a failure.
+        match fl_daemon_remote::retire_orphaned_service(flags.profile.clone()).await {
+            Ok(true) => {
+                io.complain("the app of this service was removed; it no longer starts at login");
+                return Ok(0);
+            }
+            Ok(false) => {}
+            Err(error) => io.complain(&error.message),
+        }
+    }
     stop_on_signal(&io.stop);
     if plan.owned {
         watch_stdin(&io.stop, None);

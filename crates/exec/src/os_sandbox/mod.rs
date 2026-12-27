@@ -2,9 +2,11 @@
 
 mod bubblewrap;
 mod isolated;
+mod made;
 mod protection;
 mod run;
 mod seatbelt;
+mod toolchains;
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -16,9 +18,13 @@ use fl_ports::codes::SANDBOX_UNSUPPORTED;
 pub use fl_ports::{
     DEFAULT_PROTECTED_READ_PREFIXES, DEFAULT_PROTECTED_WRITE_PREFIXES, permission_path,
 };
+pub use made::Unmade;
 pub use run::{SandboxOutputSink, SandboxedOutput, SandboxedRun, run_sandboxed};
+pub(crate) use seatbelt::git_folders;
 
 use crate::process::CommandLine;
+#[cfg(target_os = "linux")]
+use crate::process::tool_output;
 
 const SANDBOX_EXEC: &str = "/usr/bin/sandbox-exec";
 
@@ -53,7 +59,13 @@ pub struct SandboxDetection {
 pub fn detect_sandbox() -> SandboxDetection {
     if cfg!(target_os = "linux") {
         let found = fl_base::env::which("bwrap");
-        return bubblewrap_at(found.map(|path| path.to_string_lossy().into_owned()));
+        let program = found.map(|path| path.to_string_lossy().into_owned());
+        if let Some(program) = program.as_deref().filter(|program| !starts(program)) {
+            return unavailable(format!(
+                "{program} is installed but cannot start a sandbox here: user namespaces may be restricted."
+            ));
+        }
+        return bubblewrap_at(program);
     }
     if cfg!(target_os = "macos") {
         return seatbelt_when(Path::new(SANDBOX_EXEC).exists());
@@ -64,6 +76,37 @@ pub fn detect_sandbox() -> SandboxDetection {
         std::env::consts::OS
     };
     unavailable(format!("OS sandbox is not supported on {system}."))
+}
+
+/// Whether `bwrap` can make its namespaces here. Once it could, it is not asked again.
+#[cfg(target_os = "linux")]
+fn starts(program: &str) -> bool {
+    static STARTED: std::sync::OnceLock<()> = std::sync::OnceLock::new();
+    if STARTED.get().is_some() {
+        return true;
+    }
+    let args = [
+        "--ro-bind",
+        "/",
+        "/",
+        "--unshare-pid",
+        "--proc",
+        "/proc",
+        "--dev",
+        "/dev",
+        "--",
+        "true",
+    ];
+    let started = tool_output(program, &args, std::time::Duration::from_secs(5)).is_some();
+    if started {
+        let _ = STARTED.set(());
+    }
+    started
+}
+
+#[cfg(not(target_os = "linux"))]
+fn starts(_program: &str) -> bool {
+    true
 }
 
 fn bubblewrap_at(program: Option<String>) -> SandboxDetection {

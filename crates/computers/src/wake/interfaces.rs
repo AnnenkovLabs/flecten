@@ -28,9 +28,8 @@ pub(super) fn interfaces() -> Vec<Interface> {
     let mut macs: HashMap<CString, String> = HashMap::new();
     let mut addresses = Vec::new();
     let mut at = list;
-    while !at.is_null() {
-        // SAFETY: a node of the list is valid until freeifaddrs.
-        let entry = unsafe { &*at };
+    // SAFETY: a node of the list is valid until freeifaddrs, and the last one points to null.
+    while let Some(entry) = unsafe { at.as_ref() } {
         at = entry.ifa_next;
         let flags = entry.ifa_flags as i32;
         let in_use = flags & (libc::IFF_UP | libc::IFF_RUNNING | libc::IFF_LOOPBACK)

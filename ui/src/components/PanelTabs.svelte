@@ -320,7 +320,7 @@
   }
 
   .panel-close:hover {
-    background: rgba(240, 239, 237, 0.1);
+    background: color-mix(in srgb, var(--text) 10%, transparent);
     color: var(--text);
   }
 

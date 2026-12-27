@@ -66,7 +66,7 @@ export default {
   Failed: "Falhou",
   "Matches: {0}": ["Correspondências: ", 0],
   "Assigned task": "Tarefa atribuída",
-  Background: "Contexto da tarefa",
+  "Task background": "Contexto da tarefa",
   "Subagent report": "Relatório do subagente",
   "Review passed": "Revisão aprovada",
   "Changes requested": "Alterações solicitadas",

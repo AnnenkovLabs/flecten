@@ -18,7 +18,7 @@ use super::super::check_folder;
 use super::super::environment::build_environment;
 use super::super::shell::{resolve_shell, shell_command};
 use super::{EndedBy, Shared, State};
-use crate::os_sandbox::{detect_sandbox, sandbox_command};
+use crate::os_sandbox::{Unmade, detect_sandbox, sandbox_command};
 use crate::process::{
     DRAIN, ProcessExit, ProcessScope, ResourceMonitor, kill_process_tree, read_in_order,
     with_resource_limits,
@@ -45,11 +45,13 @@ impl Shared {
         }
         let scope = ProcessScope::new();
         let (name, token) = scope.variable();
-        let mut child = with_resource_limits(line, &settings.limits)
+        let line = with_resource_limits(line, &settings.limits);
+        let mut child = line
             .session_command()
             .current_dir(&self.cwd)
             .env_clear()
             .envs(env)
+            .envs(line.script_variable())
             .env(name, token)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -98,6 +100,10 @@ impl Shared {
         let all = async { while readers.join_next().await.is_some() {} };
         let _ = timeout(DRAIN, all).await;
         readers.shutdown().await;
+        if let Some(file) = &self.full_output {
+            // The output is worth more than its copy on a full disk.
+            let _ = file.close().await;
+        }
         self.finish(|state| state.end(exit, self.timeout));
     }
 
@@ -125,6 +131,9 @@ impl Shared {
                 decoder.push(&buffer[..read])
             };
             if !text.is_empty() {
+                if let Some(file) = &self.full_output {
+                    let _ = file.write(&text, channel).await;
+                }
                 let mut state = self.lock();
                 if let Some(guard) = &mut state.guard {
                     guard.push(&text, channel);
@@ -169,6 +178,9 @@ impl Shared {
         let mut state = self.lock();
         if let Some(mut guard) = state.guard.take() {
             state.log.replace(guard.finish());
+        }
+        if let Some(note) = self.unmade.as_ref().and_then(Unmade::note) {
+            state.log.push(&note);
         }
         state.finished_at = Some(now_ms());
         end(&mut state);

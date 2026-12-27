@@ -59,6 +59,22 @@ pub(crate) struct RawCost {
     pub output: Option<Amount>,
     pub cache_read: Option<Amount>,
     pub cache_write: Option<Amount>,
+    pub tiers: Option<Vec<RawTier>>,
+}
+
+/// The prices past a threshold, such as `{"type": "context", "size": 200000}`.
+#[derive(Deserialize)]
+pub(crate) struct RawTier {
+    #[serde(flatten)]
+    pub cost: RawCost,
+    pub tier: Option<RawThreshold>,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct RawThreshold {
+    #[serde(rename = "type")]
+    pub kind: Option<String>,
+    pub size: Option<u64>,
 }
 
 #[derive(Deserialize)]

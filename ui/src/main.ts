@@ -18,6 +18,8 @@ import "./themes/flexure-thread.css";
 import "./themes/flexure-composer.css";
 import "./themes/flexure-models.css";
 import "./themes/flexure-docks.css";
+import "./themes/flexure-controls.css";
+import "./themes/flexure-places.css";
 import "./themes/simple.css";
 import "./themes/transition.css";
 import "./phone.css";

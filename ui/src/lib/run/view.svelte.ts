@@ -11,7 +11,7 @@ import type { MessageKey } from "../i18n/catalogs";
 import { t } from "../i18n.svelte";
 import { clearRetry, type Retry, setRetry } from "../retry-status.svelte";
 import { retryLabel } from "../run-errors";
-import { nextId, nowIso, uniqueId } from "../run-helpers";
+import { uniqueId } from "../run-helpers";
 import type { Phase } from "../run-machine";
 import { toast } from "../toast.svelte";
 import type { AgentBudget, AgentEvent, AgentInfo, AgentJob } from "../types";
@@ -78,7 +78,7 @@ export class TaskView {
   #ownRetry = $state<Retry>({ until: 0, kind: "" });
   readonly retry: Retry;
   /** The run on screen was sent from this window: its state is already projected. */
-  #localStart: { clientId: string; messageId?: string } | null = null;
+  #localStart: notices.LocalStart | null = null;
   #retiredEpochs = new Set<string>();
   #deliveredQueueIds = new Set<string>();
   readonly #deltas: DeltaBatcher;
@@ -136,16 +136,16 @@ export class TaskView {
     this.#localStart = null;
     this.#usage = emptyTokenUsage();
   }
-  begin(prompt: string, inlineImages?: readonly InlineImage[]): string {
-    return this.#begin(viewEvents.beginTaskPrompt(this, prompt, inlineImages));
+  begin(prompt: string, inlineImages?: readonly InlineImage[], giveBack?: () => void): string {
+    return this.#begin(viewEvents.beginTaskPrompt(this, prompt, inlineImages), giveBack);
   }
   beginContinuation(): string {
     this.thread.continueRun(Date.now(), true);
     return this.#begin();
   }
-  #begin(messageId?: string): string {
+  #begin(messageId?: string, giveBack?: () => void): string {
     const clientId = uniqueId("c");
-    this.#localStart = { clientId, ...(messageId ? { messageId } : {}) };
+    this.#localStart = { clientId, ...(messageId ? { messageId } : {}), giveBack };
     this.pendingSend = this.live = true;
     this.liveLabel = "Thinking";
     return clientId;
@@ -153,7 +153,8 @@ export class TaskView {
   /** Command refusals can arrive late, after navigation or even after a retry. */
   failed(text: string, code: string, clientId = this.#localStart?.clientId): void {
     if (!clientId || clientId !== this.#localStart?.clientId) return;
-    const { messageId } = this.#localStart;
+    const { messageId, giveBack } = this.#localStart;
+    giveBack?.();
     if (messageId) this.thread.items = this.thread.items.filter((item) => item.id !== messageId);
     else this.thread.abortContinuation();
     this.#localStart = null;
@@ -161,7 +162,7 @@ export class TaskView {
     this.live = this.state?.running ?? false;
     this.liveLabel = "Error";
     this.thread.pendingCalls = [];
-    this.thread.push({ kind: "error", id: nextId("err"), text, code, at: nowIso() });
+    this.thread.push({ ...notices.threadError(text, code), returned: !!giveBack });
   }
   upsertJob(job: AgentJob): void {
     const others = this.#jobs.filter((entry) => entry.id !== job.id);

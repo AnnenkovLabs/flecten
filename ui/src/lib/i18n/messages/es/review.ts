@@ -166,4 +166,17 @@ export default {
     "Pon un REVIEW.md en la raíz del proyecto para dar tus propias reglas a los revisores.",
   "The chat could not start. Finish the current answer and try again.":
     "No se pudo iniciar el chat. Espera a que termine la respuesta actual e inténtalo de nuevo.",
+  "Agents: {0} or more": ["Agentes: ", 0, " o más"],
+  "Git failed: {0}": ["Git falló: ", 0],
+  "Marked as intended: {0}": ["Marcados como intencionados: ", 0],
+  "Git could not read the repository": "Git no pudo leer el repositorio",
+  "Shallow clone: the parent commit is missing": "Clon superficial: falta el commit padre",
+  submodule: "submódulo",
+  "file with secrets": "archivo con secretos",
+  "The project is too large: some files were not listed for this review":
+    "El proyecto es demasiado grande: algunos archivos no se incluyeron en esta revisión",
+  "Changes outside the open folder were not reviewed: {0}": [
+    "No se revisaron los cambios fuera de la carpeta abierta: ",
+    0,
+  ],
 } as const;

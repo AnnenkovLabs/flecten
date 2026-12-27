@@ -11,11 +11,15 @@ export interface Cast {
   desk: { readonly menuOpen: boolean };
   materials(turn: string): { materials: Materials; description: string };
   language(): string;
+  /** Is there a session with someone in it to show things to? */
+  present(): boolean;
 }
 
 export interface Director {
   /** Puts away what is on the table. */
   clear(): void;
+  /** The system menu is up or the headset is off: the round waits. */
+  covered(on: boolean): void;
 }
 
 /** Turns what the agent does into what the room, the teammate, the round and the table show. */
@@ -28,6 +32,7 @@ export function createDirector({
   desk,
   materials,
   language,
+  present,
 }: Cast): Director {
   const cards = new Set<string>();
   let phase: Extract<AgentEvent, { type: "phase" }>["phase"] = "idle";
@@ -37,6 +42,8 @@ export function createDirector({
   let onTable = false;
   let subagents: ReadonlyArray<{ id: string; name: string }> = [];
   let quiet: Array<() => void> = [];
+  let hidden = false;
+  const freeze = () => games.signal({ type: "freeze", frozen: hidden || cards.size > 0 });
 
   function mood(): Mood {
     if (listening) return "listening";
@@ -64,11 +71,12 @@ export function createDirector({
   async function show(event: Extract<AgentEvent, { type: "answer" }>): Promise<void> {
     const { materials: things, description } = materials(event.turn);
     // Nothing real to point at means the words were enough.
-    if (!description) return;
+    if (!description || !present()) return;
     showing?.abort();
     const own = new AbortController();
     showing = own;
     const work = {
+      chat: event.chat,
       question: event.question,
       answer: event.text,
       description,
@@ -118,11 +126,11 @@ export function createDirector({
         break;
       case "card":
         cards.add(event.card.id);
-        games.signal({ type: "freeze", frozen: true });
+        freeze();
         break;
       case "card.closed":
         cards.delete(event.id);
-        if (!cards.size) games.signal({ type: "freeze", frozen: false });
+        freeze();
         break;
       case "finished":
         games.signal(event);
@@ -151,5 +159,11 @@ export function createDirector({
     settle();
   });
 
-  return { clear };
+  return {
+    clear,
+    covered(on) {
+      hidden = on;
+      freeze();
+    },
+  };
 }

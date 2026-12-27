@@ -44,4 +44,6 @@ export default {
   "Fresh look": "Свежий взгляд",
   "A fresh look found the result unfinished": "Свежий взгляд считает, что работа не закончена",
   "The fresh look did not take place": "Свежий взгляд не состоялся",
+  "The recording is kept.": "Запись сохранена.",
+  "Discard recording": "Удалить запись",
 } as const;

@@ -15,7 +15,7 @@
     {:else if card.action==="compact"}
       <button class="st-btn" onclick={() => compactContext(undefined)}>{t("Compact context")}</button>
     {/if}
-    {#if card.action==="providers" || card.action==="retry"}
+    {#if (card.action==="providers" || card.action==="retry") && !item.returned}
       <button class="st-btn" onclick={()=>onRepeat()}>{t("Retry")}</button>
     {:else if card.action==="continue" || card.action==="compact"}
       <button class="st-btn" onclick={() => continueTask(undefined)}>{t("Continue")}</button>

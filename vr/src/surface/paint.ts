@@ -181,8 +181,12 @@ export function wrap(g: Context, text: string, width: number, limit = 99): strin
       }
       row += word;
       while (g.measureText(row.trimEnd()).width > width && row.length > 1) {
-        let cut = row.length - 1;
-        while (cut > 1 && g.measureText(row.slice(0, cut)).width > width) cut--;
+        let cut = 1;
+        for (let high = row.length - 1; cut < high; ) {
+          const middle = (cut + high + 1) >> 1;
+          if (g.measureText(row.slice(0, middle)).width <= width) cut = middle;
+          else high = middle - 1;
+        }
         rows.push(row.slice(0, cut));
         row = row.slice(cut);
       }

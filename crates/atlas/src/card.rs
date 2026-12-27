@@ -11,6 +11,7 @@ use serde_json::Value;
 
 use crate::boards::{card_path, parse_card};
 use crate::files::{AtlasCode, atlas_error, checked_path, optional_text, revision};
+use crate::frontmatter::split_page;
 use crate::yaml;
 
 /// The fields an agent names. An omitted one stays as the card has it.
@@ -50,6 +51,29 @@ impl CardInput {
     }
 }
 
+/// Every field a card has: what else its header holds is the person's own.
+const CARD_FIELDS: [&str; 19] = [
+    "id",
+    "title",
+    "status",
+    "description",
+    "priority",
+    "projectPath",
+    "sessionId",
+    "milestone",
+    "provider",
+    "model",
+    "reasoning",
+    "variant",
+    "attachments",
+    "mentions",
+    "author",
+    "pullRequest",
+    "createdAt",
+    "updatedAt",
+    "revision",
+];
+
 /// The id and revision of a saved card.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SavedCard {
@@ -71,8 +95,9 @@ pub(crate) async fn save_card(
         .unwrap_or_default()
         .to_owned();
     let file = checked_path(root, Some(&card_path(board, &id)?))?;
-    let previous = match optional_text(&file)? {
-        Some(current) => Some(parse_card(&current)?),
+    let written = optional_text(&file)?;
+    let previous = match &written {
+        Some(current) => Some(parse_card(current)?),
         None => None,
     };
     let current = previous.as_ref().and_then(|card| card.revision.as_deref());
@@ -126,6 +151,14 @@ pub(crate) async fn save_card(
     card.revision = None;
     let mut fields = CardInput::Whole(Box::new(card)).fields()?;
     fields.shift_remove("description");
+    // Fields the person added by hand are not part of a card and stay in its file.
+    if let Some(written) = &written {
+        for (key, value) in split_page(written)?.fields {
+            if !CARD_FIELDS.contains(&key.as_str()) {
+                fields.entry(key).or_insert(value);
+            }
+        }
+    }
     let header = yaml::block(&Value::Object(fields));
     let text = format!("---\n{}\n---\n{description}", header.trim_end());
     let next = revision(&text);

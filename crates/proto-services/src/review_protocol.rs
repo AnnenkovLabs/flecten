@@ -4,6 +4,7 @@ use fl_proto::{Issue, Validate, parsed};
 use serde::{Deserialize, Serialize};
 
 use crate::review::{ReviewRunRefInput, ReviewStartInput, ReviewSuggestInput, ReviewTriageInput};
+use crate::review_run::ReviewDismissal;
 
 /// One command; `requestId` comes back with the reply.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -33,6 +34,10 @@ pub enum ReviewAction {
     Triage(ReviewTriageInput),
     #[serde(rename = "review.delete")]
     Delete(ReviewRunRefInput),
+    #[serde(rename = "review.forget")]
+    Forget(ReviewDismissal),
+    #[serde(rename = "review.unsuggest")]
+    Unsuggest,
 }
 
 impl Validate for ReviewCommand {
@@ -44,7 +49,10 @@ impl Validate for ReviewCommand {
                 input.validate(path)
             }
             ReviewAction::Triage(input) => input.validate(path),
-            ReviewAction::Overview | ReviewAction::List => Ok(()),
+            ReviewAction::Forget(_)
+            | ReviewAction::Overview
+            | ReviewAction::List
+            | ReviewAction::Unsuggest => Ok(()),
         }
     }
 }

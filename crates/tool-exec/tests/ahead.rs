@@ -91,9 +91,9 @@ async fn only_a_plain_read_that_needs_no_question_starts_early() {
     let ahead = reading_ahead(&mut chat);
     let calls = numbered(&[
         ("read", json!({ "path": "a.txt" })),
-        ("bash", json!({ "command": "ls" })),
         ("read", json!({ "path": "../outside.txt" })),
         ("read", json!({ "broken": true })),
+        ("bash", json!({ "command": "ls" })),
     ]);
     ahead.dispatch(&calls[0]);
     tokio::time::sleep(Duration::from_millis(20)).await;
@@ -113,6 +113,24 @@ async fn only_a_plain_read_that_needs_no_question_starts_early() {
 
     chat.execution.hooks = Some(hooks(&[HookName::PreToolUse], |_, _| None));
     assert!(SpeculativeReadDispatcher::create(&chat.execution).is_none());
+}
+
+#[tokio::test]
+async fn a_read_behind_a_change_of_the_same_answer_does_not_start_early() {
+    let (read, runs) = counted("read");
+    let (edit, edits) = counted("edit");
+    let mut chat = Chat::new(vec![read, mutating(edit)]);
+    let ahead = reading_ahead(&mut chat);
+    let calls = numbered(&[
+        ("edit", json!({ "path": "a.txt" })),
+        ("read", json!({ "path": "a.txt" })),
+    ]);
+    calls.iter().for_each(|call| ahead.dispatch(call));
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    assert_eq!(
+        (runs.load(Ordering::SeqCst), edits.load(Ordering::SeqCst)),
+        (0, 0)
+    );
 }
 
 #[tokio::test]

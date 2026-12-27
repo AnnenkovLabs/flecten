@@ -249,6 +249,10 @@ async fn the_agent_opens_reads_and_saves_what_the_page_loaded() {
     assert_eq!(command(taken).await.unwrap()["state"]["control"], "person");
     let tab = json!({ "action": "tab", "operation": "new" });
     assert_eq!(command(tab).await.unwrap(), json!({}));
+    // The core passes a piece of a chosen file on; a choice that is over takes nothing.
+    let piece = json!({ "file": 0, "name": "a.txt", "mimeType": "text/plain", "data": "YQ==" });
+    let files = json!({ "action": "files", "id": "gone", "piece": piece, "end": "send" });
+    assert_eq!(command(files).await.unwrap(), json!({}));
     let closed = command(json!({ "action": "close" })).await.unwrap();
     assert_eq!(closed, json!({ "state": null }));
     bench.dispose().await;

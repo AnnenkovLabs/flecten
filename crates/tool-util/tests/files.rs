@@ -105,6 +105,27 @@ fn tells_an_outside_change_once() {
 }
 
 #[test]
+fn a_partial_change_leaves_the_rest_of_the_file_unknown() {
+    let root = temp_dir();
+    let file = root.join("a.txt");
+    let path = file.to_str().unwrap();
+    let reads = ReadTracker::new();
+    reads.record_change(path, "one", "two");
+    assert_eq!(reads.verify(path, "two"), ReadState::Unread);
+    reads.record(path, "one");
+    reads.record_change(path, "one", "two");
+    assert_eq!(reads.verify(path, "two"), ReadState::Current);
+
+    fs::write(&file, "outside, two").unwrap();
+    assert_eq!(run(reads.detect_external_changes(20)).len(), 1);
+    fs::write(&file, "outside, three").unwrap();
+    reads.record_change(path, "outside, two", "outside, three");
+    assert_eq!(reads.verify(path, "outside, three"), ReadState::Changed);
+    // The change of the model itself is not reported as one from outside.
+    assert!(run(reads.detect_external_changes(20)).is_empty());
+}
+
+#[test]
 fn shown_parts_are_forgotten_when_the_file_changes() {
     let reads = ReadTracker::new();
     let at = ShownRange {
@@ -125,6 +146,15 @@ fn shown_parts_are_forgotten_when_the_file_changes() {
     assert_eq!(reads.recent_paths(5), ["/x/a", "/x/b"]);
     assert!(reads.mark_instruction_seen("/x/AGENTS.md"));
     assert!(!reads.mark_instruction_seen("/x/AGENTS.md"));
+    // A compacted history no longer holds them, so the next read shows them again.
+    reads.clear_shown();
+    assert!(reads.mark_instruction_seen("/x/AGENTS.md"));
+    reads.record("/x/opened.rs", "a");
+    reads.record_glimpsed("/x/matched.rs", "b");
+    assert!(reads.was_read("/x/matched.rs"));
+    let recent = reads.recent_paths(8);
+    assert_eq!(recent.first().map(String::as_str), Some("/x/opened.rs"));
+    assert!(!recent.iter().any(|path| path == "/x/matched.rs"));
 }
 
 #[test]

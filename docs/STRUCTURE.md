@@ -4,7 +4,7 @@ One file, one responsibility. Soft limit: 300 lines; hard limit: 500 lines. Dire
 
 ## Localization
 
-`ui/src/lib/i18n.svelte.ts` holds the active locale and interpolates values into catalog strings. `ui/src/lib/i18n/locales.ts` defines the seven supported locales with English as default. Message catalogs are partitioned by UI domain under `ui/src/lib/i18n/messages/`. `shell/dialog-copy.mjs` provides native close-dialog copy. The marketing site uses `web/i18n.js` and `web/locales/`, and translated READMEs live in `docs/i18n/`.
+`ui/src/lib/i18n.svelte.ts` holds the active locale and interpolates values into catalog strings. `ui/src/lib/i18n/locales.ts` defines the seven supported locales with English as default. Message catalogs are partitioned by UI domain under `ui/src/lib/i18n/messages/`. `shell/dialog-copy.mjs` provides the copy of the native close and update dialogs. The marketing site uses `web/i18n.js` and `web/locales/`, and translated READMEs live in `docs/i18n/`.
 
 ## Backend
 
@@ -66,7 +66,7 @@ The core is the Cargo workspace in `crates/`; [RUST.md](RUST.md) holds its rules
 | `crates/tool-exec/` | Runs the tool calls of a model: permissions, hooks, locks, reads ahead of time, and the guards that notice when a run goes in circles. |
 | `crates/tool-util/` | What the file tools share: paths, encodings, line references, read tracking, symbols of source files and the repair of tool arguments. |
 | `crates/tools-edit/` | The tools that change existing files: `edit` and `apply_patch`. |
-| `crates/tools-fs/` | The file tools: `read`, `write`, `glob`, `grep` and `notebook_edit`. |
+| `crates/tools-fs/` | The file tools: `media_read`, `read`, `write`, `glob`, `grep` and `notebook_edit`. |
 | `crates/tools-session/` | The tool registry of a session and the tools that work on the session itself. |
 | `crates/tools-shell/` | Tools that run commands: `bash`, `jobs`, `terminal` and `batch_exec`. |
 | `crates/tools-web/` | The `web_fetch` and `web_search` tools. |
@@ -138,13 +138,14 @@ The core is the Cargo workspace in `crates/`; [RUST.md](RUST.md) holds its rules
 | `shell/updater.mjs` | Ed25519-verified update loop: scheduled checks, background download, and restart/quit installation |
 | `shell/github-update-provider.mjs` | GitHub Releases feed resolver: latest published release and signed channel manifest lookup |
 | `shell/update-runtime.mjs` | Shell updater controller wiring feed, runtime status settings, and IPC |
+| `shell/update-consent.mjs` | The questions before an install: unsaved files, then work of the daemon that it would cut off |
 | `shell/update-policy.mjs`, `shared/update-settings.cjs` | Channel/feed/backoff policy and shared update settings normalization across sidecar and shell |
 | `ui/src/App.svelte` | Top-level screen composition and global keyboard shortcuts |
 | `ui/src/components/ProjectNavigation.svelte`, `ProjectTrust.svelte`, `ProjectGroup.svelte`, `ui/src/lib/run/projects.svelte.ts` | Sidebar project/session tree, folder context menu, and workspace trust prompt |
 | `ui/src/components/TaskCard.svelte`, `ui/src/lib/task-card.svelte.ts` | The one card beside the sidebar that follows the hovered or focused chat row |
 | `ui/src/app.css` | Single source of design tokens, font declarations, and base styles |
 | `ui/src/lib/interface-scale.svelte.ts`, `ui/src/lib/appearance.svelte.ts`, `components/settings/AppearanceSettings.svelte`, `ScaleSlider.svelte` | Window-persisted interface zoom (75-125% via `webFrame`), reading text scale, HTML summary scale, chat width, and code/terminal font sizes |
-| `ui/src/lib/themes/flexure/`, `ui/src/components/themes/flexure/`, `ui/src/themes/flexure*.css` | The Flexure theme: the string at the sidebar edge, the one shared light, chat order, places menu, the model scale, and the theme's styles by surface |
+| `ui/src/lib/themes/flexure/`, `ui/src/components/themes/flexure/`, `ui/src/themes/flexure*.css` | The Flexure theme: the string at the sidebar edge, the seats other places take in the sidebar, the one shared light, chat order and settled chats, places menu, the model scale, and the theme's styles by surface |
 | `ui/src/controls.css` | Shared button, input, and toggle primitives across surfaces |
 | `ui/src/components/TaskProgressBar.svelte`, `ProgressDetails.svelte`, `ui/src/lib/run/progress.svelte.ts` | Chat and IDE progress row, evidence, timing and replay state in the shared checklist dock |
 | `ui/src/custom-controls.css`, `ui/src/components/controls/`, `ui/src/lib/tooltip.ts` | Custom checkbox, slider, progress, keyboard-accessible select/combobox, and `data-tooltip` floating layer |
@@ -153,6 +154,9 @@ The core is the Cargo workspace in `crates/`; [RUST.md](RUST.md) holds its rules
 | `ui/src/lib/run/model.ts` | Per-chat model state, global defaults separation, and serialized updates immune to stale cross-chat responses |
 | `ui/src/lib/run/message-history.svelte.ts`, `composer/drafts.svelte.ts`, `composer/attachment-draft.ts` | In-composer message editing, isolated edit vs new-message drafts, and chat-bound async attachments |
 | `ui/src/lib/composer/draft-storage.ts` | Schema-validated per-chat/per-project composer draft persistence, throttled writes, lifecycle flush, and last-chat restore |
+| `ui/src/lib/composer/file-drop.svelte.ts`, `incoming.svelte.ts`, `thumbnails.svelte.ts`, `components/composer/DropVeil.svelte` | Files dropped anywhere on a chat: which message box takes them, cards for files that are still being read, small pictures of images known by path |
+| `ui/src/lib/settings/elicitation-place.svelte.ts`, `components/mcp/ElicitationWindow.svelte` | The request of an MCP server above the window while its chat is out of sight, with the answer typed so far |
+| `ui/src/components/settings/ProviderEmpty.svelte` | Provider settings before the first provider |
 | `ui/src/lib/link-tags/`, `ui/src/tags.css` | Tags for web addresses, files and GitHub references: labels, outline and filled icons (the style is chosen in Appearance), the form of a file path, and where a click leads |
 | `ui/src/components/TagLayer.svelte` | Shared behaviour of the chat's tags: context menu, pull request glance on hover, quoting a selected passage |
 | `ui/src/lib/composer/command-tag.ts`, `quote.ts` | Tag of a known command at the start of a message, and a selected passage as a mention with its text |
@@ -163,7 +167,7 @@ The core is the Cargo workspace in `crates/`; [RUST.md](RUST.md) holds its rules
 | `ui/src/lib/settings.svelte.ts`, `settings/` | Validated settings drafts, provider connectivity checks, and dirty-state tracking |
 | `ui/src/lib/settings/modules.svelte.ts`, `components/settings/ModuleMarketplace.svelte`, `InstalledModules.svelte` | Module catalog browsing, installation, custom HTTPS feeds, and installed package management |
 | `ui/src/lib/ide.svelte.ts`, `ide/` | Editor state, tabs, syntax tree, selection symbols, and sidecar-backed file saves |
-| `ui/src/lib/thread-*` | Virtualized thread windowing, height measurement, and scroll-anchor preservation |
+| `ui/src/lib/thread-*` | Virtualized thread windowing, height measurement, scroll-anchor preservation, and the glide after new rows |
 | `ui/src/components/` | Svelte 5 components driven strictly by props and `ui/src/lib` stores |
 | `ui/src/components/settings/` | Settings sections: providers, trust, MCP, hooks, skills, modules, and diagnostics |
 | `ui/src/components/skills/`, `ui/src/lib/skill-cards.svelte.ts` | Skill metadata window, shared settings form, and job state |

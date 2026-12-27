@@ -61,7 +61,13 @@ fn entry(item: &Sandbox, chat: &str) -> String {
     let record = &item.record;
     let work = item.status.map_or_else(
         || "folder is gone".to_owned(),
-        |status| format!("{} uncommitted, {} commit(s)", status.dirty, status.commits),
+        |status| {
+            let work = format!("{} uncommitted, {} commit(s)", status.dirty, status.commits);
+            match status.ignored {
+                0 => work,
+                ignored => format!("{work}, {ignored} written file(s) that git ignores"),
+            }
+        },
     );
     let owner = if record.owner.session_id.as_deref() == Some(chat) {
         "this chat"
@@ -78,8 +84,14 @@ fn entry(item: &Sandbox, chat: &str) -> String {
     } else {
         ""
     };
+    let left_out = match record.left_out {
+        0 => String::new(),
+        count => {
+            format!("\n  {count} file(s) of .worktreeinclude were over the limit and not copied.")
+        }
+    };
     format!(
-        "- id: {}, path: {}, branch: {}, owner: {owner}{label}, work: {work}{external}",
+        "- id: {}, path: {}, branch: {}, owner: {owner}{label}, work: {work}{external}{left_out}",
         record.id, record.path, record.branch
     )
 }

@@ -132,6 +132,11 @@ fn apply(cwd: &Path, operation: Operation) -> Result<()> {
     {
         return Err(Error::invalid("Trash path resolves outside the project."));
     }
+    // Deleted files must not ride into a commit, whether or not the project ignores `.flecten`.
+    let ignore = trash.join(".gitignore");
+    if !ignore.exists() {
+        fs::write(&ignore, "*\n").map_err(failed("create", &ignore))?;
+    }
     let name = target.file_name().unwrap_or_default().to_string_lossy();
     let kept = trash.join(format!("{}-{name}", hash::uuid()));
     fs::rename(&target, kept).map_err(failed("move", &target))

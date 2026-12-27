@@ -1,19 +1,3 @@
-<script module lang="ts">
-  import type { IdeWorkspace } from "../../lib/ide.svelte";
-
-  const guarded = new WeakSet<IdeWorkspace>();
-  /** The IDE screen may never have been entered, and then nothing else holds back a reload. */
-  function guardUnsaved(ide: IdeWorkspace): void {
-    if (guarded.has(ide)) return;
-    guarded.add(ide);
-    window.addEventListener("beforeunload", (event) => {
-      if (!ide.dirty) return;
-      event.preventDefault();
-      event.returnValue = "";
-    });
-  }
-</script>
-
 <script lang="ts">
   import { onMount, untrack } from "svelte";
   import type { Dock } from "../../lib/dock/dock.svelte";
@@ -45,7 +29,6 @@
 
   onMount(() => {
     ide.layout.restore();
-    guardUnsaved(ide);
     ide.renamed = (from, to) => {
       for (const tab of [...dock.workspace.dockTabs]) {
         const item = parseItem(tab);

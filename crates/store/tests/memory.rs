@@ -346,3 +346,23 @@ async fn a_defined_word_is_kept_under_its_own_key_only() {
         "A translucent material."
     );
 }
+
+#[tokio::test]
+async fn the_key_of_a_gone_record_is_free_and_a_past_expiry_is_refused() {
+    let dir = temp_dir();
+    let memory = store(&dir, 500);
+    let first = memory.put(write("answers", "short", None)).await.unwrap();
+    memory.forget(&first.id, 1).await.unwrap();
+    let again = memory
+        .put(write("answers", "short", Some(0)))
+        .await
+        .unwrap();
+    assert_eq!((again.id, again.status), (first.id, MemoryStatus::Active));
+
+    let late = MemoryWrite {
+        expires_at: Some("2001-01-01T00:00:00Z".to_owned()),
+        ..write("late", "x", None)
+    };
+    let message = error(memory.put(late)).await;
+    assert!(message.contains("already past"), "{message}");
+}

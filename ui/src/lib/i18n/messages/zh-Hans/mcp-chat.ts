@@ -12,6 +12,13 @@ export default {
   "Widget from {0}: {1}": [0, " 的小组件：", 1],
   Expand: "展开",
   "Saved copy, the service is not connected": "已保存的副本，服务未连接",
+  "The result is too large for the widget, so it got only the text":
+    "结果对小组件来说过大，因此它只收到了文本",
+  "Port {0} is taken on this computer, so the sign-in cannot come back": [
+    "本机的端口 ",
+    0,
+    " 已被占用，登录结果无法返回",
+  ],
   "The widget did not open": "小组件未能打开",
   "{0} asks you to open a page": [0, " 请求你打开一个页面"],
   "{0} needs you to sign in to continue": ["需要登录 ", 0, " 才能继续"],

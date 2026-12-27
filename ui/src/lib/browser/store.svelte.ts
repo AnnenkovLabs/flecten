@@ -6,9 +6,11 @@ import {
   type BrowserReply,
   BrowserReplySchema,
   type BrowserState,
+  FILE_CHOICE_MAX_BYTES,
 } from "../../../../shared/browser";
 import type { BrowserProfile } from "../../../../shared/browser-library";
 import { library } from "../browser-library/api";
+import { encodeRecording as base64 } from "../composer/voice-recorder";
 import { requestAgent, sendAgent } from "../desktop";
 import { t } from "../i18n.svelte";
 import { readPreference } from "../preference-storage";
@@ -16,6 +18,8 @@ import { toast } from "../toast.svelte";
 import { composeDrawing, type Drawing, hasDrawing, newDrawing } from "./draw";
 
 const REVEALED_KEY = "flecten.browser.revealed";
+/** Bytes of a chosen file in one command, which holds 4 MiB with the base64. */
+const FILE_PIECE = 2 * 1024 * 1024;
 
 export interface BrowserFrame {
   pageId: number;
@@ -109,6 +113,50 @@ export class BrowserStore {
   send(command: BrowserCommand): void {
     if (command.action === "watch") this.#watched.set(command.sessionId, command);
     sendAgent({ type: "browser", noReply: true, ...command });
+  }
+
+  /** One after another: a long paste must arrive in its order. */
+  async type(sessionId: string, parts: string[]): Promise<void> {
+    try {
+      for (const text of parts)
+        await this.command({ action: "input", sessionId, input: { kind: "text", text } });
+    } catch (error) {
+      this.#failed(error);
+    }
+  }
+
+  /** Copies or cuts on the page and puts the text on this computer's clipboard. */
+  async copy(sessionId: string, kind: "copy" | "cut"): Promise<void> {
+    try {
+      const { copied } = await this.command({ action: "input", sessionId, input: { kind } });
+      if (copied) await navigator.clipboard.writeText(copied);
+    } catch (error) {
+      this.#failed(error);
+    }
+  }
+
+  /** Sends what was chosen for a file field of the page; no files cancel the choice. */
+  async choose(sessionId: string, id: string, files: readonly File[]): Promise<void> {
+    // A slow link gets the time one piece needs.
+    const send = (part: object) =>
+      this.command({ action: "files", sessionId, id, ...part }, 90_000);
+    try {
+      if (files.reduce((sum, file) => sum + file.size, 0) >= FILE_CHOICE_MAX_BYTES) {
+        toast.error(t("The chosen files are larger than 50 MB."));
+        files = [];
+      }
+      for (const [index, file] of files.entries()) {
+        const named = { file: index, name: file.name, mimeType: file.type };
+        // An empty file has one piece too.
+        for (let at = 0; at === 0 || at < file.size; at += FILE_PIECE) {
+          const data = await base64(file.slice(at, at + FILE_PIECE));
+          await send({ piece: { ...named, data } });
+        }
+      }
+      await send({ end: files.length ? "send" : "cancel" });
+    } catch (error) {
+      this.#failed(error);
+    }
   }
 
   /** A command the person started: its failure is shown to them. */
@@ -217,6 +265,9 @@ export class BrowserStore {
   }
 
   #apply(state: BrowserState): void {
+    const before = this.states[state.sessionId];
+    if (before && state.saved && state.saved !== before.saved)
+      toast.show(t("Saved: {0}", [state.saved]));
     this.states[state.sessionId] = state;
     if (state.status === "closed") this.#frames.delete(state.sessionId);
     if (state.control !== "paused") this.#drop(state.sessionId);

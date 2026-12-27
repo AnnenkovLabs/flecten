@@ -9,7 +9,7 @@
   import EditorMenu, { type MenuItem } from "./editor/EditorMenu.svelte";
   import "./editor/editor.css";
 
-  let { atlas, text, change, file, placeholder, ask, share, subpage, main = false }: {
+  let { atlas, text, change, file, placeholder, ask, share, subpage, picture, main = false }: {
     atlas: AtlasStore;
     text: string;
     change: (text: string) => void;
@@ -18,6 +18,7 @@
     ask?: ((selection: string) => void) | undefined;
     share?: ((selection: string, anchor: HTMLElement) => void) | undefined;
     subpage?: ((title: string) => Promise<string | undefined>) | undefined;
+    picture?: ((file: File) => Promise<string | undefined>) | undefined;
     /** The page's own text: the toolbar acts on it. */
     main?: boolean;
   } = $props();
@@ -78,6 +79,7 @@
       open: (target) => atlas.link(target),
       change: (value) => change(value),
       subpage,
+      picture,
       menu: (anchor, items) => openMenu(anchor, anchor.getAttribute("aria-label") ?? "", items),
       blockMenu: () => void handle?.open(),
       link: () => { if (tools) tools.linking = true; },

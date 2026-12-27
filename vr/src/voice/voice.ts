@@ -17,6 +17,8 @@ export interface VoiceOptions {
   head: Object3D;
   /** Sentences to show on paper when they cannot be spoken. */
   caption(text: string): void;
+  /** False when there is no session: speech made for an empty room is still paid for. */
+  present?(): boolean;
 }
 
 export interface VrVoice extends Voice {
@@ -41,6 +43,13 @@ export function createVoice(agent: VrAgent, options: VoiceOptions): VrVoice {
   let talking = "";
   let interrupted = "";
   let transcribing: Promise<void> = Promise.resolve();
+  const deaf = (error: unknown) => {
+    console.warn("Speech detection did not start:", error);
+    emit({
+      type: "failed",
+      error: t("I cannot hear you: speech detection did not start. The keyboard still works."),
+    });
+  };
 
   const turns = createTurns((event) => {
     if (event.type === "started") {
@@ -54,11 +63,14 @@ export function createVoice(agent: VrAgent, options: VoiceOptions): VrVoice {
       speaker?.duck(false);
       level.person = 0;
       emit({ type: "speech.ended" });
-      if (event.type === "ended") transcribing = transcribing.then(() => transcribe(event.audio));
+      if (event.type === "ended") {
+        const { chat } = agent.current();
+        transcribing = transcribing.then(() => transcribe(event.audio, chat));
+      }
     }
   });
 
-  async function transcribe(audio: Float32Array): Promise<void> {
+  async function transcribe(audio: Float32Array, chat: string): Promise<void> {
     try {
       const reply = await agent.command("voice.transcribe", {
         id: crypto.randomUUID(),
@@ -69,7 +81,7 @@ export function createVoice(agent: VrAgent, options: VoiceOptions): VrVoice {
       const { text, language } = Heard.parse(reply);
       if (!text.trim()) return;
       heardLanguage = language ?? heardLanguage;
-      emit({ type: "heard", text: text.trim(), ...(language ? { language } : {}) });
+      emit({ type: "heard", text: text.trim(), chat, ...(language ? { language } : {}) });
     } catch {
       emit({ type: "failed", error: t("I did not catch that.") });
     }
@@ -106,6 +118,7 @@ export function createVoice(agent: VrAgent, options: VoiceOptions): VrVoice {
   }
 
   const say: Voice["say"] = (text, how) => {
+    if (options.present?.() === false) return Promise.resolve();
     const language = (how?.language ?? heardLanguage ?? navigator.language).split("-")[0]!;
     if (speaker) return speaker.say(text, language, how?.signal, how?.written);
     if (!how?.written) options.caption(text);
@@ -114,7 +127,8 @@ export function createVoice(agent: VrAgent, options: VoiceOptions): VrVoice {
 
   agent.on((event) => {
     if (event.type === "connection" && event.state === "online") void prepare();
-    if (event.type !== "sentence" || event.turn === interrupted) return;
+    // Muted: the teammate is in a room the person is not in.
+    if (event.type !== "sentence" || event.turn === interrupted || muted) return;
     talking = event.turn;
     void say(event.text);
   });
@@ -136,8 +150,8 @@ export function createVoice(agent: VrAgent, options: VoiceOptions): VrVoice {
           level.person = Math.min(1, Math.sqrt(sum / frame.length) * 8);
           turns.push(frame, probability, speaker?.speaking === true);
         },
-        (error) => emit({ type: "failed", error }),
-      );
+        deaf,
+      ).catch(deaf);
     },
     say,
     hush: () => speaker?.hush(),

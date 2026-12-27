@@ -4,9 +4,8 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use fl_base::error::codes;
 use fl_base::strings::dash_slug;
-use fl_base::{Abort, BoxFuture, Error, Result};
+use fl_base::{Abort, BoxFuture, Result};
 use fl_config::{ModelConfig, Protocol, ProtocolBaseUrls, validate_model};
 use fl_proto::model_name::format_model_name;
 use fl_provider_wire::{
@@ -199,12 +198,12 @@ async fn discover(cwd: std::path::PathBuf, input: DiscoverInput) -> Result<Disco
                 .filter_map(|raw| listed(raw, protocol))
             {
                 if !seen.insert(item.id.trim().to_lowercase()) {
-                    let message = format!(
-                        "{} discovery returned duplicate model id \"{}\"",
+                    collected.warnings.push(format!(
+                        "{} discovery returned duplicate model id \"{}\"; kept the first",
                         protocol.as_str(),
                         item.id
-                    );
-                    return Err(Error::new(codes::PROVIDER_FAILED, message));
+                    ));
+                    continue;
                 }
                 collected.add(item.id, &item.model, None, &found.base_url);
             }

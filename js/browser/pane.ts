@@ -12,6 +12,7 @@ const PAGE_ACTIONS = [
   "navigate",
   "tab",
   "input",
+  "files",
   "control",
   "decline",
   "pause",
@@ -74,8 +75,12 @@ export async function paneCommand(
       else if (command.operation === "select") session.select(command.id);
       else await session.closeTab(command.id);
       return {};
-    case "input":
-      await session.input(command.input);
+    case "input": {
+      const copied = await session.input(command.input);
+      return copied ? { copied } : {};
+    }
+    case "files":
+      await session.choice.receive(command);
       return {};
     case "logs": {
       const tab = session.mode === "devtools" ? session.active() : undefined;

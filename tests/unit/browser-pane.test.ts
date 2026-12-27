@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import type { BrowserState } from "../../shared/browser";
+import { type BrowserState, FILE_CHOICE_MAX_BYTES } from "../../shared/browser";
 import { setLocale } from "../../ui/src/lib/i18n.svelte";
 
 const { addressTarget } = await import("../../ui/src/lib/browser/address");
-const { fitPage, keyInput, pagePoint } = await import("../../ui/src/lib/browser/input");
+const { fitPage, keyInput, pagePoint, textParts } = await import("../../ui/src/lib/browser/input");
 const { stepText } = await import("../../ui/src/lib/browser/steps");
 const { asksPerson, requestLines } = await import("../../ui/src/lib/browser/requests");
 const { BrowserStore } = await import("../../ui/src/lib/browser/store.svelte");
@@ -182,4 +182,27 @@ describe("browser store", () => {
     await store.sync("chat");
     expect(store.states.chat).toBeUndefined();
   });
+
+  test("sends chosen files in pieces, in order, and cancels what is too large", async () => {
+    const store = new BrowserStore();
+    const large = "a".repeat(2 * 1024 * 1024 + 1);
+    await store.choose("chat", "c", [new File([large], "large.txt"), new File([], "empty")]);
+    expect(sent.map((command) => command.end)).toEqual([undefined, undefined, undefined, "send"]);
+    const pieces = sent.slice(0, 3).map((command) => command.piece as Record<string, string>);
+    expect(pieces.map((piece) => [piece.file, atob(piece.data ?? "").length])).toEqual([
+      [0, 2 * 1024 * 1024],
+      [0, 1],
+      [1, 0],
+    ]);
+
+    sent = [];
+    await store.choose("chat", "c", [{ size: FILE_CHOICE_MAX_BYTES } as File]);
+    expect(sent).toMatchObject([{ action: "files", id: "c", end: "cancel" }]);
+  });
+});
+
+test("a long paste is split between characters and loses nothing", () => {
+  expect(textParts("")).toEqual([]);
+  expect(textParts("ab😀cd", 3)).toEqual(["ab", "😀c", "d"]);
+  expect(textParts("a".repeat(100_010)).map((part) => part.length)).toEqual([100_000, 10]);
 });

@@ -63,8 +63,28 @@ fn result_part(message: &ToolMessage) -> Value {
     json!({ "functionResponse": function })
 }
 
+/// Gemini 3 refuses a step whose first call has no thought signature. A call that another model
+/// wrote has none, and this is the value Google gives for that case.
+const NO_SIGNATURE: &str = "skip_thought_signature_validator";
+
+fn sign_first_call(parts: &mut [Value]) {
+    let is_call = |part: &&mut JsonObject| part.contains_key("functionCall");
+    let mut calls = parts
+        .iter_mut()
+        .filter_map(Value::as_object_mut)
+        .filter(is_call);
+    let first = calls.next();
+    // A signature on any of them shows that Gemini wrote the step itself.
+    if let Some(part) = first
+        && !part.contains_key("thoughtSignature")
+        && !calls.any(|call| call.contains_key("thoughtSignature"))
+    {
+        part.insert("thoughtSignature".into(), NO_SIGNATURE.into());
+    }
+}
+
 /// Turns of one side in a row become one, because the API wants the sides to alternate.
-pub(super) fn gemini_contents(messages: &[Message]) -> Result<Vec<Value>> {
+pub(super) fn gemini_contents(messages: &[Message], wants_signatures: bool) -> Result<Vec<Value>> {
     let mut contents: Vec<(&str, Vec<Value>)> = Vec::new();
     for message in messages {
         let (role, mut parts) = match message {
@@ -74,7 +94,10 @@ pub(super) fn gemini_contents(messages: &[Message]) -> Result<Vec<Value>> {
             }
             Message::Tool(tool) => ("user", vec![result_part(tool)]),
             Message::Assistant(answer) => {
-                let parts = native_parts(answer).unwrap_or_else(|| model_parts(answer));
+                let mut parts = native_parts(answer).unwrap_or_else(|| model_parts(answer));
+                if wants_signatures {
+                    sign_first_call(&mut parts);
+                }
                 ("model", parts)
             }
         };

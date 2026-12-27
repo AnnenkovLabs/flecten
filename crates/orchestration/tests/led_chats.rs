@@ -3,6 +3,7 @@ use fl_base::testing::TempDir;
 use fl_events::storage::SessionSummary;
 use fl_events::{Command, EventKind, RunStopReason, ToolResult};
 use fl_orchestration::ChatService;
+use fl_ports::SessionPeek;
 use fl_ports::{LedChats, codes};
 use fl_proto::actor::Actor;
 use serde_json::{Value, json};
@@ -122,6 +123,26 @@ async fn a_led_chat_gets_the_brief_and_wakes_its_leader_with_the_report() {
 }
 
 #[tokio::test]
+async fn a_server_left_running_does_not_hold_back_the_report() {
+    let setup = setup().await;
+    let id = setup.start(json!({})).await;
+    setup.free_leader();
+    let peek = SessionPeek {
+        jobs: 1,
+        ..SessionPeek::default()
+    };
+    lock(&setup.fake.0.peeks).insert(id.clone(), peek);
+    setup.fake.finish(&id, RunStopReason::Done, "It serves.");
+    tokio::time::sleep(std::time::Duration::from_millis(60)).await;
+    assert!(setup.links()[0]["state"] == "working" && setup.wakes().is_empty());
+    tokio::time::pause();
+    tokio::time::advance(std::time::Duration::from_secs(5 * 60)).await;
+    tokio::time::resume();
+    until("the leader to be woken", || setup.wakes().len() == 1).await;
+    assert!(setup.wakes()[0].contains("It serves."));
+}
+
+#[tokio::test]
 async fn a_question_wakes_the_leader_once_and_its_answer_reaches_the_chat() {
     let setup = setup().await;
     let id = setup.start(json!({})).await;
@@ -179,6 +200,37 @@ async fn stopping_the_leader_stops_its_chats_and_nothing_wakes_it() {
         link["state"] == "stopped" && link["delivered"] == true,
         "{link}"
     );
+}
+
+#[tokio::test]
+async fn a_chat_the_user_stopped_waits_for_the_user() {
+    let setup = setup().await;
+    let id = setup.start(json!({})).await;
+    setup.fake.finish(&id, RunStopReason::Stopped, "");
+    until("stopped", || setup.links()[0]["state"] == "stopped").await;
+    let again = json!({ "operation": "send", "id": id, "message": "Go on." });
+    let refused = setup.run(again.clone()).await;
+    assert!(refused.error.unwrap().contains("The user stopped"));
+
+    // A chat nobody leads says so itself, to `read` as well as to `send`.
+    setup.fake.chat("own", "Mine.");
+    for chat in lock(&setup.fake.0.chats).iter_mut() {
+        if chat.id == "own" {
+            chat.stop_reason = Some(RunStopReason::Stopped);
+            chat.updated_at = fl_base::time::iso(fl_base::time::now_ms());
+        }
+    }
+    let read = setup.run(json!({ "operation": "read", "id": "own" })).await;
+    assert!(read.output.contains("state: stopped"), "{}", read.output);
+    let held = setup
+        .run(json!({ "operation": "send", "id": "own", "message": "Go on." }))
+        .await;
+    assert!(held.error.unwrap().contains("The user stopped"));
+
+    tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    setup.fake.chat("lead", "Let it go on.");
+    let sent = setup.run(again).await;
+    assert!(sent.ok, "{:?}", sent.error);
 }
 
 #[tokio::test]

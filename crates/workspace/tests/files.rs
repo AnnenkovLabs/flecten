@@ -3,8 +3,8 @@ use std::process::Command;
 
 use fl_base::testing::temp_dir;
 use fl_workspace::{
-    PREVIEW_BYTES, change_workspace_file, list_workspace_files, preview_file, replace_workspace,
-    save_project_file, search_workspace, workspace_git,
+    PREVIEW_BYTES, change_workspace_file, keep_draft, list_drafts, list_workspace_files,
+    preview_file, replace_workspace, save_project_file, search_workspace, workspace_git,
 };
 use serde_json::json;
 
@@ -122,7 +122,12 @@ async fn explorer_never_overwrites_and_keeps_deleted_files() {
     let trash: Vec<_> = std::fs::read_dir(folder.join(".flecten/ide-trash"))
         .unwrap()
         .collect();
-    assert_eq!(trash.len(), 1);
+    // The deleted file, and the rule that keeps the trash out of commits.
+    assert_eq!(trash.len(), 2);
+    assert_eq!(
+        std::fs::read_to_string(folder.join(".flecten/ide-trash/.gitignore")).unwrap(),
+        "*\n"
+    );
     assert!(!folder.join("b").exists());
 }
 
@@ -227,6 +232,7 @@ async fn a_huge_diff_is_cut() {
     let diff = workspace_git(folder.to_path_buf(), input).await.unwrap();
     let length = diff["text"].as_str().unwrap().len();
     assert!((400_000..=512 * 1024).contains(&length), "{length}");
+    assert_eq!(diff["truncated"], true);
 }
 
 #[tokio::test]
@@ -283,4 +289,41 @@ async fn keys_in_the_settings_file_are_not_shown() {
         "{}",
         shown.text
     );
+}
+
+#[tokio::test]
+async fn a_draft_stays_until_the_document_lets_it_go() {
+    let folder = temp_dir();
+    let drafts = folder.join("drafts");
+    let keep = |input| keep_draft(drafts.clone(), input);
+    keep(json!({ "path": "a.txt", "text": "typed", "hash": "h" }))
+        .await
+        .unwrap();
+    keep(json!({ "path": "app/.env.local", "text": "KEY=secret", "hash": "h" }))
+        .await
+        .unwrap();
+    let kept = list_drafts(drafts.clone()).await.unwrap();
+    let paths: Vec<_> = kept.iter().map(|draft| draft.path.as_str()).collect();
+    assert_eq!(paths, ["a.txt"]);
+    assert_eq!(
+        (kept[0].text.as_str(), kept[0].hash.as_str()),
+        ("typed", "h")
+    );
+    keep(json!({ "path": "a.txt" })).await.unwrap();
+    assert!(list_drafts(drafts.clone()).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn the_tree_shows_what_is_on_disk_and_goes_into_inner_repositories() {
+    let folder = temp_dir();
+    git(&folder, &["init", "-q"]);
+    write(&folder, "gone.txt", "a\n");
+    write(&folder, "stays.txt", "a\n");
+    git(&folder, &["add", "."]);
+    std::fs::remove_file(folder.join("gone.txt")).unwrap();
+    std::fs::create_dir(folder.join("inner")).unwrap();
+    git(&folder.join("inner"), &["init", "-q"]);
+    write(&folder, "inner/deep/file.txt", "needle\n");
+    let index = list_workspace_files(folder.to_path_buf()).await.unwrap();
+    assert_eq!(index.files, ["inner/deep/file.txt", "stays.txt"]);
 }

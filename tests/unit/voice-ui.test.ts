@@ -24,6 +24,13 @@ describe("insertTranscript", () => {
     expect(insertTranscript("(", 1, "привет")).toEqual({ text: "(привет", caret: 7 });
   });
 
+  it("puts no space next to Japanese and Chinese", () => {
+    expect(insertTranscript("今日は。", 4, "いい天気").text).toBe("今日は。いい天気");
+    expect(insertTranscript("我们", 2, "Flecten").text).toBe("我们Flecten");
+    expect(insertTranscript("天气", 0, "今天").text).toBe("今天天气");
+    expect(insertTranscript("오늘", 2, "날씨").text).toBe("오늘 날씨");
+  });
+
   it("clamps the caret and ignores an empty transcript", () => {
     expect(insertTranscript("abc", 99, "Z")).toEqual({ text: "abc Z", caret: 5 });
     expect(insertTranscript("abc", -5, "Z")).toEqual({ text: "Z abc", caret: 1 });
@@ -60,4 +67,12 @@ it("splits long live speech at its pause and leaves short speech whole", async (
   const cut = quietCut(speech) ?? 0;
   expect(cut).toBeGreaterThan(12 * 16000);
   expect(cut).toBeLessThan(12.5 * 16000);
+});
+
+it("tells a muted microphone and a quiet room from speech by the loudest moment", async () => {
+  const { loudest } = await import("../../ui/src/lib/composer/voice-wav");
+  expect(loudest(new Float32Array(16000))).toBe(0);
+  const recording = new Float32Array(10 * 16000).fill(0.001);
+  recording.fill(0.1, 16000, 3200 + 16000);
+  expect(loudest(recording)).toBeCloseTo(0.1);
 });

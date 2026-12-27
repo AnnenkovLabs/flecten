@@ -41,7 +41,9 @@ fn files(path: &Path, ext: &str) -> Vec<PathBuf> {
 }
 
 fn journal(path: &Path) -> Vec<Value> {
-    fs::read_to_string(path).unwrap().lines().filter_map(|l| serde_json::from_str(l).ok()).collect()
+    // A crash can cut the last line in the middle of a letter. That line is lost, the talk before it is not.
+    let bytes = fs::read(path).unwrap_or_default();
+    String::from_utf8_lossy(&bytes).lines().filter_map(|l| serde_json::from_str(l).ok()).collect()
 }
 
 /// The user said something here, or cleared what was said before.
@@ -274,13 +276,16 @@ impl Tape {
         let mut changed = false;
         let mut previous = std::mem::take(&mut self.memory);
         for path in files(&folder(), "md") {
-            let meta = fs::metadata(&path).unwrap();
-            let (modified, len) = (meta.modified().unwrap(), meta.len());
+            let Ok((modified, len)) = fs::metadata(&path).and_then(|m| Ok((m.modified()?, m.len()))) else { continue };
             if let Some(i) = previous.iter().position(|(p, _, m, l)| (p, *m, *l) == (&path, modified, len)) {
                 self.memory.push(previous.swap_remove(i));
             } else {
+                // One broken file must not take the other notes away. It stays on the disk as it is.
+                let content = match fs::read_to_string(&path) {
+                    Ok(content) => content,
+                    Err(e) => { eprintln!("Notes in {} cannot be read: {e}", path.display()); continue }
+                };
                 changed = true;
-                let content = fs::read_to_string(&path).unwrap();
                 self.memory.push((path, content, modified, len));
             }
         }
@@ -399,4 +404,19 @@ fn a_call_keeps_its_state_and_old_tapes_still_read() {
     }
     let states: Vec<_> = tape.history.iter().map(|t| match t { Tell::Act { state, .. } => *state, _ => "" }).collect();
     assert_eq!(states, ["failed", "done", "failed", "failed", "cancelled", "cancelled"]);
+}
+
+#[test]
+fn one_broken_note_file_leaves_the_others() {
+    let dir = std::env::temp_dir().join(format!("flamewake-notes-{:x}", rand::random::<u64>()));
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("a.md"), [b'-', b' ', 0xD0]).unwrap();
+    fs::write(dir.join("b.md"), "- Good.\n").unwrap();
+    // SAFETY: no other test reads or writes this variable.
+    unsafe { std::env::set_var("FLAMEWAKE_MEMORY", &dir) };
+    let mut tape = Tape { file: File::options().write(true).open("/dev/null").unwrap(), start: Instant::now(), lines: vec![],
+        history: VecDeque::new(), recent: VecDeque::new(), memory: vec![] };
+    assert!(tape.refresh());
+    fs::remove_dir_all(dir).unwrap();
+    assert_eq!(tape.memory(), "- Good.");
 }

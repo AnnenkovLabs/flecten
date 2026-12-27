@@ -62,6 +62,41 @@ async fn two_names_of_one_file_are_one_file() {
 }
 
 #[tokio::test]
+async fn two_chats_wait_for_each_other_only_at_the_same_file() {
+    let state = Arc::new(Mutex::new((0, 0)));
+    let edits = async |names: [&str; 2]| {
+        let edit = || {
+            let state = state.clone();
+            mutating(tool("edit", move |_, _| {
+                let state = state.clone();
+                async move {
+                    {
+                        let mut state = state.lock().unwrap();
+                        state.0 += 1;
+                        state.1 = state.1.max(state.0);
+                    }
+                    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                    state.lock().unwrap().0 -= 1;
+                    ok("done")
+                }
+            }))
+        };
+        let (one, two) = (Chat::new(vec![edit()]), Chat::new(vec![edit()]));
+        let [first, second] = names.map(|name| path(one.root.join(name).to_str().unwrap()));
+        let runs = [
+            one.start(&[("edit", first)]),
+            two.start(&[("edit", second)]),
+        ];
+        for run in runs {
+            assert!(run.await.unwrap()[0].result.ok);
+        }
+        std::mem::take(&mut *state.lock().unwrap()).1
+    };
+    assert_eq!(edits(["a.txt", "a.txt"]).await, 1);
+    assert_eq!(edits(["a.txt", "b.txt"]).await, 2);
+}
+
+#[tokio::test]
 async fn a_command_runs_after_every_edit_it_was_sent_with() {
     let order = Arc::<Mutex<Vec<&str>>>::default();
     let named = |name: &'static str, step: &'static str| {

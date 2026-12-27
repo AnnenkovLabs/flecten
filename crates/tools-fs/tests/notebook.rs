@@ -1,5 +1,5 @@
 use fl_base::testing::temp_dir;
-use fl_tools_fs::{notebook_edit_tool, read_tool};
+use fl_tools_fs::notebook_edit_tool;
 use serde_json::json;
 
 use crate::support::{context, put, run};
@@ -14,8 +14,7 @@ async fn cells_change_only_after_a_read_and_the_layout_stays() {
     let edit = notebook_edit_tool();
     let change = json!({"path": "a.ipynb", "cellId": "a", "mode": "replace", "source": "x = 2\n"});
     let unread = run(&edit, change.clone(), &context).await;
-    assert!(!unread.ok);
-    run(&read_tool(false), json!({"path": "a.ipynb"}), &context).await;
+    assert!(!unread.ok && unread.output.contains("x = 1"), "{unread:?}");
     let done = run(&edit, change, &context).await;
     assert_eq!(
         done.output,

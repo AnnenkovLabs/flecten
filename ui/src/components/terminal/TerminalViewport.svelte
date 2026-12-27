@@ -6,7 +6,8 @@
   import type { TerminalTabInfo } from "../../../../shared/terminal";
   import { quoteInPrompt } from "../../lib/composer/quote";
   import { copyText } from "../../lib/clipboard.svelte";
-  import { openExternal } from "../../lib/desktop";
+  import { getDesktop, openExternal } from "../../lib/desktop";
+  import { toast } from "../../lib/toast.svelte";
   import {useLines} from "../../lib/lines/store.svelte";
   const lines=useLines();
   import { t } from "../../lib/i18n.svelte";
@@ -18,10 +19,12 @@
     buildTerminalTheme,
     createTerminalLinkProvider,
     highlightTerminalMatch,
+    plainPaste,
     protectTerminalPalette,
     searchTerminalBuffer,
     type TerminalMatch,
   } from "../../lib/terminal/xterm-config";
+  import { attachTerminalExtras } from "../../lib/terminal/xterm-extras";
   import Icon from "../Icon.svelte";
   import TerminalOverlays from "./TerminalOverlays.svelte";
   import "./terminal-viewport.css";
@@ -81,10 +84,15 @@
 
   async function pasteClipboard(): Promise<void> {
     if (!terminal) return;
+    terminal.focus();
+    const desktop = getDesktop();
     try {
+      if (desktop?.paste) return await desktop.paste();
       const text = await navigator.clipboard.readText();
-      if (text) terminal.paste(text);
-    } catch {}
+      if (text) terminal.paste(plainPaste(text));
+    } catch {
+      toast.error(t("Could not paste. Try again."));
+    }
   }
 
   function runFind(jump = true): void {
@@ -176,16 +184,18 @@
       }
       return !macPlatform;
     }
+    // A full-screen program has its own use for Ctrl+V and Ctrl+F; Shift still reaches us.
+    const fullScreen = !macPlatform && term.buffer.active.type === "alternate";
     if (
       (macPlatform && event.metaKey && !event.ctrlKey && !event.altKey && code === "KeyV") ||
       (event.ctrlKey && event.shiftKey && !event.altKey && code === "KeyV") ||
-      (!macPlatform && event.ctrlKey && !event.shiftKey && !event.altKey && code === "KeyV")
+      (!macPlatform && !fullScreen && event.ctrlKey && !event.altKey && code === "KeyV")
     ) {
       event.preventDefault();
       void pasteClipboard();
       return false;
     }
-    if (mod && !event.shiftKey && !event.altKey && code === "KeyF") {
+    if (mod && !event.altKey && code === "KeyF" && event.shiftKey === fullScreen) {
       event.preventDefault();
       openFind();
       return false;
@@ -226,6 +236,7 @@
     fit = fitAddon;
 
     const paletteDisposable = protectTerminalPalette(term);
+    const extrasDisposable = attachTerminalExtras(term, host, () => ready);
     const linkDisposable = term.registerLinkProvider(
       createTerminalLinkProvider(term, {
         onUrl: (url) => void openExternal(url).catch(() => undefined),
@@ -317,6 +328,7 @@
       window.removeEventListener("blur", dismissMenu);
       observer.disconnect();
       unsubscribe();
+      extrasDisposable();
       paletteDisposable();
       linkDisposable.dispose();
       selectionDisposable.dispose();

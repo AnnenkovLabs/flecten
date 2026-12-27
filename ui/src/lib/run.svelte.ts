@@ -112,6 +112,7 @@ export class RunStore implements TaskHost, ModelHost {
   readonly task = new TaskCommands(this.view, () => this.#sessionId);
   readonly checkpoints = new Checkpoints({
     sessionId: () => this.#sessionId,
+    subagentSessions: () => this.view.subagents.sessions,
     ready: () => this.connection === "ready" && !this.openingTask && !this.directories.switching,
     onRestored: () => this.view.thread.clearFiles(),
   });
@@ -168,9 +169,11 @@ export class RunStore implements TaskHost, ModelHost {
     const offIntents = listenCards(this);
     const offModules = this.modules.watch(() => this.connection === "ready");
     const offDrafts = drafts.listenComposerDrafts();
+    const offIde = this.ide.guard();
     if (!sendAgent({ type: "hello" })) this.connection = "offline";
     return () => {
-      for (const stop of [offTasks, offIntents, offAgent, offModules, offDrafts, unbind]) stop();
+      for (const stop of [offTasks, offIntents, offAgent, offModules, offDrafts, offIde, unbind])
+        stop();
       this.controls.dispose();
       this.#reconnect.dispose();
       serviceRecovery.reset();
@@ -218,6 +221,9 @@ export class RunStore implements TaskHost, ModelHost {
         return;
       case "agent.exit":
         this.#exit(event.message, event.restarting);
+        return;
+      case "project.blocked":
+        toast.show(t("Save or close modified files in the IDE before switching projects"));
         return;
       case "project.changed":
         this.#projectChanged(event.cwd, event.location);
@@ -350,6 +356,13 @@ export class RunStore implements TaskHost, ModelHost {
   setModel = (provider: string, model: string): Promise<void> =>
     this.#models.choose(provider, model);
   setVariant = (value: string | undefined): Promise<void> => this.#models.variant(value);
+  /** The chat of a snapshot that another chat took, to tell it from the steps of this one. */
+  otherChatOf = (by: string | undefined): string => {
+    if (!by || this.view.subagents.sessions.has(by)) return "";
+    const chat = by.endsWith("_worker") ? by.slice(0, -"_worker".length) : by;
+    if (chat === this.#sessionId) return "";
+    return this.sessions.find((session) => session.id === chat)?.title ?? "";
+  };
   #titleOf = (id: string): string =>
     this.sessions.find((session) => session.id === id)?.title || t("task");
   #show(id: string | null): void {
@@ -402,8 +415,10 @@ export class RunStore implements TaskHost, ModelHost {
     }
     if (!this.twin.snapshot && !this.twin.busy) void this.twin.load();
     this.activity.sync(event.sessions ?? []);
+    void this.ide.restoreDrafts();
     if (event.sessionId === this.#sessionId) this.view.attach(event);
-    if (event.configError && !this.#configErrorShown) {
+    // Without a provider the composer itself leads to the settings.
+    if (event.configError && event.providers.length > 0 && !this.#configErrorShown) {
       this.#configErrorShown = true;
       this.view.thread.push(threadError(event.configError, "config"));
     }

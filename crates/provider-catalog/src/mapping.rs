@@ -1,8 +1,8 @@
 //! models.dev entries as provider and model settings.
 
 use fl_config::{
-    Modalities, ModelConfig, ModelCost, ModelVariant, Protocol, ProtocolBaseUrls, ReasoningMode,
-    StructuredOutput, validate_model,
+    CostTier, Modalities, ModelConfig, ModelCost, ModelVariant, Protocol, ProtocolBaseUrls,
+    ReasoningMode, StructuredOutput, validate_model,
 };
 use fl_proto::model_name::format_model_name;
 use fl_proto::reasoning_effort::ReasoningEffort;
@@ -11,16 +11,26 @@ use indexmap::{IndexMap, IndexSet};
 use crate::models_dev::{Amount, CatalogProvider, RawCost, RawModel, RawProvider};
 use crate::names::is_chat_model;
 use crate::routing::{base_url_for, protocol_for, same_origin, set_url, supported_sdk, url_of};
-use crate::source::{CatalogSource, catalog_error};
 use crate::wanted::Wanted;
 
 fn cost_from(raw: &RawCost) -> ModelCost {
     let value = |amount: Option<Amount>| amount.map(|amount| amount.0);
+    let tiers = raw.tiers.iter().flatten().filter_map(|tier| {
+        let at = tier.tier.as_ref()?;
+        (at.kind.as_deref() == Some("context")).then(|| CostTier {
+            above: at.size.unwrap_or_default(),
+            input: value(tier.cost.input).unwrap_or(0.0),
+            output: value(tier.cost.output).unwrap_or(0.0),
+            cache_read: value(tier.cost.cache_read),
+            cache_write: value(tier.cost.cache_write),
+        })
+    });
     ModelCost {
         input: value(raw.input).unwrap_or(0.0),
         output: value(raw.output).unwrap_or(0.0),
         cache_read: value(raw.cache_read),
         cache_write: value(raw.cache_write),
+        tiers: tiers.filter(|tier| tier.above > 0).collect(),
     }
 }
 
@@ -89,6 +99,14 @@ fn model_from_raw(id: &str, raw: &RawModel, protocol: Option<Protocol>) -> Optio
         reasoning_mode: mode,
         reasoning_levels: (!levels.is_empty()).then_some(levels),
         reasoning_toggle: toggle.then_some(true),
+        audio: modalities
+            .and_then(|m| m.input.as_ref())
+            .is_some_and(|inputs| inputs.iter().any(|m| m == "audio"))
+            .then_some(true),
+        video: modalities
+            .and_then(|m| m.input.as_ref())
+            .is_some_and(|inputs| inputs.iter().any(|m| m == "video"))
+            .then_some(true),
         vision: (sees || raw.attachment == Some(true)).then_some(true),
         temperature: raw.temperature,
         structured_output: raw.structured_output.map(StructuredOutput::Supported),
@@ -130,9 +148,9 @@ pub(crate) fn provider_from_raw(
             continue;
         }
         let api_id = model.id.clone().unwrap_or_else(|| model_id.clone());
+        // A repeated id costs that entry, not the whole catalog.
         if !seen.insert(api_id.trim().to_lowercase()) {
-            let message = format!("provider \"{id}\" has duplicate model id \"{api_id}\"");
-            return Err(catalog_error(CatalogSource::ModelsDev, &message));
+            continue;
         }
         let own = model.provider.as_ref().and_then(|endpoint| {
             let npm = endpoint.npm.as_deref().filter(|npm| !npm.is_empty())?;

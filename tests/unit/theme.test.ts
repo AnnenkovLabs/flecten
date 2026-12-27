@@ -1,11 +1,18 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { DEFAULT_THEME, THEME_DEFAULT_COLORS, THEME_IDS } from "../../shared/theme";
+import {
+  DEFAULT_THEME,
+  THEME_COLOR_PRESETS,
+  THEME_DEFAULT_COLORS,
+  THEME_IDS,
+} from "../../shared/theme";
 import { setLocale } from "../../ui/src/lib/i18n.svelte";
+import { paletteTheme } from "../../ui/src/lib/ide/editor-palette";
 import {
   FLECTEN_FLEXURE_THEME,
   FLECTEN_MINIMALISM_THEME,
   FLECTEN_OBSIDIAN_PRISM_THEME,
   FLECTEN_THEME,
+  flectenDarkTheme,
   monacoThemeFor,
 } from "../../ui/src/lib/ide/editor-theme";
 import { searchSettingsSections } from "../../ui/src/lib/settings/sections";
@@ -187,6 +194,18 @@ describe("themes", () => {
     }
   });
 
+  test("the editor follows the palette, and its syntax stays readable on it", () => {
+    const preset = THEME_COLOR_PRESETS.find(({ id }) => id === "daylight");
+    const daylight = { ...THEME_DEFAULT_COLORS.default, ...preset?.colors };
+    const theme = paletteTheme(flectenDarkTheme, daylight);
+    expect(theme.base).toBe("vs");
+    expect(theme.colors["editorGutter.background"]).toBe(daylight.bg);
+    expect(theme.colors["editor.selectionBackground"]).toBe(`${daylight.primary}34`);
+    for (const { foreground } of theme.rules)
+      if (foreground)
+        expect(contrastRatio(`#${foreground}`, daylight.bg)).toBeGreaterThanOrEqual(4.5);
+  });
+
   test("maps Monaco themes and exposes searchable Themes settings section", () => {
     expect(monacoThemeFor("default")).toBe(FLECTEN_THEME);
     expect(monacoThemeFor("minimalism")).toBe(FLECTEN_MINIMALISM_THEME);
@@ -290,6 +309,22 @@ describe("themes", () => {
           contrastRatio(daylight[ink] ?? "#ffffff", daylight[background] ?? "#ffffff"),
         ).toBeGreaterThanOrEqual(4.5);
       }
+    }
+  });
+
+  test("the Dark palette sets its own shades in every theme, and a changed color mixes them again", () => {
+    const dark = THEME_COLOR_PRESETS.find((preset) => preset.id === "dark")!.colors;
+    for (const theme of THEME_IDS) {
+      const vars = deriveThemeVariables(theme, dark);
+      expect(vars).toMatchObject({
+        "--bg": "#000000",
+        "--raised": "#1a1a1a",
+        "--on-primary": "#ffffff",
+        "--add": "#00d492",
+      });
+      const mixed = deriveThemeVariables(theme, { ...dark, surface: "#222222" });
+      expect(mixed["--raised"]).not.toBe("#1a1a1a");
+      expect(mixed["--add"]).toBeUndefined();
     }
   });
 

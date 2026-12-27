@@ -42,6 +42,8 @@ pub(crate) struct Learned {
     /// Only of a single batch: several are committed one by one.
     pub additions: TwinAdditions,
     pub usage: TwinUsage,
+    /// Batches that failed; their messages stay unread.
+    pub unread: usize,
 }
 
 fn size(message: &SourceMessage) -> usize {
@@ -84,14 +86,36 @@ struct Shown<'a> {
     applies_when: &'a str,
 }
 
+/// What fits of the library. Conclusions come before cases however old they are, or the model
+/// words the same one again; the newest of each kind win the room.
+fn shown_entries(known: &[TwinCandidate]) -> Vec<&TwinCandidate> {
+    let is_case = |entry: &TwinCandidate| entry.layer == TwinLayer::Case;
+    let conclusions = known.iter().filter(|entry| !is_case(entry)).count();
+    let mut old_conclusions = conclusions.saturating_sub(KNOWN_ENTRIES);
+    let room = KNOWN_ENTRIES.saturating_sub(conclusions);
+    let mut old_cases = (known.len() - conclusions).saturating_sub(room);
+    let is_shown = |entry: &&TwinCandidate| {
+        let skip = if is_case(entry) {
+            &mut old_cases
+        } else {
+            &mut old_conclusions
+        };
+        let is_old = *skip > 0;
+        *skip = skip.saturating_sub(1);
+        !is_old
+    };
+    known.iter().filter(is_shown).collect()
+}
+
 fn payload(batch: &[SourceMessage], known: &[TwinCandidate]) -> Result<String> {
     let areas: Vec<&TwinArea> = known
         .iter()
         .filter_map(|entry| entry.area.as_ref())
         .collect();
     let types = Some(area_index(&areas)).filter(|index| !index.is_empty());
-    let recent = &known[known.len().saturating_sub(KNOWN_ENTRIES)..];
-    let shown: Vec<Shown<'_>> = recent
+    let shown = shown_entries(known);
+    let count = format!("{} of {}", shown.len(), known.len());
+    let shown: Vec<Shown<'_>> = shown
         .iter()
         .map(|entry| Shown {
             id: &entry.id,
@@ -101,7 +125,6 @@ fn payload(batch: &[SourceMessage], known: &[TwinCandidate]) -> Result<String> {
             applies_when: &entry.applies_when,
         })
         .collect();
-    let count = format!("{} of {}", recent.len(), known.len());
     let mut parts = vec![
         markdown_data("Types in use", &[], types.as_deref().unwrap_or("None yet.")),
         markdown_data(
@@ -149,6 +172,7 @@ impl Lesson<'_> {
         let mut learned = Learned {
             additions: TwinAdditions::default(),
             usage: nothing_spent(),
+            unread: 0,
         };
         let mut is_learned = total == 0;
         let mut failed = None;
@@ -180,6 +204,7 @@ impl Lesson<'_> {
                     let detail = utf16::head(&error.message, 140).to_owned();
                     show(detail, TwinTraceStatus::Error);
                     failed = Some(error);
+                    learned.unread += 1;
                     continue;
                 }
             };

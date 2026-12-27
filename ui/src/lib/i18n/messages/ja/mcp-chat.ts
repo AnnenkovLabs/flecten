@@ -12,6 +12,13 @@ export default {
   "Widget from {0}: {1}": [0, " のウィジェット: ", 1],
   Expand: "拡大",
   "Saved copy, the service is not connected": "保存されたコピーです。サービスは未接続です",
+  "The result is too large for the widget, so it got only the text":
+    "結果がウィジェットには大きすぎるため、テキストだけが渡されました",
+  "Port {0} is taken on this computer, so the sign-in cannot come back": [
+    "このコンピューターではポート ",
+    0,
+    " が使用中のため、サインインを戻せません",
+  ],
   "The widget did not open": "ウィジェットを開けませんでした",
   "{0} asks you to open a page": [0, " がページを開くよう求めています"],
   "{0} needs you to sign in to continue": ["続行するには ", 0, " にサインインしてください"],

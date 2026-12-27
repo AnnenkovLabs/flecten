@@ -6,6 +6,7 @@ use fl_base::{Result, task};
 use fl_events::ToolResult;
 use fl_events::image::read_image;
 use fl_ports::ToolContext;
+use fl_proto::vision::accepts_images;
 use serde_json::json;
 
 use crate::support::{failed, succeeded};
@@ -23,6 +24,11 @@ pub(super) async fn read(
         return Ok(succeeded(
             format!("Image: {}\n\n{description}", path.display()),
             data,
+        ));
+    }
+    if !accepts_images(context.modalities.as_deref().map(Vec::as_slice)) {
+        return Ok(failed(
+            "Image description is unavailable. Configure a vision model in Settings.",
         ));
     }
     let Some(save) = &context.save_media else {

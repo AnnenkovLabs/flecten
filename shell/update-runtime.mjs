@@ -6,7 +6,7 @@ import { updateSource } from "./update-policy.mjs";
 const UNTRUSTED = { state: "idle", enabled: false };
 
 /** Owns the updater instance: source resolution, config from sidecar status, IPC. */
-export function installUpdateRuntime({ ipcMain, isTrusted, emit, automated, packaged }) {
+export function installUpdateRuntime({ ipcMain, isTrusted, emit, automated, packaged, consent, locale }) {
   let updater = null;
   let fallback = { state: "idle", enabled: false };
   let settings = normalizeUpdateSettings(undefined);
@@ -28,7 +28,12 @@ export function installUpdateRuntime({ ipcMain, isTrusted, emit, automated, pack
       updater.apply({ source, settings });
       return;
     }
-    updater = createUpdater({ source, emit, settings, automated });
+    const report = (status) => {
+      // A failed install leaves the window open: it must ask about unsaved files again.
+      if (status.state === "error") consent.cancel();
+      emit(status);
+    };
+    updater = createUpdater({ source, emit: report, settings, automated }, { locale });
   }
 
   function applyStatus(message) {
@@ -50,8 +55,10 @@ export function installUpdateRuntime({ ipcMain, isTrusted, emit, automated, pack
     if (!isTrusted(event)) return UNTRUSTED;
     return updater ? updater.download() : fallback;
   });
-  ipcMain.handle("updater:install", (event) => {
+  // Every button that installs comes through here.
+  ipcMain.handle("updater:install", async (event) => {
     if (!isTrusted(event)) return UNTRUSTED;
+    if (state().state === "downloaded" && !(await consent.ask())) return state();
     return updater ? updater.install() : fallback;
   });
 

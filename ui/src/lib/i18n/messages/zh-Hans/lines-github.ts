@@ -61,6 +61,7 @@ export default {
   "Repository upkeep": "仓库维护",
   "Look after GitHub for my projects from end to end. Keep track of pull requests, issues, checks, dependency updates, security alerts and releases, and tell me what needs me and why. Do the routine work yourself by the usual GitHub standards: triage, reviews, replies, labels, fixes, dependency updates, release notes. I approve, merge and publish.":
     "全程照看我各个项目的 GitHub。跟踪拉取请求、议题、检查、依赖更新、安全警报和版本发布，告诉我哪些需要我处理以及原因。按通常的 GitHub 规范自行完成日常工作：分类、评审、回复、标签、修复、依赖更新和发布说明。批准、合并和发布由我来做。",
+  "GitHub could not be checked: {0}": "无法检查 GitHub：{0}",
   "GitHub permissions are missing": "缺少 GitHub 权限",
   "Your lines cannot do everything on GitHub until the app has these permissions.":
     "在应用获得这些权限之前，你的线路无法完成 GitHub 上的所有工作。",

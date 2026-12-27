@@ -61,7 +61,7 @@ impl Merge<'_> {
             reasoning_levels => "reasoningLevels", reasoning_budget => "reasoningBudget",
             reasoning_toggle => "reasoningToggle", vision => "vision",
             temperature => "temperature", structured_output => "structuredOutput",
-            audio => "audio", pdf => "pdf", computer_use => "computerUse",
+            audio => "audio",video => "video", pdf => "pdf", computer_use => "computerUse",
             prompt_cache => "promptCache", parallel_tool_calls => "parallelToolCalls",
             interleaved_reasoning => "interleavedReasoning", cost => "cost",
             knowledge => "knowledge", release_date => "releaseDate",

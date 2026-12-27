@@ -60,6 +60,7 @@ export default {
   "Close window": "Close window",
   "Dismiss notification": "Dismiss notification",
   "Exit code {0}": ["Exit code ", 0],
+  "Cannot be undone: {0}": ["Cannot be undone: ", 0],
   "Open {0} in the built-in viewer": ["Open ", 0, " in the built-in viewer"],
   "Full log": "Full log",
   "Copy output": "Copy output",

@@ -25,7 +25,8 @@ impl Pattern {
         if options.multiline {
             builder.dot_matches_new_line(true);
         } else {
-            builder.line_terminator(Some(b'\n'));
+            // `$` then also stands before the `\r` of a Windows line end.
+            builder.crlf(true).line_terminator(Some(b'\n'));
         }
         let error = match builder.build(pattern) {
             Ok(matcher) => return Ok(Self::Fast(matcher)),

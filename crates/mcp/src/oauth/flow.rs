@@ -12,7 +12,7 @@ use url::Url;
 
 use super::callback::listen;
 use super::client::McpOAuthClient;
-use super::discovery::discover;
+use super::discovery::{discover, is_issuer};
 use super::grant::{Registration, register, registration_error};
 use super::http::{Http, failed, parse_url};
 use super::saved::configured;
@@ -29,6 +29,21 @@ pub(super) struct Flow {
     pub service: Service,
     pub client: Registration,
     pub resource: Option<String>,
+}
+
+/// Whether the sign-in service is Microsoft Entra, whose portal takes `http://localhost` as an
+/// address to return to and refuses `http://127.0.0.1`.
+fn is_entra(issuer: &str) -> bool {
+    const HOSTS: [&str; 4] = [
+        "login.microsoftonline.com",
+        "login.microsoftonline.us",
+        "login.partner.microsoftonline.cn",
+        "sts.windows.net",
+    ];
+    let host = Url::parse(issuer).ok();
+    host.as_ref()
+        .and_then(Url::host_str)
+        .is_some_and(|host| HOSTS.contains(&host))
 }
 
 fn secret() -> String {
@@ -82,6 +97,10 @@ impl McpOAuthClient {
             .map(str::to_owned);
         let scope = service.scope(self.wanted_scope().await?);
         let issuer = service.issuer();
+        let redirect = match is_entra(issuer) {
+            true => redirect.replace("127.0.0.1", "localhost"),
+            false => redirect,
+        };
         let known = match configured(config) {
             Some(client) => Some(client),
             None => self
@@ -141,8 +160,10 @@ impl Flow {
             return Err(failed("OAuth authorization URL must use HTTPS"));
         }
         let challenge = URL_SAFE_NO_PAD.encode(sha256(self.verifier.as_bytes()));
-        let consent =
-            scope.is_some_and(|scope| scope.split(' ').any(|part| part == "offline_access"));
+        // OIDC gives a refresh token only after a question to the person. Entra gives it without
+        // one, and there the question can need an administrator.
+        let consent = !is_entra(self.service.issuer())
+            && scope.is_some_and(|scope| scope.split(' ').any(|part| part == "offline_access"));
         let added = [
             ("response_type", Some("code")),
             ("client_id", Some(self.client.client_id.as_str())),
@@ -177,7 +198,7 @@ impl Flow {
         let expected = metadata.issuer.as_str();
         let matches = named.map_or(
             !metadata.authorization_response_iss_parameter_supported,
-            |named| named == expected,
+            |named| is_issuer(expected, named),
         );
         if matches {
             return Ok(());
@@ -186,5 +207,18 @@ impl Flow {
         Err(failed(format!(
             "Issuer mismatch in authorization response (RFC 9207): expected {expected:?}, received {named}"
         )))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_entra;
+
+    #[test]
+    fn only_the_hosts_of_microsoft_are_entra() {
+        assert!(is_entra("https://login.microsoftonline.com/common/v2.0"));
+        assert!(is_entra("https://sts.windows.net/{tenantid}/"));
+        assert!(!is_entra("https://login.microsoftonline.com.example/v2.0"));
+        assert!(!is_entra("https://auth.example/login.microsoftonline.com"));
     }
 }

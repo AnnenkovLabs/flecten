@@ -8,12 +8,13 @@ export function agentSizeBudget(platform: NodeJS.Platform): number {
 }
 
 /**
- * Measured at 96.7 MiB on Linux x64. The rest differs by the size of the Bun runtime. Playwright and
- * its bytecode take 16 MiB; without bytecode every script would start in 117 ms, not 22.
+ * Measured in CI at 103.2 MiB on Linux x64, 108.2 on Windows, 87.0 on macOS arm64 and 93.5 on macOS
+ * x64. The rest differs by the size of the Bun runtime. Playwright and its bytecode take 16 MiB;
+ * without bytecode every script would start in 117 ms, not 22.
  */
 export function jsSizeBudget(platform: NodeJS.Platform, arch: string = process.arch): number {
   if (platform === "win32") return 112 * MIB;
-  if (platform === "darwin") return (arch === "arm64" ? 87 : 96) * MIB;
+  if (platform === "darwin") return (arch === "arm64" ? 90 : 96) * MIB;
   return 106 * MIB;
 }
 

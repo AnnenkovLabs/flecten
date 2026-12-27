@@ -16,5 +16,7 @@ export function modelCapabilities(model: ModelInfo): ModelCapability[] {
   }
   if (model.pdf ?? input.includes("pdf")) capabilities.push({ icon: "file", label: "PDF" });
   if (model.audio ?? input.includes("audio")) capabilities.push({ icon: "mic", label: t("Audio") });
+  if (model.video ?? input.includes("video"))
+    capabilities.push({ icon: "film", label: t("Video") });
   return capabilities;
 }

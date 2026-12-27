@@ -5,24 +5,43 @@ use serde::{Deserialize, Serialize};
 
 use super::git::{GitOptions, must_git};
 use super::worktree::Worktree;
+use super::written::written_ignored;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorktreeStatus {
     /// Paths with uncommitted changes, new files included.
     pub dirty: u64,
-    /// Commits on the branch after its base.
+    /// Commits after the base, on the branch of the worktree and on what is checked out now.
     pub commits: u64,
     /// Tracked files that differ from the base, committed or not.
     pub files: u64,
     pub insertions: u64,
     pub deletions: u64,
+    /// Files the agent wrote with its file tools that git ignores: they are only in the folder.
+    #[serde(default)]
+    pub ignored: u64,
+}
+
+/// Its own branch, which `HEAD` can have left, and the base to leave out. The branch can be gone.
+fn range(tree: &Worktree) -> [String; 2] {
+    [
+        format!("refs/heads/{}", tree.branch),
+        format!("^{}", tree.base),
+    ]
 }
 
 pub fn worktree_status(tree: &Worktree) -> BoxFuture<'_, Result<WorktreeStatus>> {
     Box::pin(async move {
-        let after_base = format!("{}..HEAD", tree.base);
+        let [branch, before] = range(tree);
         let status = ["status", "--porcelain=v1", "-z", "--untracked-files=all"];
-        let ahead = ["rev-list", "--count", after_base.as_str()];
+        let ahead = [
+            "rev-list",
+            "--count",
+            "--ignore-missing",
+            "HEAD",
+            &branch,
+            &before,
+        ];
         let changes = ["diff", "--numstat", "-z", tree.base.as_str()];
         let (status, ahead, changes) = tokio::try_join!(
             must_git(&tree.path, &status, GitOptions::default()),
@@ -30,6 +49,7 @@ pub fn worktree_status(tree: &Worktree) -> BoxFuture<'_, Result<WorktreeStatus>>
             must_git(&tree.path, &changes, GitOptions::default()),
         )?;
         Ok(WorktreeStatus {
+            ignored: written_ignored(&tree.path).await?.len() as u64,
             dirty: count_status_entries(&status.text()),
             commits: ahead.text().trim().parse().unwrap_or(0),
             ..sum_numstat(&changes.text())
@@ -78,14 +98,24 @@ fn sum_numstat(listing: &str) -> WorktreeStatus {
 /// The work that exists only in the sandbox, as lines for a person.
 pub fn describe_work(tree: &Worktree) -> BoxFuture<'_, Result<String>> {
     Box::pin(async move {
-        let after_base = format!("{}..HEAD", tree.base);
+        let [branch, before] = range(tree);
         let status = ["status", "--porcelain=v1", "--untracked-files=all"];
-        let log = ["log", "--oneline", "--no-decorate", after_base.as_str()];
+        let log = [
+            "log",
+            "--oneline",
+            "--no-decorate",
+            "--ignore-missing",
+            "HEAD",
+            &branch,
+            &before,
+        ];
         let (status, log) = tokio::try_join!(
             must_git(&tree.path, &status, GitOptions::default()),
             must_git(&tree.path, &log, GitOptions::default()),
         )?;
         let mut lines = section("Changed files:", &status.text());
+        let ignored = written_ignored(&tree.path).await?.join("\n");
+        lines.extend(section("Files git ignores, written here:", &ignored));
         lines.extend(section("Unmerged commits:", &log.text()));
         Ok(lines.join("\n"))
     })

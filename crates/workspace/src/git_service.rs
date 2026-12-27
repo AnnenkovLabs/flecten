@@ -3,15 +3,15 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use fl_base::paths::{canonical_path, project_paths};
-use fl_base::task::TaskScope;
+use fl_base::task::{self, TaskScope};
 use fl_base::{Abort, BoxFuture, Error, Result};
 use fl_exec::sandbox::{SandboxManager, SandboxManagerOptions, SandboxRecord, SandboxRegistry};
 use fl_git::git::{
-    ActionDeps, Binary, GitWatch, RunOptions, SandboxBranch, current_branch, git_dirs,
-    list_branches, read_git, run, run_git_action, selected_remote, switch_branch, watch_git,
+    ActionDeps, GitWatch, RunOptions, SandboxBranch, list_branches, read_git, run_git_action,
+    selected_remote, switch_branch, watch_git,
 };
 use fl_ports::{SessionPool, Subscription, TextGenerator};
 use fl_proto_services::git::{
@@ -19,12 +19,16 @@ use fl_proto_services::git::{
 };
 use indexmap::IndexMap;
 use tokio::sync::{OnceCell, oneshot};
+use tokio::time::Instant;
+
+mod fetch;
 
 use crate::listeners::{GitListener, Listeners};
 use crate::pull_service::{PullService, PullServiceOptions};
 
 const MAX_WATCHES: usize = 8;
-const FETCH_INTERVAL: Duration = Duration::from_secs(45);
+/// How long a status waits for the fetch, which goes on without it after that.
+const FETCH_WAIT: Duration = Duration::from_secs(30);
 
 /// What source control and pull requests need from the rest of the runtime.
 pub struct GitServiceOptions {
@@ -63,8 +67,9 @@ struct Inner {
     /// In the order they were started.
     watches: Mutex<IndexMap<PathBuf, GitWatch>>,
     actions: Mutex<HashMap<String, Abort>>,
-    /// When the remote of a repository, by its common folder, was last fetched.
-    fetched: Mutex<HashMap<PathBuf, (Instant, Shared<()>)>>,
+    /// When the remote of a repository, by its common folder, was last fetched, and whether that
+    /// worked.
+    fetched: Mutex<HashMap<PathBuf, (Instant, Shared<bool>)>>,
     reading: Mutex<HashMap<PathBuf, Shared<GitStatus>>>,
     scope: TaskScope,
     subscription: Mutex<Option<Subscription>>,
@@ -182,36 +187,6 @@ impl Inner {
         }
     }
 
-    async fn fetch_remote(&self, cwd: &Path) -> Result<()> {
-        let options = RunOptions::with_signal(self.scope.abort());
-        let Some(dirs) = git_dirs(cwd, &options).await else {
-            return Ok(());
-        };
-        let cell = {
-            let mut fetched = lock(&self.fetched);
-            match fetched.get(&dirs.common) {
-                Some((at, cell)) if at.elapsed() < FETCH_INTERVAL => cell.clone(),
-                _ => {
-                    let cell = Shared::<()>::default();
-                    fetched.insert(dirs.common, (Instant::now(), cell.clone()));
-                    cell
-                }
-            }
-        };
-        cell.get_or_try_init(|| async {
-            let branch = current_branch(cwd, &options).await;
-            let found = selected_remote(cwd, branch.as_deref(), &options).await?;
-            if let Some(remote) = found.remote {
-                let args = ["fetch", "--quiet", "--no-tags", "--", &remote];
-                run(Binary::Git, cwd, &args, &options).await;
-                lock(&self.reading).remove(cwd);
-            }
-            Ok::<_, Error>(())
-        })
-        .await?;
-        Ok(())
-    }
-
     /// Status calls made at the same moment for one folder share one read.
     async fn read(&self, cwd: &Path) -> Result<GitStatus> {
         let cell = lock(&self.reading)
@@ -268,8 +243,11 @@ impl Inner {
             .as_ref()
             .map_or_else(|| self.project.clone(), |record| record.path.clone().into());
         if fetch {
+            let (inner, folder) = (self.clone(), cwd.clone());
+            let fetching = async move { inner.fetch_remote(&folder).await };
+            let fetching = task::detached("background fetch", Box::pin(fetching));
             // Offline is no reason to show nothing.
-            let _ = self.fetch_remote(&cwd).await;
+            let _ = tokio::time::timeout(FETCH_WAIT, fetching).await;
         }
         let local = self.read(&cwd).await?;
         self.decorate(local, sandbox, None).await
@@ -282,6 +260,7 @@ impl Inner {
             action,
             ..
         } = &request;
+        let updates = *action == GitAction::Update;
         let action_id = action_id.clone();
         let session_id = session_id.clone();
         let sandbox = match action {
@@ -329,6 +308,9 @@ impl Inner {
             sandbox: branch_record,
         };
         let done = self.finish_action(request, deps, session_id, sandbox).await;
+        if done.as_ref().is_ok_and(|result| updates || result.pushed) {
+            self.allow_fetch(&cwd).await;
+        }
         self.changed(&cwd);
         done
     }

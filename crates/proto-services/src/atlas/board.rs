@@ -39,6 +39,9 @@ pub struct AtlasBoardMeta {
     pub columns: Vec<AtlasColumn>,
     pub created_at: String,
     pub updated_at: String,
+    /// Of `board.json` as read; a save that sends it replaces only that version. Never stored.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revision: Option<String>,
 }
 
 /// The pull request linked to a card; merged moves the card to done.
@@ -98,6 +101,9 @@ pub struct AtlasBoard {
     pub space: AtlasSpace,
     pub path: String,
     pub cards: Vec<AtlasCard>,
+    /// Card files that could not be read.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub damaged: Vec<String>,
 }
 
 impl Validate for AtlasColumn {

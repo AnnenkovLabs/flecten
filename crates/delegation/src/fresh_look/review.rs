@@ -166,7 +166,7 @@ fn reviewer() -> Result<RegistryRunner, String> {
         "Fresh look",
         "Independent read-only look at a result that its author calls finished.",
         prompt!("fresh-look/review.md", trim),
-        &["read", "grep", "glob", "lsp"],
+        &["read", "media_read", "grep", "glob", "lsp"],
         &[(Read, Allow), (Write, Deny), (Shell, Deny), (Network, Deny)],
         schema!("model/subagent-result.fresh-look.json"),
     );

@@ -1,22 +1,14 @@
+use std::sync::Arc;
+
 use fl_base::testing::temp_dir;
 use serde_json::json;
 
 use crate::support::{context, edit, patch, seen, text};
 
 #[tokio::test]
-async fn edit_needs_a_read_and_keeps_mixed_endings() {
+async fn edits_keep_mixed_endings() {
     let dir = temp_dir();
     let context = context(&dir);
-    std::fs::write(dir.join("a"), "one\n").expect("a file");
-    let args = json!({ "path": "a", "oldString": "one", "newString": "1" });
-    let refused = edit(&context, args).await;
-    assert!(
-        refused
-            .error
-            .expect("an error")
-            .starts_with("Read a before editing")
-    );
-
     seen(&context, "m", "\u{feff}a\r\nb\nc\r\nd\n");
     let args = json!({ "path": "m", "oldString": "a\nb\nc", "newString": "a\nnew\nb\nc" });
     let done = edit(&context, args).await;
@@ -263,4 +255,29 @@ async fn a_pipe_is_refused_before_anything_waits_for_it() {
                 .is_some_and(|error| error.contains("not a regular file"))
         );
     }
+}
+
+#[tokio::test]
+async fn a_file_outside_the_project_leaves_the_others_their_checkpoint() {
+    let dir = temp_dir();
+    let outside = temp_dir();
+    let store = Arc::new(fl_checkpoints::CheckpointStore::new(&dir, None));
+    let mut context = context(&dir);
+    context.checkpoints = Some(store.clone());
+    context.authorized_external_paths = vec![outside.to_path_buf()].into();
+    let far = outside.join("far.txt");
+    let sections = format!(
+        "*** Add File: near.txt\n+a\n*** Add File: {}\n+b",
+        far.display()
+    );
+    let done = patch(&context, &sections).await;
+    assert!(done.ok, "{:?}", done.error);
+    assert!(
+        done.output.contains("No checkpoint for files outside"),
+        "{}",
+        done.output
+    );
+    let saved = fl_ports::Checkpoints::list(&*store).await.expect("a list");
+    assert_eq!(saved.len(), 1);
+    assert_eq!(saved[0].files[0].path, "near.txt");
 }

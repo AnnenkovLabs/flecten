@@ -41,6 +41,7 @@ type Finished = Box<dyn FnOnce(Option<String>) + Send>;
 
 struct Callback {
     auth_base: String,
+    proxy: Option<String>,
     redirect: String,
     verifier: String,
     cancelled: Abort,
@@ -85,8 +86,9 @@ async fn callback(
     };
     let account = match param("code").filter(|code| !code.is_empty()) {
         Some(code) if param("error").is_none() => {
-            let (base, redirect) = (&flow.auth_base, &flow.redirect);
-            exchange(base, code, redirect, &flow.verifier, &flow.cancelled).await
+            let (base, proxy) = (&flow.auth_base, flow.proxy.clone());
+            let (redirect, verifier) = (&flow.redirect, &flow.verifier);
+            exchange(base, proxy, code, redirect, verifier, &flow.cancelled).await
         }
         _ => Err(refused(
             param("error_description")
@@ -145,6 +147,7 @@ fn secret<const N: usize>() -> String {
 /// `cancel`. Needs a tokio runtime.
 pub(super) fn start_login(
     auth_base: &str,
+    proxy: Option<String>,
     complete: ChatGptLoginComplete,
     finished: Finished,
 ) -> Result<LoginFlow> {
@@ -172,6 +175,7 @@ pub(super) fn start_login(
     let cancelled = Abort::new();
     let flow = Arc::new(Callback {
         auth_base: auth_base.to_owned(),
+        proxy,
         redirect,
         verifier,
         cancelled: cancelled.clone(),

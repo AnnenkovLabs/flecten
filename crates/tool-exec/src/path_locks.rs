@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 use std::path::Path;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
 
 use fl_base::paths::canonical_or_resolved;
 use fl_base::{Abort, BoxFuture, Error, abortable};
@@ -135,6 +135,23 @@ impl PathMutexPool {
     fn queue(&self) -> MutexGuard<'_, Queue> {
         self.queue.lock().unwrap_or_else(PoisonError::into_inner)
     }
+}
+
+/// The files that any chat of this process changes now.
+static FILES: LazyLock<PathMutexPool> = LazyLock::new(PathMutexPool::default);
+
+/// Keeps every other chat from the files that a call names until this is dropped. A call that can
+/// change anything, such as a command, waits for nobody here: it can run for hours.
+pub(crate) async fn lock_files(
+    tool: &str,
+    args: &Value,
+    cwd: &Path,
+    signal: &Abort,
+) -> Result<Option<PathLock<'static>>, Error> {
+    if mutation_paths(tool, args).is_none() {
+        return Ok(None);
+    }
+    FILES.acquire(tool, args, cwd, signal).await.map(Some)
 }
 
 /// One name for all spellings of a file: links and `~` resolved, on Windows without case.

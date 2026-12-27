@@ -9,6 +9,8 @@
     canSubmitQuestionDraft,
     isQuestionAnswered,
     type QuestionDraft,
+    savedQuestionDraft,
+    saveQuestionDraft,
     setQuestionCustomText,
     toggleQuestionOption,
   } from "../lib/run/question-draft";
@@ -40,12 +42,16 @@
   let dock: HTMLElement | undefined = $state();
 
   $effect(() => {
-    const id = active?.id ?? "";
+    const id = active ? `${active.sessionId}:${active.id}` : "";
     if (id === lastId) return;
     lastId = id;
-    step = 0;
-    draft = { selected: {}, custom: {} };
+    const saved = id ? savedQuestionDraft(id) : undefined;
+    step = saved?.step ?? 0;
+    draft = saved?.draft ?? { selected: {}, custom: {} };
     focusIndex = 0;
+  });
+  $effect(() => {
+    if (lastId) saveQuestionDraft(lastId, step, $state.snapshot(draft));
   });
 
   const current: QuestionItem | undefined = $derived(questions[step] ?? questions[0]);
@@ -335,7 +341,7 @@
   .q-bg-badge {
     display: inline-flex; align-items: center; flex: none;
     padding: 1px 7px; border-radius: 999px;
-    background: rgba(240, 239, 237, 0.06);
+    background: color-mix(in srgb, var(--text) 6%, transparent);
     box-shadow: 0 0 0 1px var(--line);
     color: var(--muted); font-size: 11px; font-weight: 500;
   }
@@ -367,12 +373,12 @@
   }
   .q-option {
     display: flex; align-items: flex-start; gap: 9px; width: 100%; min-height: 36px;
-    padding: 8px 10px; border-radius: calc(8px * var(--round)); background: rgba(240, 239, 237, 0.025);
+    padding: 8px 10px; border-radius: calc(8px * var(--round)); background: color-mix(in srgb, var(--text) 2.5%, transparent);
     box-shadow: 0 0 0 1px var(--line); color: var(--text-body); text-align: left;
     transition: background 150ms var(--ease), box-shadow 150ms var(--ease);
   }
   .q-option:hover:not(:disabled), .q-option:focus-visible {
-    background: rgba(240, 239, 237, 0.055); box-shadow: 0 0 0 1px var(--line-strong);
+    background: color-mix(in srgb, var(--text) 5.5%, transparent); box-shadow: 0 0 0 1px var(--line-strong);
   }
   .q-option.is-selected {
     background: color-mix(in srgb, var(--primary) 11%, transparent);
@@ -380,7 +386,7 @@
   }
   .q-num {
     display: grid; place-items: center; width: 20px; height: 20px; margin-top: 1px; flex: none;
-    border-radius: calc(5px * var(--round)); background: rgba(240, 239, 237, 0.06); color: var(--muted);
+    border-radius: calc(5px * var(--round)); background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--muted);
     font-size: 11px;
   }
   .q-mark {

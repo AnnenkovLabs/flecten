@@ -109,6 +109,14 @@ export function buildNewCard(
   };
 }
 
+/** What a form changed since it opened: the only fields it may write over the card as it is now. */
+export function changedFields<T extends object>(opened: T, now: T): Partial<T> {
+  const keys = (Object.keys(now) as (keyof T)[]).filter(
+    (key) => JSON.stringify(now[key]) !== JSON.stringify(opened[key]),
+  );
+  return Object.fromEntries(keys.map((key) => [key, now[key]])) as Partial<T>;
+}
+
 export function applyCardPatch(card: KanbanCard, patch: UpdateCardPatch): KanbanCard {
   return {
     ...card,

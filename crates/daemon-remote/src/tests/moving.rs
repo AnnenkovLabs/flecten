@@ -61,7 +61,6 @@ async fn lines_move_intact_and_only_then_is_the_local_folder_renamed() {
     write(&local.join("lines/lines.json"), "[]");
     write(&local.join("atlas/lines/page.md"), "");
     write(&server.join("lines/old.json"), "old");
-    let expected = tree_digest(&local).unwrap();
     let host = Arc::new(Host::default());
     let import = Arc::new(LinesImport::new(server.to_owned(), host.clone()));
 
@@ -69,18 +68,9 @@ async fn lines_move_intact_and_only_then_is_the_local_folder_renamed() {
     assert!(broken.is_err());
     assert!(local.join("lines/lines.json").exists());
 
-    // Not text: it cannot arrive as it is, so nothing may move.
-    let binary = local.join("lines/bad.bin");
-    std::fs::write(&binary, [0xff, 0xfe, 0x41]).unwrap();
-    let damaged = migrate_lines(local.to_owned(), send(import.clone(), false))
-        .await
-        .unwrap_err();
-    assert!(
-        damaged.message.contains("did not arrive intact"),
-        "{damaged}"
-    );
-    assert!(local.join("lines/lines.json").exists() && server.join("lines/old.json").exists());
-    std::fs::remove_file(binary).unwrap();
+    // Not text, and long enough to travel in two pieces.
+    std::fs::write(local.join("lines/shot.bin"), vec![0xff_u8; 400_000]).unwrap();
+    let expected = tree_digest(&local).unwrap();
 
     migrate_lines(local.to_owned(), send(import, false))
         .await

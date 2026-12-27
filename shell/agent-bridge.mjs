@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { stopChildProcessGracefully } from "./agent-process.mjs";
-import { daemonArguments, locateDaemon, observeRestart, openWorkspace, restartDaemon, spawnDaemon, waitForRelease } from "./daemon-client.mjs";
+import { daemonArguments, locateDaemon, observeRestart, openWorkspace, replaceOutdated, restartDaemon, spawnDaemon, waitForRelease } from "./daemon-client.mjs";
+import { messageCopy } from "./dialog-copy.mjs";
 import { workspaceLease } from "./workspace-lease.mjs";
 
 function workspaceKey({ cwd, location }) {
@@ -24,6 +25,8 @@ export function createAgentBridge({
   lost,
   log,
   notify,
+  locale,
+  prepareRestart,
   deps = {},
 }) {
   // One id for the life of the app, so a reconnect still receives the replies it waited for.
@@ -56,7 +59,10 @@ export function createAgentBridge({
   async function findOrStartDaemon(target) {
     // A restart can temporarily remove the record of a separately launched host.
     if (restarting) await restarting;
-    const found = await locateDaemon(profile, deps);
+    const found = await locateDaemon(profile, deps).catch((error) => {
+      if (error.code !== "host_incompatible") throw error;
+      return replaceOutdated(profile, error, { prepare: prepareRestart, copy: messageCopy(locale?.()), deps });
+    });
     if (found) {
       // The starter still owns stdin across process generations; only discovery rotates.
       if (daemon?.child) daemon.record = found.record;

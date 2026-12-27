@@ -4,10 +4,8 @@ use std::path::Path;
 
 use fl_base::{Abort, BoxFuture, Error, Result};
 use fl_proto_services::atlas::AtlasKind;
-use indexmap::IndexMap;
 
 use crate::boards::board_path;
-use crate::catalog::page_names;
 use crate::files::{
     DocumentKind, checked_path, document_kind, exists, invalid_path, locked, not_found,
     page_companion, rename_pair,
@@ -29,7 +27,7 @@ fn same_file(a: &Path, b: &Path) -> bool {
 }
 
 impl Space {
-    /// Renames within the space and points the `[[links]]` at the new names.
+    /// Renames within the space and points links and canvas cards at the new places.
     pub fn move_to<'a>(
         &'a self,
         from: &'a str,
@@ -96,17 +94,6 @@ impl Space {
                 }
                 path.to_owned()
             };
-            let mut rewrites = IndexMap::new();
-            for page in &catalog.entries {
-                let next = moved(&page.path);
-                if page.kind != AtlasKind::Page || next == page.path {
-                    continue;
-                }
-                let stem = next.strip_suffix(".md").unwrap_or(&next);
-                for name in page_names(page) {
-                    rewrites.insert(format!("[[{name}]]"), format!("[[{stem}]]"));
-                }
-            }
             let occupied = || {
                 let taken = |a: &Path, b: &Path| b.exists() && !same_file(a, b);
                 taken(&source, &target) || pair.as_ref().is_some_and(|(a, b)| taken(a, b))
@@ -136,7 +123,7 @@ impl Space {
                     self.changed(new);
                 }
             }
-            self.relink(&catalog, &rewrites, &moved, None, signal).await
+            self.follow_move(&catalog, &moved, signal).await
         })
     }
 }

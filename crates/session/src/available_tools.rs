@@ -73,7 +73,7 @@ fn actions_of(tool: &dyn Tool) -> &'static [PermissionAction] {
         "bash" | "batch_exec" => &[Action::Shell],
         "terminal" | "jobs" => &[Action::Shell, Action::Read],
         "write" | "edit" | "apply_patch" | "notebook_edit" => &[Action::Write],
-        "read" | "grep" | "glob" | "lsp" => &[Action::Read],
+        "read" | "media_read" | "grep" | "glob" | "lsp" => &[Action::Read],
         _ => &[],
     }
 }

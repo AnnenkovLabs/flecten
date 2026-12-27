@@ -1,12 +1,14 @@
 //! Opens the chats of the pool.
 
+use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Weak};
 
 use fl_app_config::config_secrets;
-use fl_base::{BoxFuture, Result, task};
+use fl_base::{BoxFuture, Error, Result, task};
 use fl_config::HarnessConfig;
 use fl_conversation::ChatOpener;
+use fl_exec::sandbox::{SandboxManager, SandboxManagerOptions};
 use fl_move::{assert_stays, moved_section};
 use fl_ports::{LineSessions, SessionFactory, SessionHandle, SessionLogs};
 use fl_proto_services::moves::MoveMarkState;
@@ -105,7 +107,8 @@ impl AppService {
             symbols: Some(Arc::new(SourceSymbols)),
             sandboxes: self.sandboxes.clone(),
             assert_stays: Arc::new(|cwd, id| {
-                assert_stays(cwd, id, &[MoveMarkState::Leaving, MoveMarkState::Left])
+                assert_stays(cwd, id, &[MoveMarkState::Leaving, MoveMarkState::Left])?;
+                assert_copy_there(cwd, id)
             }),
             moved_notice: Arc::new(moved_section),
             make_provider: state.make.clone(),
@@ -114,4 +117,19 @@ impl AppService {
             parts: self.parts.clone(),
         })
     }
+}
+
+/// A chat whose copy of the project was deleted takes no turns: they would go to the project.
+fn assert_copy_there(project: &Path, session_id: &str) -> Result<()> {
+    let manager = SandboxManager::new(SandboxManagerOptions {
+        project: project.to_owned(),
+        ..SandboxManagerOptions::default()
+    });
+    let Some(lost) = manager.lost(session_id) else {
+        return Ok(());
+    };
+    Err(Error::invalid(format!(
+        "The copy this chat works in is gone: {}. Remove it in the list of copies to go on in the project folder.",
+        lost.path
+    )))
 }

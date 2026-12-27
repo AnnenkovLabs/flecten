@@ -66,6 +66,11 @@
             {#if folder(file.path)}<span class="git-folder"><bdi>{folder(file.path)}</bdi></span>{/if}
             <span class="git-file-name">{file.path.slice(folder(file.path).length)}</span>
           </span>
+          {#if file.partial}
+            {@const whole = t("Partly staged. The commit takes the whole file.")}
+            <span class="git-state git-partial" data-tooltip={whole} aria-hidden="true">◐</span>
+            <span class="sr-only">{whole}</span>
+          {/if}
           <span class="git-lines add">{file.insertions ? `+${formatNumber(file.insertions)}` : ""}</span>
           <span class="git-lines del">{file.deletions ? `−${formatNumber(file.deletions)}` : ""}</span>
         </label>
@@ -126,6 +131,10 @@
     flex: none;
     font-size: 11px;
     text-align: center;
+  }
+
+  .git-partial {
+    color: var(--muted);
   }
 
   .git-path {

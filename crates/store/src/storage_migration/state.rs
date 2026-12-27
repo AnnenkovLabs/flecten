@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use fl_base::fs::sync_directory;
 use fl_base::paths::{canonical_path, resolve_from};
-use fl_base::{Error, Result, codes, time};
+use fl_base::{Code, Error, Result, codes, time};
 use fl_config::link_data_directory;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -15,6 +15,8 @@ use super::files::{durable_write, ensure_directory, info, read_json, read_link};
 use super::manifest::{Entry, Scope};
 
 pub const MAX_REVISION: u32 = 1024;
+/// The code of the error about a record that cannot be understood.
+pub const DAMAGED: Code = Code::new("migration_record_damaged");
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -229,19 +231,20 @@ pub fn read_record<T: DeserializeOwned>(
     is_valid: &dyn Fn(&T) -> bool,
 ) -> Result<Option<T>> {
     let damaged = || {
-        format!(
+        let text = format!(
             "The migration record {} is damaged. Restore it from a backup, or keep a copy of the folder and ask for help.",
             path.display()
-        )
+        );
+        Error::new(DAMAGED, text)
     };
     let value = match read_json(path) {
         Ok(Some(value)) => value,
         Ok(None) => return Ok(None),
-        Err(error) if error.code == codes::INVALID_JSON => return Err(Error::invalid(damaged())),
+        Err(error) if error.code == codes::INVALID_JSON => return Err(damaged()),
         Err(error) => return Err(error),
     };
     let record = fl_base::json::from_value(value).ok().filter(is_valid);
-    record.map(Some).ok_or_else(|| Error::invalid(damaged()))
+    record.map(Some).ok_or_else(damaged)
 }
 
 /// The started migration of a root. A store that was accepted elsewhere and moved here has none:

@@ -1,7 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
-import { MERMAID_CONFIG, MERMAID_THEME } from "../../ui/src/lib/markdown/mermaid";
-import { renderMarkdown, renderMarkdownBlocks } from "../../ui/src/lib/markdown/render";
+import { MERMAID_CONFIG } from "../../ui/src/lib/markdown/mermaid";
+import {
+  renderMarkdown,
+  renderMarkdownBlocks,
+  splitCodeBlock,
+} from "../../ui/src/lib/markdown/render";
 import {
   parseSummaryMessage,
   SANITIZE_CONFIG,
@@ -14,13 +18,78 @@ import { ACCENT_ROLES_CSS, summaryKitCss } from "../../ui/src/lib/markdown/summa
 import { themeCss } from "../../ui/src/lib/markdown/theme";
 import { HARNESS_TOKENS } from "../../ui/src/lib/markdown/tokens";
 
+describe("answer syntax", () => {
+  it("strikes text out only between two tildes", () => {
+    expect(renderMarkdown("10~20 to 30~40 min")).not.toContain("<del>");
+    expect(renderMarkdown("~~old~~")).toContain("<del>old</del>");
+  });
+
+  it("leaves formulas as they are written", () => {
+    expect(renderMarkdown("So \\(a_1 + b_2 * c * d\\) holds")).toContain("\\(a_1 + b_2 * c * d\\)");
+    const display = renderMarkdown("Then:\n\\[\nx_1\n= y_2\n\\]");
+    expect(display).toContain('class="language-latex"');
+    expect(display).toContain("= y_2\n\\]");
+  });
+
+  it("ends a bare address at a full-width mark", () => {
+    expect(renderMarkdown("https://example.com\uff0cthen")).toContain('href="https://example.com"');
+  });
+
+  it("closes bold between a full-width bracket and a Japanese letter", () => {
+    expect(renderMarkdown("この**重要（です）**ね")).toContain("<strong>重要（です）</strong>");
+  });
+
+  it("breaks a line in a table cell and escapes every other tag", () => {
+    const html = renderMarkdown("| a |\n| --- |\n| x<br>y<i>z</i> |");
+    expect(html).toContain("x<br>y&lt;i&gt;");
+  });
+
+  it("shows footnotes literally", () => {
+    const html = renderMarkdown("Text[^1]\n\n[^1]: note");
+    expect(html).not.toContain("<a ");
+    expect(html).toContain("<p>[^1]: note</p>");
+  });
+
+  it("shows an address it does not open", () => {
+    expect(renderMarkdown("[open](vscode://file/tmp/a)")).toContain(
+      "open (<code>vscode://file/tmp/a</code>)",
+    );
+  });
+
+  it("serves a project picture and links a remote one", () => {
+    expect(renderMarkdown("![chart](out/my%20chart.png)")).toContain(
+      'src="flecten-media://workspace?path=out%2Fmy+chart.png&amp;v=0"',
+    );
+    const remote = renderMarkdown("[![badge](https://example.com/b.png)](https://example.com)");
+    expect(remote).not.toContain("<img");
+    expect(remote.match(/<a /g)?.length).toBe(1);
+  });
+
+  it("splits a code block so that its header can stay while the code grows", () => {
+    const [short, long] = ["```ts\na\n```", "```ts\na\nb\n```"].map((source) =>
+      splitCodeBlock(renderMarkdownBlocks(source)[0] ?? ""),
+    );
+    expect(short?.head).toBe(long?.head);
+    expect(long?.body).toStartWith("<pre><code");
+  });
+
+  it("shows text that the parser cannot take as it is", () => {
+    const deep = ">".repeat(20_000);
+    expect(renderMarkdownBlocks(deep)).toHaveLength(1);
+    expect(renderMarkdown(deep)).toContain("&gt;");
+  });
+});
+
 describe("renderMarkdown", () => {
   it("renders link and image hints through the shared custom tooltip", () => {
     const html = renderMarkdown(
       '[Docs](https://example.com "Read docs")\n\n![Preview](https://example.com/a.png "Image details")',
     );
-    expect(html).toContain('data-tooltip="Read docs"');
-    expect(html).toContain('data-tooltip="Image details"');
+    // The real address stands before what the title claims.
+    expect(html).toContain('data-tooltip="https://example.com (Read docs)"');
+    expect(renderMarkdown('![Preview](chart.png "Image details")')).toContain(
+      'data-tooltip="Image details"',
+    );
     expect(html).not.toContain(" title=");
     expect(sanitizeHtml('<span title="Full value">Short</span>')).toContain(
       'data-tooltip="Full value"',
@@ -350,11 +419,10 @@ describe("theme", () => {
     }
   });
 
-  it("renders mermaid with harness theme variables", () => {
-    expect(MERMAID_THEME.fontFamily).toBe(HARNESS_TOKENS["--font"]);
-    expect(MERMAID_THEME.themeVariables.mainBkg).toBe(HARNESS_TOKENS["--surface"]);
-    expect(MERMAID_THEME.themeVariables.lineColor).toBe(HARNESS_TOKENS["--text-2"]);
-    expect(MERMAID_THEME.themeVariables.textColor).toBe(HARNESS_TOKENS["--text"]);
+  it("draws mermaid by hand in the Excalidraw font and lets its colours follow the theme", () => {
+    expect(MERMAID_CONFIG.handDrawn).toBe(true);
+    expect(MERMAID_CONFIG.fontFamily).toStartWith('"Excalifont"');
+    expect(MERMAID_CONFIG.themeVariables.primaryColor).toStartWith("light-dark(");
   });
 
   it("lets the summary iframe load the embedded Manrope faces", () => {

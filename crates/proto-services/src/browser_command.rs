@@ -20,6 +20,27 @@ str_enum!(LogSource { Console = "console", Network = "network" });
 str_enum!(PointerButton { Left = "left", Right = "right", Middle = "middle" });
 str_enum!(MarkKind { Pen = "pen", Arrow = "arrow", Box = "box", Text = "text" });
 str_enum!(MarkColour { Red = "red", Blue = "blue", Green = "green" });
+str_enum!(ChoiceEnd { Send = "send", Cancel = "cancel" });
+
+/// A piece of a file that the person chose for a file field of the page.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FilePiece {
+    /// Which file of the choice this continues or starts.
+    pub file: u32,
+    pub name: String,
+    pub mime_type: String,
+    /// In base64.
+    pub data: String,
+}
+
+impl Validate for FilePiece {
+    fn validate(&mut self, path: &str) -> Result<(), Issue> {
+        len(&self.name, 1, 255, path, "name")?;
+        len(&self.mime_type, 0, 200, path, "mimeType")?;
+        len(&self.data, 0, 3_000_000, path, "data")
+    }
+}
 
 /// Positions are CSS pixels of the page.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -54,6 +75,9 @@ pub enum BrowserInput {
     Text {
         text: String,
     },
+    /// The reply holds the selected text for the clipboard of the window.
+    Copy,
+    Cut,
 }
 
 fn position(x: f64, y: f64, path: &str) -> Result<(), Issue> {
@@ -71,6 +95,7 @@ impl Validate for BrowserInput {
             }
             Self::Key { key } => len(key, 1, 64, path, "key"),
             Self::Text { text } => len(text, 1, 100_000, path, "text"),
+            Self::Copy | Self::Cut => Ok(()),
         }
     }
 }
@@ -139,6 +164,14 @@ pub enum PageCommand {
     Input {
         input: BrowserInput,
     },
+    /// The choice for the waiting file field, piece by piece, then its end.
+    Files {
+        id: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        piece: Option<FilePiece>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        end: Option<ChoiceEnd>,
+    },
     Control {
         holder: ControlHolder,
     },
@@ -179,6 +212,7 @@ impl Validate for PageCommand {
                 range((*id).into(), 1.0, f64::from(u32::MAX), path, "id")
             }
             Self::Input { input } => input.validate("input"),
+            Self::Files { piece, .. } => piece.validate("piece"),
             Self::Resume { drawing } => drawing.validate("drawing"),
             _ => Ok(()),
         }

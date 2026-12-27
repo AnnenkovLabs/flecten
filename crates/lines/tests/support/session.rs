@@ -238,7 +238,8 @@ impl Inner {
         Ok(goes_on)
     }
 
-    async fn run(&self, run: RunCommand) -> RunResult {
+    /// `queue_id` marks a run that the chat started by itself from its queue.
+    async fn run(&self, run: RunCommand, queue_id: Option<String>) -> RunResult {
         let signal = Abort::new();
         *lock(&self.stop) = signal.clone();
         self.running.store(true, Ordering::SeqCst);
@@ -253,6 +254,7 @@ impl Inner {
             .into(),
         );
         self.emit(EventKind::SessionStarted(Box::new(SessionStarted {
+            queue_id,
             prompt: run.prompt,
             time: Some(MessageTime {
                 sent_at,
@@ -277,7 +279,7 @@ impl Inner {
             }
         }
         self.running.store(false, Ordering::SeqCst);
-        RunResult {
+        let result = RunResult {
             session_id: self.id.clone(),
             pass: true,
             stop_reason,
@@ -285,7 +287,11 @@ impl Inner {
             turns: 1,
             usage: Usage::default(),
             budget: None,
-        }
+        };
+        self.emit(EventKind::SessionFinished {
+            result: Box::new(result.clone()),
+        });
+        result
     }
 }
 
@@ -295,12 +301,21 @@ impl SessionHandle for Chat {
         Box::pin(async move {
             match command {
                 Command::Run(run) => {
-                    let result = inner.run(*run).await;
+                    let result = inner.run(*run, None).await;
                     return Ok(CommandReply::Run(Box::new(result)));
                 }
                 Command::Stop { .. } => lock(&inner.stop).cancel(),
-                Command::QueueAdd(message) => {
+                Command::QueueAdd(message) if inner.running.load(Ordering::SeqCst) => {
                     lock(&inner.history).push(Message::user(message.text));
+                }
+                // An idle chat starts a run from its queue by itself.
+                Command::QueueAdd(message) => {
+                    let id = message.id;
+                    let run = RunCommand {
+                        prompt: message.text,
+                        ..RunCommand::default()
+                    };
+                    tokio::spawn(async move { inner.run(run, id).await });
                 }
                 _ => return Err(Error::invalid("Not in this chat.")),
             }

@@ -11,7 +11,7 @@ use serde_json::Value;
 use crate::atlas::Atlas;
 use crate::boards::card_location;
 use crate::card::{AgentCard, CardInput};
-use crate::files::{checked_path, text};
+use crate::files::{checked_path, revision, text};
 use crate::space_write::WriteResult;
 
 #[derive(Deserialize)]
@@ -63,6 +63,13 @@ fn board_markdown(board: &AtlasBoard) -> String {
                 lines.push(format!("  {}", description.replace('\n', "\n  ")));
             }
         }
+    }
+    if !board.damaged.is_empty() {
+        lines.push(String::new());
+        lines.push(format!(
+            "Card files that could not be read, in cards/: {}.",
+            board.damaged.join(", ")
+        ));
     }
     lines.join("\n")
 }
@@ -123,7 +130,9 @@ impl Atlas {
             Operation::Read { space, path } => {
                 let target = self.space(space)?;
                 if card_location(&path).is_some() {
-                    return text(&checked_path(target.root(), Some(&path))?);
+                    let card = text(&checked_path(target.root(), Some(&path))?)?;
+                    target.saw(session_id, &path, &revision(&card));
+                    return Ok(card);
                 }
                 let catalog = target.catalog(signal).await?;
                 let board = catalog
@@ -133,7 +142,9 @@ impl Atlas {
                 if board {
                     return Ok(board_markdown(&target.board(&path, signal).await?));
                 }
-                Ok(target.read(&path, signal).await?.text)
+                let document = target.read(&path, signal).await?;
+                target.saw(session_id, &path, &document.revision);
+                Ok(document.text)
             }
             Operation::Write {
                 space,

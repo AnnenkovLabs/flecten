@@ -66,7 +66,7 @@
 }
 
 .data-grid tbody tr:hover td:not(.row-num) {
-  background: rgba(240, 239, 237, 0.03);
+  background: color-mix(in srgb, var(--text) 3%, transparent);
 }
 
 .data-grid tbody td.is-null {

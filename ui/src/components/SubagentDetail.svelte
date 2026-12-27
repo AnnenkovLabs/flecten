@@ -21,7 +21,7 @@
     </details>
   {/if}
   {#if context}
-    <details><summary>{t("Background")}</summary><p>{context}</p></details>
+    <details><summary>{t("Task background")}</summary><p>{context}</p></details>
   {/if}
   {#if report}
     <section>

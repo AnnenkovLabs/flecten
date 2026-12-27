@@ -61,6 +61,8 @@ pub enum FlamewakeTell {
         loose: String,
         done: bool,
     },
+    /// Speech recognition cannot keep up, the microphone was closed. Never stored.
+    Behind,
     Said {
         #[serde(serialize_with = "number")]
         id: f64,

@@ -34,7 +34,7 @@ pub(super) async fn run(
         )));
     };
     let lines = args.lines.unwrap_or(DEFAULT_LINES);
-    Ok(match args.op {
+    let mut result = match args.op {
         JobsOp::Output => output(&job.snapshot(), args.offset, lines),
         JobsOp::Stop => {
             let stopped = job.stop().await;
@@ -78,7 +78,14 @@ pub(super) async fn run(
             let view = job.snapshot().view(now_ms());
             succeeded(job_line(&view), json!({ "kind": "jobs", "job": view }))
         }
-    })
+    };
+    if job.snapshot().truncated
+        && let Some(path) = job.full_output()
+    {
+        let path = path.to_string_lossy();
+        result.output.push_str(&format!("\n\nWhole output: {path}"));
+    }
+    Ok(result)
 }
 
 async fn list(context: &ToolContext, terminals: &dyn Terminals) -> Result<ToolResult> {

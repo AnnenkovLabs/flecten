@@ -5,28 +5,18 @@ export default {
   Switch: "Переключити",
   "Keep {0}": ["Залишити ", 0, ""],
   "Compacting. Switch again when it finishes.": "Стискаємо. Переключіть ще раз, коли завершиться.",
-  "The new model will read the whole chat again: about {0} tokens.": [
-    "Нова модель наново прочитає весь чат: близько ",
-    0,
-    " токенів.",
-  ],
-  "The new model will read the whole chat again: about {0} tokens, about {1}.": [
-    "Нова модель наново прочитає весь чат: близько ",
-    0,
-    " токенів, приблизно ",
-    1,
-    ".",
-  ],
-  "The whole chat will be read again: about {0} tokens.": [
-    "Увесь чат буде прочитано наново: близько ",
-    0,
-    " токенів.",
-  ],
-  "The whole chat will be read again: about {0} tokens, about {1}.": [
-    "Увесь чат буде прочитано наново: близько ",
-    0,
-    " токенів, приблизно ",
-    1,
-    ".",
-  ],
+  "The cache will be reset, so your next message will cost more: the whole chat, about {0} tokens, is charged at full price.":
+    [
+      "Кеш скинеться, і наступне повідомлення коштуватиме дорожче: увесь чат, близько ",
+      0,
+      " токенів, оплачується наново за повною ціною.",
+    ],
+  "The cache will be reset, so your next message will cost more: the whole chat, about {0} tokens, is charged at full price, about {1}.":
+    [
+      "Кеш скинеться, і наступне повідомлення коштуватиме дорожче: увесь чат, близько ",
+      0,
+      " токенів, оплачується наново за повною ціною, приблизно ",
+      1,
+      ".",
+    ],
 };

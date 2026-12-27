@@ -27,7 +27,9 @@ pub(super) fn is_project_github(spec: &ToolSpec) -> bool {
 /// A file tool whose arguments name every file it uses.
 pub(super) fn file_action(tool: &str) -> Option<PermissionAction> {
     match tool {
-        "read" | "grep" | "glob" | "lsp" | "send_file" => Some(PermissionAction::Read),
+        "read" | "media_read" | "grep" | "glob" | "lsp" | "send_file" => {
+            Some(PermissionAction::Read)
+        }
         "write" | "edit" | "apply_patch" | "generate_image" => Some(PermissionAction::Write),
         _ => None,
     }

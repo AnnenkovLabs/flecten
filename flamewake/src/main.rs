@@ -66,6 +66,7 @@ fn check(what: String, fix: bool, lang: pen::Lang, head: Option<Rc<Head>>, room:
     let needs = body::needs();
     if what == "all" || what == "key" {
         let out = tx.clone();
+        let asked = head.as_ref().map(|h| h.session().to_owned());
         spawn(async move {
             let result = match head {
                 Some(h) => h.check().await.map_err(|e| if let Some(word) = e.refused {
@@ -73,23 +74,26 @@ fn check(what: String, fix: bool, lang: pen::Lang, head: Option<Rc<Head>>, room:
                 } else { format!("{} ({e})", say(lang, Word::Offline)) }),
                 None => Err(say(lang, Word::NoKey).into()),
             };
-            let _ = out.unbounded_send(Event::Checked("key".into(), result, fix));
+            let _ = out.unbounded_send(Event::Checked("key".into(), result, fix, asked));
         }).detach();
     }
     for (id, ready) in needs.into_iter().chain([("ears", setup::models_ready())]) {
         if what != "all" && what != id { continue }
         if fix && !ready {
+            // A second press while the models come changes nothing.
+            let download = if id == "ears" { match setup::Download::claim() { Some(d) => Some(d), None => continue } } else { None };
             let (room, tx) = (room.clone(), tx.clone());
             std::thread::spawn(move || {
-                let result = if id == "ears" {
-                    setup::fetch_models(|progress| room.tell(Tell::Check {
+                let result = if let Some(download) = download {
+                    download.run(|progress| room.tell(Tell::Check {
                         what: id.into(), ok: false, text: say(lang, Word::Downloading).into(), progress }))
+                        .map_err(|e| e.unwrap_or_else(|| say(lang, Word::Stopped).into()))
                 } else { body::fix(id) };
-                let _ = tx.unbounded_send(Event::Checked(id.into(), result, true));
+                let _ = tx.unbounded_send(Event::Checked(id.into(), result, true, None));
             });
         } else {
             let result = if ready { Ok(()) } else { Err(String::new()) };
-            let _ = tx.unbounded_send(Event::Checked(id.into(), result, fix));
+            let _ = tx.unbounded_send(Event::Checked(id.into(), result, fix, None));
         }
     }
 }

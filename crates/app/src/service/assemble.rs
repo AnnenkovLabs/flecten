@@ -22,7 +22,8 @@ use super::host::ExtensionHost;
 use super::open::{is_headless, is_lines_home, open};
 use super::options::AppOptions;
 use super::parts::{
-    attachments, child_agents, led_chats, lines_home, review, settings, source_control, twin,
+    attachments, child_agents, led_chats, lines_home, review, settings, source_control, trusted,
+    twin,
 };
 use super::prompt::Project;
 use super::session_options::ChatSettings;
@@ -49,7 +50,7 @@ impl AppService {
         let leads = !is_lines && !is_headless();
         let opened = open(&options).await?;
         let (state, pool) = (opened.state.clone(), opened.state.pool.clone());
-        let parts = chat_parts(opened.origins.clone());
+        let parts = chat_parts(opened.origins.clone(), trusted(&state));
 
         let publish = pool.clone();
         let small_tasks = Arc::new(SmallTasks::new(

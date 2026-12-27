@@ -12,6 +12,7 @@ The data directory contains a `running` file with a loopback port and token. If 
 | `state` | `state`: off, listening, thinking, working, waiting, needs; `text` for needs | changes |
 | `level` | `value` 0..1 | 30 per second while the microphone is open |
 | `heard` | `firm`, `loose`, `done` | while the user speaks. All empty: nothing is heard any more |
+| `behind` | | a minute of sound waits to be recognized, so the microphone was closed. The page says it in its own language |
 | `said` | `id`, `text`, `kind`: task, dictation, typed, line, `at` Unix ms, `from` for line | finished words and tasks from lines. Older talk is sent the same way after `ready`, oldest first |
 | `act` | `said`, `id`, `text` what it does, `state`: now, done, failed, cancelled, `why` | each action, again when its state changes |
 | `answer` | `said`, `text` | Flamewake answers in words |
@@ -45,6 +46,7 @@ The daemon itself adds one tell for the page, `models`: the models of the profil
 | `set` | `name`, `value` as in `settings`. `key` takes a string and changes memory only. `key` and `model` trigger a `check` reply for `key`, which says whether the model in use answers |
 | `check` | `what`: `key`, `ears`, or an id of `needs` (`plugin`, `accessibility`, `screen`, `microphone`). `all` answers every one that matters on this system |
 | `fix` | `what`, one requirement, excluding `all`. `ears` downloads the speech models |
+| `cancel_download` | stops the download of the speech models; a later `fix` goes on from the same place |
 | `study` | get to know the user: which programs and sites they use. `stop` ends it |
 | `home` | `on`, whether the page is in front and ordinary answers should stay there |
 

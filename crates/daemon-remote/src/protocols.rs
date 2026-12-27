@@ -1,6 +1,8 @@
 //! The custom schemes of the desktop window, served to a paired browser: summaries and module
 //! frames, widgets of MCP apps, and workspace media.
 
+use std::path::Path;
+
 use axum::body::Body;
 use axum::extract::Request;
 use axum::http::{HeaderName, HeaderValue, header};
@@ -203,6 +205,7 @@ fn mcp_app(host: &str, query: &str) -> Response {
 pub(crate) async fn protocol(
     request: Request,
     cwd: &str,
+    personal: &Path,
     scheme: &str,
     rest: &[&str],
 ) -> Result<Response> {
@@ -225,7 +228,7 @@ pub(crate) async fn protocol(
                 head,
                 range,
             };
-            workspace_media(cwd, media).await
+            workspace_media(cwd, personal, media).await
         }
         _ => text_response(404, "Not found"),
     })

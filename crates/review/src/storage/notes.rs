@@ -5,6 +5,7 @@ use fl_proto_services::review_run::{ReviewSuggestStatus, ReviewSuggestions};
 use serde::{Deserialize, Serialize};
 
 use super::{Storage, read_json, write_json};
+use crate::text::squash;
 
 const DISMISSALS_FILE: &str = "dismissals.json";
 const SUGGESTIONS_FILE: &str = "suggestions.json";
@@ -18,11 +19,19 @@ pub(crate) struct Dismissal {
     pub title: String,
     #[serde(default)]
     pub created_at: String,
+    /// The code the finding quoted: its title is the model's wording and changes between runs.
+    #[serde(default)]
+    pub evidence: String,
 }
 
 impl Dismissal {
     fn same(&self, file: &str, title: &str) -> bool {
         self.file == file && self.title == title
+    }
+
+    /// The same quoted code, whatever the finding was called.
+    pub fn quotes(&self, evidence: &str) -> bool {
+        !self.evidence.is_empty() && squash(&self.evidence) == squash(evidence)
     }
 }
 
@@ -43,20 +52,20 @@ impl Storage {
         write_json(&self.dir.join(DISMISSALS_FILE), &kept).await
     }
 
-    /// `entries` are pairs of file and title.
-    pub async fn remember(&self, entries: &[(String, String)]) -> Result<()> {
+    pub async fn remember(&self, entries: &[Dismissal]) -> Result<()> {
         if entries.is_empty() {
             return Ok(());
         }
         let mut stored = self.dismissals().await;
         let created_at = fl_base::time::now_iso();
-        for (file, title) in entries {
-            if !stored.iter().any(|item| item.same(file, title)) {
-                let created_at = created_at.clone();
+        for entry in entries {
+            if !stored
+                .iter()
+                .any(|item| item.same(&entry.file, &entry.title))
+            {
                 stored.push(Dismissal {
-                    file: file.clone(),
-                    title: title.clone(),
-                    created_at,
+                    created_at: created_at.clone(),
+                    ..entry.clone()
                 });
             }
         }
@@ -64,10 +73,15 @@ impl Storage {
     }
 
     /// Takes back decisions, so the findings can be raised again.
-    pub async fn forget(&self, entries: &[(String, String)]) -> Result<()> {
+    pub async fn forget(&self, entries: &[Dismissal]) -> Result<()> {
         let mut stored = self.dismissals().await;
         let before = stored.len();
-        stored.retain(|item| !entries.iter().any(|(file, title)| item.same(file, title)));
+        stored.retain(|item| {
+            !entries.iter().any(|entry| {
+                item.same(&entry.file, &entry.title)
+                    || (item.file == entry.file && item.quotes(&entry.evidence))
+            })
+        });
         if stored.len() == before {
             return Ok(());
         }

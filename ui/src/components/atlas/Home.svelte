@@ -23,7 +23,7 @@
   const ahead = $derived(atlas.milestones.filter(m => m.status !== "done")
     .toSorted((a, b) => (a.due || "9999").localeCompare(b.due || "9999")).slice(0, 5));
   const nothing = $derived(!proposals.length && !unfinished.length && !recent.length && !boards.length);
-  const entryOf = (p: AtlasProposal) => atlas.pages.find(e => e.space === p.space && e.path === p.path);
+  const entryOf = (p: AtlasProposal) => atlas.all.find(e => e.space === p.space && e.path === p.path);
 
   async function load() {
     // Suggestions and unfinished work belong to this computer, not to the server.

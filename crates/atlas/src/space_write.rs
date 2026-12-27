@@ -5,13 +5,13 @@ use std::path::Path;
 use fl_base::fs::write_atomic;
 use fl_base::json::stringify_pretty;
 use fl_base::{Abort, BoxFuture, Error, Result};
-use fl_proto_services::atlas::{AtlasAuthor, AtlasKind, AtlasProposal};
-use indexmap::IndexMap;
+use fl_ports::refusal_with;
+use fl_proto_services::atlas::{AtlasAuthor, AtlasProposal};
+use serde_json::json;
 
-use crate::catalog::Catalog;
 use crate::files::{
     AtlasCode, DocumentKind, atlas_error, checked_path, document_kind, invalid_path, locked,
-    optional_text, revision, text,
+    optional_text, revision, utf8_text,
 };
 use crate::frontmatter::{PageEdits, file_page, write_page};
 use crate::proposals::NewProposal;
@@ -24,8 +24,16 @@ pub enum WriteResult {
     Saved {
         revision: String,
     },
-    /// The page is the person's, so the change waits for them.
+    /// The page or canvas is the person's, so the change waits for them.
     Proposed(Box<AtlasProposal>),
+}
+
+/// The checked text of a canvas as `author` leaves it on disk.
+fn canvas_file(text: &str, author: AtlasAuthor) -> Result<String> {
+    let mut next = canvas(text)?;
+    next.extra.insert("author".into(), json!(author.as_str()));
+    let value = serde_json::to_value(next).map_err(|error| Error::internal(error.to_string()))?;
+    Ok(stringify_pretty(&value))
 }
 
 enum Request<'a> {
@@ -62,9 +70,32 @@ impl Space {
             };
             return Err(atlas_error(code, Some(current.as_deref())));
         }
+        // An agent writes over the version it was shown and no other.
+        if let Request::Agent { session_id, .. } = request
+            && current.is_some()
+            && self.seen_by(session_id, path) != current
+        {
+            let message = format!(
+                "{path} changed since you read it, or you have not read it. Read it with operation \
+                 read and write your change on top of what is there now."
+            );
+            let fields = [("revision".to_owned(), json!(current))];
+            let code = AtlasCode::Conflict.as_str();
+            return Err(refusal_with(code, &message, fields.into_iter().collect()));
+        }
         let previous = match (&base, kind) {
             (Some(base), DocumentKind::Page) => Some(file_page(path, &file, base)?.meta),
             _ => None,
+        };
+        // A canvas says whose it is; one that does not was drawn by hand or elsewhere.
+        let persons = match (&base, kind) {
+            (Some(base), DocumentKind::Canvas) => !canvas(base).is_ok_and(|old| {
+                old.extra.get("author").and_then(|author| author.as_str())
+                    == Some(AtlasAuthor::Agent.as_str())
+            }),
+            _ => previous
+                .as_ref()
+                .is_some_and(|meta| meta.author == AtlasAuthor::User),
         };
         let result = match (&request, base) {
             (
@@ -73,10 +104,15 @@ impl Space {
                     summary,
                 },
                 Some(base),
-            ) if previous
-                .as_ref()
-                .is_some_and(|meta| meta.author == AtlasAuthor::User) =>
-            {
+            ) if persons => {
+                // Both sides of a canvas are shown in one layout, so the review reads as a change.
+                let (base, next_text) = match kind {
+                    DocumentKind::Canvas => (
+                        canvas_file(&base, AtlasAuthor::User).unwrap_or(base),
+                        canvas_file(next_text, AtlasAuthor::User)?,
+                    ),
+                    DocumentKind::Page => (base, next_text.to_owned()),
+                };
                 let proposal = NewProposal {
                     space: self.space,
                     path: path.to_owned(),
@@ -84,7 +120,7 @@ impl Space {
                     summary: (*summary).to_owned(),
                     base_revision: current,
                     base,
-                    text: next_text.to_owned(),
+                    text: next_text,
                 };
                 let proposal = self.proposals.add(proposal, signal).await?;
                 WriteResult::Proposed(Box::new(proposal))
@@ -102,14 +138,14 @@ impl Space {
                         previous.as_ref(),
                         PageEdits::default(),
                     )?,
-                    DocumentKind::Canvas => {
-                        let value = serde_json::to_value(canvas(next_text)?)
-                            .map_err(|error| Error::internal(error.to_string()))?;
-                        stringify_pretty(&value)
-                    }
+                    // Whoever wrote last owns it: the person takes over by saving.
+                    DocumentKind::Canvas => canvas_file(next_text, author)?,
                 };
                 let revision = revision(&next);
                 write_atomic(&file, next.into_bytes(), None, signal).await?;
+                if let Request::Agent { session_id, .. } = request {
+                    self.saw(session_id, path, &revision);
+                }
                 WriteResult::Saved { revision }
             }
         };
@@ -137,30 +173,11 @@ impl Space {
             else {
                 return Err(Error::internal("a person's write became a proposal"));
             };
-            let old = catalog.as_ref().and_then(|catalog| {
-                let entry = catalog
-                    .entries
-                    .iter()
-                    .find(|entry| entry.path == path && entry.kind == AtlasKind::Page)?;
-                (catalog.names.get(&entry.title).map(String::as_str) == Some(path))
-                    .then_some((catalog, &entry.title))
-            });
-            let Some((catalog, title)) = old else {
-                return Ok(revision);
-            };
-            let after = self.catalog(signal).await?;
-            let now = after.entries.iter().find(|entry| entry.path == path);
-            if now.map(|entry| &entry.title) != Some(title) {
-                let stem = path.strip_suffix(".md").unwrap_or(path);
-                let rewrites = IndexMap::from([(format!("[[{title}]]"), format!("[[{stem}]]"))]);
-                self.relink(
-                    catalog,
-                    &rewrites,
-                    &|page| page.to_owned(),
-                    Some(path),
-                    signal,
-                )
-                .await?;
+            if let Some(catalog) = catalog {
+                let after = self.catalog(signal).await?;
+                if let Some(now) = after.entries.iter().find(|entry| entry.path == path) {
+                    self.retitled(&catalog, path, &now.title, signal).await?;
+                }
             }
             Ok(revision)
         })
@@ -186,7 +203,7 @@ impl Space {
         ))
     }
 
-    async fn rewrite(
+    pub(crate) async fn rewrite(
         &self,
         path: &str,
         signal: &Abort,
@@ -195,7 +212,7 @@ impl Space {
         let file = checked_path(&self.root, Some(path))?;
         let _lock = locked(&file, &self.locks, signal).await?;
         let file = checked_path(&self.root, Some(path))?;
-        let next = change(&file, &text(&file)?)?;
+        let next = change(&file, &utf8_text(&file)?)?;
         write_atomic(&file, next.into_bytes(), None, signal).await?;
         self.changed(path);
         Ok(())
@@ -220,49 +237,11 @@ impl Space {
                 let sessions: Vec<_> = sessions.into_iter().collect();
                 let edits = PageEdits {
                     sessions: Some(&sessions),
-                    body: None,
+                    ..PageEdits::default()
                 };
                 write_page(path, source, meta.author, Some(&meta), edits)
             };
             self.rewrite(path, signal, &change).await
         })
-    }
-
-    /// Replaces wiki links in every page that has one of them.
-    pub(crate) async fn relink(
-        &self,
-        catalog: &Catalog,
-        rewrites: &IndexMap<String, String>,
-        moved: &(dyn Fn(&str) -> String + Sync),
-        except: Option<&str>,
-        signal: &Abort,
-    ) -> Result<()> {
-        if rewrites.is_empty() {
-            return Ok(());
-        }
-        for (path, links) in &catalog.pages {
-            let named = links
-                .wiki
-                .iter()
-                .any(|name| rewrites.contains_key(&format!("[[{name}]]")));
-            if Some(path.as_str()) == except || !named {
-                continue;
-            }
-            let next = moved(path);
-            let change = |file: &Path, source: &str| {
-                let page = file_page(path, file, source)?;
-                let mut body = page.body;
-                for (before, after) in rewrites {
-                    body = body.replace(before, after);
-                }
-                let edits = PageEdits {
-                    sessions: None,
-                    body: Some(&body),
-                };
-                write_page(&next, source, page.meta.author, Some(&page.meta), edits)
-            };
-            self.rewrite(&next, signal, &change).await?;
-        }
-        Ok(())
     }
 }

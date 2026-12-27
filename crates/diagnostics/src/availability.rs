@@ -25,9 +25,16 @@ const PRIORITY_DIRS: [&str; 8] = [
     "src", "lib", "app", "pkg", "cmd", "packages", "tests", "test",
 ];
 
-/// Extensions of the files near the top of the workspace, within a small budget.
-fn workspace_extensions(cwd: &Path) -> HashSet<String> {
+/// Files that name a project, wherever in the workspace they are.
+const MANIFESTS: [&str; 4] = ["tsconfig.json", "jsconfig.json", "go.mod", "Cargo.toml"];
+
+/// Extensions of the files near the top of the workspace and the manifests there, within a small
+/// budget.
+fn workspace_extensions(cwd: &Path) -> (HashSet<String>, HashSet<&'static str>) {
     let mut extensions = HashSet::new();
+    let mut manifests: HashSet<&'static str> = HashSet::new();
+    // Those of the top folder count even when the budget runs out before they are met.
+    manifests.extend(MANIFESTS.iter().filter(|name| cwd.join(name).exists()));
     let started = Instant::now();
     let mut queue = VecDeque::from([(cwd.to_path_buf(), 0)]);
     let mut visited = 0;
@@ -55,6 +62,7 @@ fn workspace_extensions(cwd: &Path) -> HashSet<String> {
                     }
                 }
             } else if kind.is_file() {
+                manifests.extend(MANIFESTS.iter().find(|manifest| **manifest == name));
                 let extension = crate::extension(&entry.path());
                 if !extension.is_empty() {
                     extensions.insert(extension);
@@ -67,18 +75,18 @@ fn workspace_extensions(cwd: &Path) -> HashSet<String> {
         queue.extend(first);
         queue.extend(rest);
     }
-    extensions
+    (extensions, manifests)
 }
 
 /// Whether a server binary, or a local `tsserver`, exists for a language found in `cwd`.
-pub fn has_available_language_server(cwd: &Path, enable_servers: bool) -> bool {
-    enable_servers && available(cwd, &|name| fl_base::env::which(name).is_some())
+pub fn has_available_language_server(cwd: &Path) -> bool {
+    available(cwd, &|name| fl_base::env::which(name).is_some())
 }
 
 fn available(cwd: &Path, which: &dyn Fn(&str) -> bool) -> bool {
-    let found = workspace_extensions(cwd);
+    let (found, manifests) = workspace_extensions(cwd);
     let any = |targets: &[&str]| targets.iter().any(|target| found.contains(*target));
-    let exists = |name: &str| cwd.join(name).exists();
+    let exists = |name: &str| manifests.contains(name) || cwd.join(name).exists();
     let tsserver = || {
         (exists("tsconfig.json") || exists("jsconfig.json"))
             && ((exists("node_modules/typescript/lib/tsserver.js")
@@ -115,6 +123,11 @@ mod tests {
         assert!(available(cwd, &|name| name == "tsserver"));
         std::fs::write(cwd.join("go.mod"), "").unwrap();
         assert!(available(cwd, &|name| name == "gopls"));
+        // A project in a subfolder has its server too.
+        std::fs::write(cwd.join("src/lib.rs"), "").unwrap();
+        assert!(!available(cwd, &|name| name == "rust-analyzer"));
+        std::fs::write(cwd.join("src/Cargo.toml"), "").unwrap();
+        assert!(available(cwd, &|name| name == "rust-analyzer"));
     }
 
     #[test]
@@ -138,8 +151,7 @@ mod tests {
         ];
         assert!(has(&typescript, "bun") && !has(&typescript[..2], "bun"));
         assert!(!super::has_available_language_server(
-            &fl_base::testing::temp_dir(),
-            true
+            &fl_base::testing::temp_dir()
         ));
     }
 }

@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 use tokio::time::Instant;
 
 use crate::BROWSER_FAILED;
+use crate::answers::SignIns;
 use crate::calls::{Alive, Call, Calls};
 use crate::chat::{Chat, Chats};
 use crate::helper::{Helper, RunningChromes, plain};
@@ -106,6 +107,8 @@ pub struct BrowserService {
     pub(crate) secrets: Mutex<HashMap<String, HashSet<String>>>,
     /// Logins the person let a chat use, by chat and login.
     pub(crate) approved: Mutex<HashSet<(String, String)>>,
+    /// What pages were signed in to while the vault was locked, until it is opened.
+    pub(crate) unkept: Mutex<Vec<SignIns>>,
     pub(crate) guided: Mutex<HashSet<(BrowserMode, String)>>,
     pub(crate) pruned: AtomicBool,
     /// When the last browser closed.
@@ -161,6 +164,7 @@ impl BrowserService {
             tools: KeyedSerializer::new(),
             secrets: Mutex::default(),
             approved: Mutex::default(),
+            unkept: Mutex::default(),
             guided: Mutex::default(),
             pruned: AtomicBool::new(false),
             idle_since: Mutex::new(Instant::now()),

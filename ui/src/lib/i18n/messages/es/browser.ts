@@ -146,4 +146,5 @@ export default {
     0,
     ".",
   ],
+  "The chosen files are larger than 50 MB.": "Los archivos elegidos superan los 50 MB.",
 } as const;

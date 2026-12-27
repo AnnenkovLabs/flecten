@@ -56,6 +56,7 @@ impl ToolCatalog {
         let (grep, glob) = (grep_tool(), glob_tool());
         let scripts = batch_exec_tool(vec![
             read_tool(false),
+            fl_tools_fs::media_read_tool(),
             grep.clone(),
             glob.clone(),
             edit.clone(),
@@ -117,7 +118,7 @@ impl ToolCatalog {
             .before_read
             .iter()
             .cloned()
-            .chain([read_tool(!sees_images)])
+            .chain([read_tool(!sees_images), fl_tools_fs::media_read_tool()])
             .chain(self.after_read.iter().cloned())
             .chain(chats)
             .chain(image)

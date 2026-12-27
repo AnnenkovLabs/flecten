@@ -1,5 +1,6 @@
 <script lang="ts">
   import { modelLogoUrl, resolveModelLogo } from "../lib/model-glyph";
+  import { ONE_INK_LOGO_IDS } from "../lib/model-logos.generated";
   import type { ModelInfo, ProviderInfo } from "../lib/types";
   import Icon from "./Icon.svelte";
 
@@ -22,7 +23,9 @@
   style:height={`${size}px`}
   aria-hidden="true"
 >
-  {#if logo !== undefined}
+  {#if logo !== undefined && ONE_INK_LOGO_IDS.has(logo)}
+    <span class="model-glyph-ink" style:mask-image={`url("${modelLogoUrl(logo)}")`}></span>
+  {:else if logo !== undefined}
     <img
       class="model-glyph-img"
       src={modelLogoUrl(logo)}
@@ -45,6 +48,13 @@
     line-height: 1;
     color: var(--muted);
     user-select: none;
+  }
+
+  .model-glyph-ink {
+    width: 100%;
+    height: 100%;
+    background: var(--text);
+    mask: center / contain no-repeat;
   }
 
   .model-glyph-img {

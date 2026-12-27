@@ -79,7 +79,7 @@ test("thread and composer polish", async () => {
       return transfer;
     });
     await page.locator("#prompt").dispatchEvent("dragover", { dataTransfer });
-    await expect(page.locator(".drop-hint")).toBeVisible();
+    await expect(page.locator(".drop-veil")).toBeVisible();
     await page.screenshot({ path: test.info().outputPath("drop-1180.png") });
     await page.locator("#prompt").dispatchEvent("drop", { dataTransfer });
 

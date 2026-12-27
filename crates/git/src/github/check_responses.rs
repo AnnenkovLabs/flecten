@@ -2,7 +2,7 @@
 
 use serde::Deserialize;
 
-use super::responses::Connection;
+use super::responses::{Connection, Nodes};
 
 #[derive(Deserialize)]
 pub(super) struct Url {
@@ -13,6 +13,21 @@ pub(super) struct Url {
 #[serde(rename_all = "camelCase")]
 pub(super) struct CheckSuite {
     pub workflow_run: Option<Url>,
+}
+
+/// The checks an app runs on a commit, all of them as one.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct CommitSuite {
+    status: String,
+    workflow_run: Option<Url>,
+}
+
+impl CommitSuite {
+    /// A workflow of GitHub Actions that has not ended. Other apps leave theirs queued for ever.
+    pub fn runs(&self) -> bool {
+        self.workflow_run.is_some() && self.status != "COMPLETED"
+    }
 }
 
 #[derive(Deserialize)]
@@ -68,6 +83,8 @@ pub(super) struct CheckRollup {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct CheckCommit {
+    /// Absent from the further pages of the checks.
+    pub check_suites: Option<Nodes<CommitSuite>>,
     pub status_check_rollup: Option<CheckRollup>,
 }
 

@@ -74,6 +74,25 @@ async fn a_sent_message_goes_into_the_run_and_the_rest_after_it() {
 }
 
 #[tokio::test]
+async fn a_slash_command_sent_into_a_run_is_expanded() {
+    let (started, release) = (Gate::new(), Gate::new());
+    let model = works_once();
+    let chat = Chat::with(&model, vec![slow(&started, &release)], |options, _| {
+        options.expand_prompt = Some(Arc::new(|prompt| {
+            Box::pin(async move { Ok(prompt.replace("/ship", "the ship template")) })
+        }));
+    });
+    let running = chat.start("initial");
+    started.cancelled().await;
+    chat.add("q1", "/ship", Some(QueueItemMode::Steer))
+        .await
+        .unwrap();
+    release.cancel();
+    ended(running.await);
+    assert_eq!(model.last_messages(), ["initial", "the ship template"]);
+}
+
+#[tokio::test]
 async fn a_stopped_chat_keeps_its_queue_until_the_user_sends_something() {
     let (started, release) = (Gate::new(), Gate::new());
     let model = Model::held(&started, &release);
@@ -180,6 +199,32 @@ async fn an_edited_message_goes_out_as_edited() {
         "a message in an idle chat waits for a run"
     );
     chat.run("first").await;
+    chat.heard("session.finished", 2).await;
+    assert_eq!(model.last_messages(), ["first", "final"]);
+}
+
+#[tokio::test]
+async fn a_message_being_rewritten_waits_for_the_new_words() {
+    let (started, release) = (Gate::new(), Gate::new());
+    let model = Model::held(&started, &release);
+    let chat = Chat::new(&model);
+    let running = chat.start("first");
+    started.cancelled().await;
+    chat.add("q1", "draft", None).await.unwrap();
+    let hold = Command::QueueHold {
+        id: "q1".into(),
+        held: true,
+    };
+    chat.send(hold).await.unwrap();
+    release.cancel();
+    ended(running.await);
+    assert_eq!(chat.queued(), ["draft"]);
+    assert_eq!(model.requests().len(), 1);
+    let edit = Command::QueueEdit {
+        id: "q1".into(),
+        text: "final".into(),
+    };
+    chat.send(edit).await.unwrap();
     chat.heard("session.finished", 2).await;
     assert_eq!(model.last_messages(), ["first", "final"]);
 }

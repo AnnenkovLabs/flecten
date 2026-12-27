@@ -6,6 +6,7 @@ use std::time::Duration;
 use fl_base::json::{self, JsonObject};
 use fl_base::redact::redact;
 use fl_base::{Abort, BoxFuture, Error, Result, task};
+use fl_computers::dial;
 use fl_daemon_core::command_timeout;
 use fl_ports::CommandInput;
 use fl_proto_services::remote::REMOTE_COOKIE;
@@ -15,7 +16,6 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use tokio::time::{Instant, interval_at, timeout};
-use tokio_tungstenite::connect_async;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::http::HeaderValue;
@@ -108,7 +108,7 @@ async fn session(link: &Arc<LinkClient>, stop: &Abort) -> Result<Outcome> {
         request.headers_mut().insert(name, value);
     }
     install_tls();
-    let Ok(Ok((socket, _))) = timeout(CONNECT, connect_async(request)).await else {
+    let Ok(Ok((socket, _))) = timeout(CONNECT, dial(request, None)).await else {
         return Ok(Outcome::Failed);
     };
     let (mut sink, mut stream) = socket.split();

@@ -223,6 +223,36 @@ pub fn critical_paths(input: &CriticalPathInput) -> CriticalPaths {
     paths
 }
 
+/// Sockets that give whoever may write to them control over the computer.
+const CONTROL_SOCKETS: [&str; 7] = [
+    "/run/docker.sock",
+    "/run/podman/podman.sock",
+    "/run/containerd/containerd.sock",
+    "/run/libvirt/libvirt-sock",
+    "/run/incus/unix.socket",
+    "/var/lib/incus/unix.socket",
+    "/var/snap/lxd/common/lxd/unix.socket",
+];
+
+/// What the commands of a chat do not see until the person opens it: credentials below the home
+/// folder and the profile, the session bus and the sockets that control the computer. System places
+/// are left out: the person has no right to read those anyway.
+pub fn chat_closed_paths(input: &CriticalPathInput) -> Vec<String> {
+    let mut closed = input.home(&HOME_CLOSED);
+    closed.extend(input.home(&[".config/gh"]));
+    closed.extend(input.under(input.profile, &PROFILE_CLOSED));
+    match input.platform {
+        Platform::Linux => {
+            closed.extend(input.home(&LINUX_HOME_CLOSED));
+            closed.push("/run/user".to_owned());
+            closed.extend(absolute(&CONTROL_SOCKETS));
+        }
+        Platform::MacOs => closed.extend(input.home(&MAC_HOME_CLOSED)),
+        Platform::Windows => {}
+    }
+    closed
+}
+
 impl CriticalPathInput<'_> {
     /// `names` below a folder, or nothing without one.
     fn under(&self, root: Option<&str>, names: &[&str]) -> Vec<String> {

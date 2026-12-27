@@ -34,6 +34,11 @@ impl SteeringController {
         false
     }
 
+    /// Takes a message out without having delivered it, so it can be pushed again.
+    pub fn withdraw(&mut self, id: &str) {
+        self.pending.retain(|entry| entry.id != id);
+    }
+
     /// Hands out everything that waits.
     pub fn take_at_boundary(&mut self) -> Vec<QueueItem> {
         let taken = std::mem::take(&mut self.pending);

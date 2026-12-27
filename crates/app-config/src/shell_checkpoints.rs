@@ -13,6 +13,8 @@ use serde::Serialize;
 use tokio::task::JoinHandle;
 
 const DAY_MS: u64 = 86_400_000;
+/// What the undo of one project may take on disk, however many checkpoints it has.
+const MAX_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 
 /// Snapshots around bash and terminal commands live in a shadow git under `.flecten/shadow`,
 /// apart from the user's repository. Warming runs in the background; must be called inside a
@@ -178,6 +180,7 @@ pub async fn prune_checkpoints(
     let options = PruneOptions {
         keep: Some(config.checkpoints.keep),
         max_age_ms: Some(config.checkpoints.max_age_days.saturating_mul(DAY_MS)),
+        max_bytes: Some(MAX_BYTES),
     };
     store.prune(options, Abort::new()).await
 }

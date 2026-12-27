@@ -60,6 +60,11 @@ impl ObjectStore {
         })
     }
 
+    /// The bytes of one object; none when it is gone.
+    pub(crate) fn size(&self, hash: &str) -> u64 {
+        fs::metadata(self.dir.join(hash)).map_or(0, |info| info.len())
+    }
+
     /// Keeps `content` and gives its hash. Blocks.
     pub fn store(&self, content: &[u8], signal: &Abort) -> Result<String> {
         signal.check()?;

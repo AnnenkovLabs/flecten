@@ -45,7 +45,7 @@
   }
 
   .ft.json {
-    background: rgba(240, 239, 237, 0.08);
+    background: color-mix(in srgb, var(--text) 8%, transparent);
     color: var(--text-2);
   }
 
@@ -53,7 +53,7 @@
   .ft.py,
   .ft.rs,
   .ft.other {
-    background: rgba(240, 239, 237, 0.06);
+    background: color-mix(in srgb, var(--text) 6%, transparent);
     color: var(--muted);
   }
 </style>

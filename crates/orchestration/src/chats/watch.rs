@@ -4,6 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
+use fl_base::time::now_ms;
 use fl_base::{Abort, BoxFuture, Result, Serializer, task};
 use fl_events::approval::PendingApprovalView;
 use fl_events::event::ErrorEvent;
@@ -11,12 +12,14 @@ use fl_events::{Command, Event, EventKind, RoutedCommand, RunStopReason};
 use fl_ports::{Subscription, TimedEvent};
 use fl_proto::question::PendingQuestion;
 use indexmap::IndexMap;
+use tokio::time::Instant;
 
 use super::deps::ChatDeps;
 use super::links::{ChatLink, ChatLinks, ChatState};
-
-/// A session tells its end before it decides whether a queued message or notice starts it again.
-const SETTLE: Duration = Duration::from_millis(20);
+use crate::started::SETTLE;
+/// How long a chat that has answered may wait for its background commands. A build ends within it
+/// and starts the chat again; a server never ends and must not hold back the answer.
+const COMMANDS: Duration = Duration::from_secs(5 * 60);
 
 #[derive(Default)]
 struct Waiting {
@@ -28,7 +31,7 @@ struct Waiting {
 pub(super) struct State {
     waiting: HashMap<String, Waiting>,
     /// Led chats whose run finished, with its stop reason, until they are idle.
-    settling: HashMap<String, RunStopReason>,
+    settling: HashMap<String, (RunStopReason, Instant)>,
     /// Leaders being woken right now; their own events must not trigger another attempt.
     pub(super) waking: HashSet<String>,
     events: Option<Subscription>,
@@ -167,7 +170,11 @@ impl ChatWatch {
             EventKind::SessionFinished { result } => {
                 self.state()
                     .settling
-                    .insert(chat.to_owned(), result.stop_reason);
+                    .insert(chat.to_owned(), (result.stop_reason, Instant::now()));
+                if let Some(watch) = self.this.upgrade() {
+                    let own = chat.to_owned();
+                    self.follow(chat, Box::pin(async move { watch.settle_late(&own).await }));
+                }
             }
             EventKind::JobFinished { .. } => {}
             _ if matches!(event.kind, EventKind::SessionState { .. }) => {}
@@ -204,8 +211,17 @@ impl ChatWatch {
         self.follow(chat, Box::pin(work));
     }
 
+    /// Looks again when the commands of the chat had their time.
+    async fn settle_late(&self, chat: &str) -> Result<()> {
+        if self.closed.sleep(COMMANDS).await.is_err() {
+            return Ok(());
+        }
+        self.settle(chat).await?;
+        self.wake(chat, true).await
+    }
+
     async fn settle(&self, chat: &str) -> Result<()> {
-        let Some(reason) = self.state().settling.get(chat).copied() else {
+        let Some((reason, since)) = self.state().settling.get(chat).copied() else {
             return Ok(());
         };
         if self.closed.is_aborted() || self.deps.pool.busy(chat) {
@@ -214,7 +230,7 @@ impl ChatWatch {
         let ended = matches!(reason, RunStopReason::Done | RunStopReason::End);
         let (queue, jobs) = self.left(chat);
         // Queued messages run on by themselves only after a run that ended well.
-        if (ended && queue) || jobs {
+        if (ended && queue) || (jobs && since.elapsed() < COMMANDS) {
             return Ok(());
         }
         self.state().settling.remove(chat);
@@ -223,9 +239,13 @@ impl ChatWatch {
             _ if ended => ChatState::Finished,
             _ => ChatState::Failed,
         };
+        // A stop by the leader closed the link already, so this one is the user's.
+        let ago = i64::try_from(since.elapsed().as_millis()).unwrap_or(0);
+        let at = (state == ChatState::Stopped).then(|| now_ms() - ago);
         let settled = move |link: &mut ChatLink| {
             if link.state.is_open() {
                 link.turn(state);
+                link.stopped_at = at;
             }
         };
         self.links.update(chat, Box::new(settled)).await

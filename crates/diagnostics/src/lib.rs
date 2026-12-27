@@ -5,12 +5,14 @@ mod availability;
 mod callers;
 mod checkers;
 mod delta;
+mod health;
 mod inner;
 mod lsp;
 mod lsp_items;
 mod lsp_spec;
 mod peer;
 mod post_write;
+mod progress;
 mod ripple;
 mod service;
 mod tsserver;
@@ -19,6 +21,7 @@ mod tsserver_map;
 pub use availability::has_available_language_server;
 pub use checkers::run_fast_native_check;
 pub use delta::compute_diagnostic_delta;
+pub use inner::ServersAllowed;
 pub use post_write::{PostWriteChecks, new_syntax_errors};
 pub use ripple::{
     ChangedExportedSignature, compute_ripple_checklist, detect_changed_exported_signatures,

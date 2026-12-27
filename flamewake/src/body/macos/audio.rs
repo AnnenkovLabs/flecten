@@ -24,7 +24,8 @@ impl Mic {
         devices().iter().map(|d| unsafe { d.localizedName().to_string() }).collect()
     }
 
-    pub fn open(name: Option<&str>, on_audio: impl FnMut(&[f32]) + Send + 'static) -> Result<Self, String> {
+    // shortcut: a device change of the engine is not watched; observe AVAudioEngineConfigurationChangeNotification if it happens.
+    pub fn open(name: Option<&str>, on_audio: impl FnMut(&[f32]) + Send + 'static, _: impl FnOnce(String) + Send + 'static) -> Result<Self, String> {
         unsafe {
             let device = devices().into_iter().find(|d| name.is_none_or(|n| d.localizedName().to_string() == n))
                 .ok_or("Microphone not found.")?;

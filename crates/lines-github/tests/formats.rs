@@ -68,6 +68,7 @@ fn names_quotes_and_links() {
     assert!(mentions("hi @flecten-test, look", "flecten-test"));
     assert!(!mentions("@flecten-testing", "flecten-test"));
     assert!(!mentions("me@flecten-test", "flecten-test"));
+    assert!(mentions("@Flecten-Test look", "flecten-test"));
     assert_eq!(fence("a ```` b"), "`````text\na ```` b\n`````");
     assert_eq!(thread_id("Acme/My.Widgets", 7), "github-acme-my-widgets-7");
     let long = thread_id(&format!("owner/{}", "n".repeat(90)), 12345);

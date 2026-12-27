@@ -6,6 +6,7 @@ import { linesCommands } from "../lines/api";
 import type { AgentEvent } from "../types";
 import { openWorkspace, request, type Workspace } from "./api";
 import { attachments } from "./files";
+import { answered } from "./notices";
 import { connect } from "./socket";
 import { remote } from "./state.svelte";
 
@@ -46,6 +47,8 @@ function attach(workspace: Workspace) {
     workspace,
     client,
     (event) => {
+      if (event.type === "approval.resolved") void answered(event.sessionId, "approval");
+      else if (event.type === "question.resolved") void answered(event.sessionId, "question");
       if (event.type === "response" && event.requestId === probe) {
         if (!current() && event.ok) {
           emit({ type: "projects.changed" });
@@ -79,6 +82,7 @@ function attach(workspace: Workspace) {
   );
   return {
     send: socket.send,
+    forget: socket.forget,
     release,
     park,
     focus() {
@@ -99,6 +103,7 @@ async function projects() {
     .object({ projects: z.array(RemoteProjectSchema.extend({ lines: z.boolean().optional() })) })
     .parse(await (await request("/api/projects")).json()).projects;
 }
+let unsaved = false;
 function selectProject(path: string | null, sessionId?: string, initial = false) {
   return show(
     async () => {
@@ -125,6 +130,12 @@ async function show(open: () => Promise<Workspace>, sessionId?: string, initial 
   const current = ++generation;
   const workspace = await open();
   if (current !== generation) return workspace.cwd;
+  // Unsaved files hold the window in its folder, where only a chat of that folder opens.
+  if (unsaved && !initial) {
+    if (workspace.id !== remote.workspace) emit({ type: "project.blocked" });
+    else if (sessionId) emit({ type: "session.open", id: sessionId });
+    return workspace.cwd;
+  }
   const previous = links.get(remote.workspace);
   if (remote.workspace !== workspace.id) previous?.park();
   pendingSession = sessionId;
@@ -165,6 +176,9 @@ export async function startBrowser() {
 
 export const browserBridge: DesktopBridge = {
   ...attachments,
+  setUnsaved: (value) => {
+    unsaved = value;
+  },
   selectProject,
   selectComputerProject,
   agent: {
@@ -175,6 +189,9 @@ export const browserBridge: DesktopBridge = {
       if (!link) return false;
       link.send(command);
       return true;
+    },
+    forget(requestId) {
+      for (const link of links.values()) link.forget(requestId);
     },
     onEvent(listener) {
       listeners.add(listener);
@@ -190,8 +207,27 @@ export const browserBridge: DesktopBridge = {
   setLocale() {},
 };
 
-// Plain HTTP on a LAN exposes getRandomValues but lacks randomUUID.
+/** The old way to copy, which a page without HTTPS still has. */
+async function copyWithoutClipboard(text: string): Promise<void> {
+  const focused = document.activeElement;
+  const area = document.createElement("textarea");
+  area.value = text;
+  area.readOnly = true;
+  area.style.cssText = "position:fixed;opacity:0";
+  document.body.append(area);
+  area.select();
+  const copied = document.execCommand("copy");
+  area.remove();
+  if (focused instanceof HTMLElement) focused.focus({ preventScroll: true });
+  if (!copied) throw new Error("copy refused");
+}
+
+// Plain HTTP on a LAN exposes getRandomValues but lacks randomUUID and the clipboard.
 export function installBrowser() {
+  if (!navigator.clipboard)
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: copyWithoutClipboard },
+    });
   if (!crypto.randomUUID)
     Object.defineProperty(crypto, "randomUUID", {
       value: () => {

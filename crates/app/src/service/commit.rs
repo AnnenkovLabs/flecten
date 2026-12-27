@@ -4,6 +4,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use fl_app_config::{forget_removed_chatgpt, hydrate_models, os_sandbox_for, sandbox_for};
+use fl_base::foreign_git::set_git_trust;
 use fl_base::paths::ProjectTrust;
 use fl_base::{Abort, Error, Result, env};
 use fl_config::{HarnessConfig, SaveOptions, load_config, save_config};
@@ -141,6 +142,7 @@ impl AppService {
         };
         save_project_trust(self.cwd(), &root, trust)?;
         self.state.trust.set(trust);
+        set_git_trust(self.cwd(), trusted).await;
         if !trusted {
             let extensions = self.extensions.get();
             extensions.dispose().await;

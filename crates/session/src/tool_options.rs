@@ -65,6 +65,18 @@ pub(crate) struct SharedTools<'a> {
     pub questions: &'a QuestionWaiters,
 }
 
+/// What the model takes from tools: no sound when its protocol carries none.
+fn tool_modalities(
+    modalities: Arc<Vec<String>>,
+    audio_types: Option<&[String]>,
+) -> Arc<Vec<String>> {
+    if !audio_types.is_some_and(<[String]>::is_empty) {
+        return modalities;
+    }
+    let heard = modalities.iter().filter(|kind| *kind != "audio");
+    Arc::new(heard.cloned().collect())
+}
+
 /// The context of the calls of a session, for the tools of a run and of a module alike.
 pub(crate) fn session_tool_context(
     options: &SessionOptions,
@@ -83,6 +95,10 @@ pub(crate) fn session_tool_context(
         read
     });
     ToolContext {
+        modalities: options
+            .modalities
+            .clone()
+            .map(|kinds| tool_modalities(kinds, options.audio_types.as_deref())),
         task_budget: options.task_budget.clone(),
         services: options
             .modules
@@ -139,4 +155,16 @@ pub(crate) fn omitted_todos(goal: Arc<Mutex<GoalState>>) -> fl_ports::OmittedTod
         open.retain(|item| !kept.contains(item));
         open
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_protocol_without_sound_makes_the_model_deaf_for_tools() {
+        let kinds = Arc::new(vec!["image".to_owned(), "audio".to_owned()]);
+        assert_eq!(tool_modalities(kinds.clone(), None).len(), 2);
+        assert_eq!(*tool_modalities(kinds, Some(&[])), ["image"]);
+    }
 }

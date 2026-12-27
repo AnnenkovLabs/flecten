@@ -64,6 +64,7 @@ if (isRenderer) {
 
   contextBridge.exposeInMainWorld("desktop", {
     setLocale: (locale) => ipcRenderer.send("window:locale", locale),
+    setUnsaved: (unsaved) => ipcRenderer.send("window:unsaved", unsaved === true),
     setInterfaceScale: (percentage) => {
       if (!Number.isInteger(percentage) || percentage < 75 || percentage > 125 || percentage % 5 !== 0) return;
       webFrame.setZoomFactor(percentage / 100);
@@ -82,11 +83,13 @@ if (isRenderer) {
     pickAttachments: () => ipcRenderer.invoke("flecten:pick-attachments"),
     pasteImage: () => ipcRenderer.invoke("flecten:paste-image"),
     describePaths: (paths) => ipcRenderer.invoke("flecten:describe-paths", paths),
+    saveDropped: (name, bytes) => ipcRenderer.invoke("flecten:save-dropped", name, bytes),
     readImage: (path) => ipcRenderer.invoke("flecten:read-image", path),
     saveEditedImage: (dataUrl, baseName) =>
       ipcRenderer.invoke("flecten:save-edited-image", dataUrl, baseName),
     findInPage: (text) => ipcRenderer.invoke("flecten:find-in-page", text),
     openExternal: (url) => ipcRenderer.invoke("flecten:open-external", url),
+    paste: () => ipcRenderer.invoke("flecten:paste"),
     copySecret: (text) => ipcRenderer.invoke("flecten:copy-secret", text),
     pathForFile: (file) => {
       try {

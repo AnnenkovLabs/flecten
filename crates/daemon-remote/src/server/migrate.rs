@@ -4,7 +4,9 @@ use std::fs;
 use std::path::Path;
 use std::sync::Arc;
 
-use fl_base::{BoxFuture, Error, Result, strings, task};
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+use fl_base::{BoxFuture, Error, Result, task};
 use serde_json::{Value, json};
 
 use super::lines_import::stamp;
@@ -39,7 +41,12 @@ fn chunks(profile: &Path) -> Result<Vec<Vec<Value>>> {
     let mut chunks = vec![Vec::new()];
     let mut size = 0;
     for (path, file) in migration_files(profile)? {
-        let text = strings::lossy(fs::read(file)?);
+        // Pictures and other bytes that are no text travel as base64. A piece is `CHUNK_UNITS` long,
+        // which divides by four, so each decodes alone.
+        let (text, encoded) = match String::from_utf8(fs::read(file)?) {
+            Ok(text) => (text, false),
+            Err(error) => (STANDARD.encode(error.as_bytes()), true),
+        };
         for (index, content) in pieces(&text, CHUNK_UNITS).into_iter().enumerate() {
             let length = fl_base::utf16::len(content);
             let held = chunks.last().map_or(0, Vec::len);
@@ -50,6 +57,9 @@ fn chunks(profile: &Path) -> Result<Vec<Vec<Value>>> {
             let mut part = json!({ "path": path, "content": content });
             if index > 0 {
                 part["append"] = true.into();
+            }
+            if encoded {
+                part["base64"] = true.into();
             }
             if let Some(chunk) = chunks.last_mut() {
                 chunk.push(part);

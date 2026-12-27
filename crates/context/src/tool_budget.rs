@@ -78,7 +78,7 @@ pub struct ToolOutputBudget {
 /// The class of a tool by its name.
 pub fn tool_output_class(name: &str) -> ToolOutputClass {
     match name.to_lowercase().as_str() {
-        "read" => ToolOutputClass::Read,
+        "read" | "media_read" => ToolOutputClass::Read,
         "grep" | "glob" | "web_search" => ToolOutputClass::Search,
         "bash" => ToolOutputClass::Bash,
         "terminal" | "web" | "web_fetch" => ToolOutputClass::Log,

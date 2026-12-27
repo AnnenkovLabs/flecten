@@ -19,6 +19,7 @@ serde_json.workspace = true
 serde_norway.workspace = true
 indexmap.workspace = true
 url.workspace = true
+hyper-util = { workspace = true, features = ["client-proxy", "client-proxy-system"] }
 tokio.workspace = true
 futures-util.workspace = true
 

@@ -240,7 +240,7 @@
   }
 
   .file-state.is-renamed {
-    background: rgba(240, 239, 237, 0.08);
+    background: color-mix(in srgb, var(--text) 8%, transparent);
     color: var(--text-2);
   }
 

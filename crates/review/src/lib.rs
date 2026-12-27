@@ -25,7 +25,7 @@ pub mod rules {
         Candidate, CheckedFile, Dropped, check_candidate, snap_confidence,
     };
     pub use crate::runner::merge::{merge_findings, order_findings};
-    pub use crate::scope::diff::parse_unified_diff;
+    pub use crate::scope::diff::{OldLines, parse_unified_diff};
     pub use crate::scope::patterns::{clean_pattern, select_paths};
     pub use crate::scope::refs::{is_release_tag, safe_ref};
     pub use crate::scope::{DiffStatus, ScopeFile};

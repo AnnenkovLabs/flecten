@@ -6,9 +6,10 @@ use fl_provider_wire::ProviderRuntime;
 use serde_json::{Value, json};
 
 use super::contents::gemini_contents;
-use crate::compat::{add_extra_fields, dynamic_system, response_format};
+use crate::compat::{add_extra_fields, api_model, dynamic_system, response_format};
 use crate::fields::{JsonObject, object};
 use crate::forced_tools::resolve_tool_choice;
+use crate::model_family::gemini_major;
 use crate::schema::gemini_schema;
 use crate::thinking::gemini_thinking;
 use crate::tool_order::ordered;
@@ -26,7 +27,9 @@ pub(super) fn build_gemini_body(
 
     let mut body = JsonObject::new();
     let mut put = |key: &str, value: Value| body.insert(key.to_owned(), value);
-    put("contents", gemini_contents(&request.messages)?.into());
+    let wants_signatures = gemini_major(api_model(request)).is_some_and(|major| major >= 3);
+    let contents = gemini_contents(&request.messages, wants_signatures)?;
+    put("contents", contents.into());
     let stable = Some(request.system.as_str()).filter(|text| !text.is_empty());
     let system: Vec<Value> = stable
         .into_iter()

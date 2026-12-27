@@ -1,6 +1,6 @@
 // Chips that bud from the hearth: what needs you, the fuse, and what is wrong. One at a time.
 import { useEffect, useRef } from "react";
-import { goto, send, useStore } from "./core";
+import { goto, SAY_LIMIT, send, useStore } from "./core";
 import { Caps } from "./ui";
 import { useWords } from "./words";
 
@@ -65,21 +65,26 @@ function Notices() {
   const view = useStore((s) => s.view);
   const checks = useStore((s) => s.checks);
   const phone = useStore((s) => s.host.phone);
+  const long = useStore((s) => s.draft.trim().length > SAY_LIMIT);
+  const behind = useStore((s) => s.behind);
   if (fuse || view.startsWith("e")) return null;
+  // Said right at the field, which keeps the text to be shortened.
+  if (long) return <Notice bad text={w.tooLong(SAY_LIMIT)} />;
   if (fire === "needs") return <div className="chip needs" role="alert"><span className="chip-text">{needs}</span></div>;
+  if (behind) return <Notice bad text={w.behind} />;
   const head = checks.key;
   const ears = checks.ears;
   if (!key && !model) return <Notice text={w.noKeyNotice} action={w.toSettings} on={() => goto("settings")} />;
   if (head && !head.ok && head.progress >= 1) return <Notice bad text={head.text || w.headBad} action={model ? w.settings.recheck : w.checkKey} on={() => send({ type: "check", what: "key" })} />;
   if (ears && !ears.ok) {
-    const loading = ears.progress > 0 && ears.progress < 1;
+    const loading = ears.progress < 1;
     return <Notice text={loading ? w.earsLoading(Math.round(ears.progress * 100)) : ears.text || w.earsMissing} progress={loading ? ears.progress : undefined} action={loading ? undefined : w.earsDownload} on={() => send({ type: "fix", what: "ears" })} />;
   }
   if (mics === 0 && !phone) return <Notice text={w.noMicNotice} action={w.toSettings} on={() => goto("settings")} />;
   return null;
 }
 
-function Notice({ text, action, on, bad, progress }: { text: string; action?: string; on: () => void; bad?: boolean; progress?: number }) {
+function Notice({ text, action, on, bad, progress }: { text: string; action?: string; on?: () => void; bad?: boolean; progress?: number }) {
   return (
     <div className={"chip notice" + (bad ? " bad" : "")} role="status">
       <span className="chip-text">{text}</span>

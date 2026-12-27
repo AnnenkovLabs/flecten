@@ -79,7 +79,8 @@ async fn refuses_a_protected_path_of_a_patch_as_the_sandbox() {
 #[tokio::test]
 async fn a_call_runs_while_another_one_waits_for_the_user() {
     let read = FakeTool::new("read", "content");
-    let mut chat = Chat::new(vec![read, mutating(FakeTool::new("bash", "done"))]);
+    // This `bash` changes nothing: a read sent after a change waits for it.
+    let mut chat = Chat::new(vec![read, FakeTool::new("bash", "done")]);
     let engine = chat.rules(vec![
         rule(Action::Shell, Policy::Ask),
         rule(Action::Read, Policy::Allow),

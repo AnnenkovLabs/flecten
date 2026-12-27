@@ -35,8 +35,10 @@ pub fn visible_memory(messages: &[Message]) -> Vec<MemoryReference> {
             let prior = &visible[place];
             let replaces = reference.revision > prior.revision
                 || (reference.revision == prior.revision
-                    && (prior.level == MemoryLevel::Invalidated
-                        || reference.level != MemoryLevel::Index));
+                    && (matches!(
+                        prior.level,
+                        MemoryLevel::Invalidated | MemoryLevel::Summarized
+                    ) || reference.level != MemoryLevel::Index));
             if replaces {
                 visible[place] = reference.clone();
             }
@@ -134,8 +136,9 @@ pub fn memory_delivery(
         .filter_map(Message::as_user)
         .filter(|turn| {
             turn.memory_references
-                .as_ref()
-                .is_some_and(|list| !list.is_empty())
+                .iter()
+                .flatten()
+                .any(|reference| reference.level != MemoryLevel::Summarized)
         })
         .map(|turn| tokens(&turn.content))
         .sum();
@@ -197,7 +200,8 @@ pub fn memory_delivery(
     for record in &sorted {
         let current = visible.get(&record.id);
         let shown = current.is_some_and(|current| {
-            current.revision == record.revision && current.level != MemoryLevel::Invalidated
+            current.revision == record.revision
+                && matches!(current.level, MemoryLevel::Index | MemoryLevel::Full)
         });
         let legacy = record
             .sources

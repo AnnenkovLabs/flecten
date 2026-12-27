@@ -10,14 +10,15 @@ use fl_base::BoxFuture;
 use fl_base::time::now_ms;
 use fl_events::job::JobStatus;
 use fl_ports::{
-    Job, JobOptions, JobSnapshot, JobWait, KillSignal, OutputGuard, ProtectText, Subscription,
-    TerminalSettings, TextSink,
+    Job, JobOptions, JobSnapshot, JobWait, KillSignal, OutputFile, OutputGuard, ProtectText,
+    Subscription, TerminalSettings, TextSink,
 };
 use tokio::sync::watch;
 use tokio::time::timeout;
 
 use super::job_log::JobLog;
 use super::listeners::Listeners;
+use crate::os_sandbox::Unmade;
 use crate::process::{DRAIN, ProcessExit, ResourceMonitor};
 
 const STOP_GRACE: Duration = Duration::from_millis(200);
@@ -39,6 +40,9 @@ struct Shared {
     guarded: bool,
     protect: Option<ProtectText>,
     on_output: Option<TextSink>,
+    full_output: Option<Arc<dyn OutputFile>>,
+    /// The protected places a confined command may make all the same.
+    unmade: Option<Unmade>,
     started_at: i64,
     state: Mutex<State>,
     finished: watch::Sender<bool>,
@@ -84,6 +88,12 @@ impl TerminalJob {
             guarded: options.output_guard.is_some(),
             protect: options.protect,
             on_output: options.on_output,
+            full_output: options.full_output,
+            unmade: options
+                .sandbox
+                .as_deref()
+                .filter(|policy| policy.enabled)
+                .map(Unmade::of),
             started_at: now_ms(),
             state: Mutex::new(State {
                 status: JobStatus::Running,
@@ -187,6 +197,13 @@ impl Shared {
 impl Job for TerminalJob {
     fn snapshot(&self) -> JobSnapshot {
         self.0.snapshot()
+    }
+
+    fn full_output(&self) -> Option<PathBuf> {
+        self.0
+            .full_output
+            .as_ref()
+            .map(|file| file.path().to_owned())
     }
 
     fn wait(&self, limit: Option<Duration>) -> BoxFuture<'static, JobWait> {

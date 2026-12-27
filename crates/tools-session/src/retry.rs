@@ -22,6 +22,15 @@ pub fn tool_retry_delay(attempt: usize, random: f64) -> Duration {
     Duration::from_millis(MAX_MS.min((base + jitter).round()) as u64)
 }
 
+/// The wait a result names before the next attempt, as after `Retry-After`; at most 10 seconds.
+pub(crate) fn asked_delay(result: &ToolResult) -> Duration {
+    let asked = result
+        .data
+        .as_ref()
+        .and_then(|data| data.get("retryAfterMs"));
+    Duration::from_millis(asked.and_then(Value::as_u64).unwrap_or(0).min(10_000))
+}
+
 pub(crate) fn random() -> f64 {
     let bytes: [u8; 4] = fl_base::hash::random_bytes();
     f64::from(u32::from_le_bytes(bytes)) / f64::from(u32::MAX)

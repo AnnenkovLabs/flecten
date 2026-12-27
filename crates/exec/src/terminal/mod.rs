@@ -26,7 +26,7 @@ use fl_base::{Code, Error, Result};
 pub use completion::{CommandCompletion, command_completion, command_with_completion};
 pub use environment::{build_environment, build_interactive_environment};
 pub use foreground::program_running;
-pub use host::Environment;
+pub use host::{Environment, outside_environment};
 pub use manager::TerminalManager;
 pub use output_log::ProcessOutputLog;
 pub use profiles::{detect_default_user_shell, list_shell_profiles};

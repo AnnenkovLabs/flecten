@@ -2,7 +2,7 @@ import type { AtlasProposal } from "../../../../shared/atlas";
 import type { DiffFile, DiffLine } from "../types";
 import { splitPage } from "./frontmatter";
 
-export function proposalDiff(proposal: AtlasProposal): DiffFile {
+export function proposalDiff(proposal: Pick<AtlasProposal, "base" | "text" | "path">): DiffFile {
   const before = proposal.base.split("\n"),
     after = proposal.text.split("\n");
   const lines: DiffLine[] = [];

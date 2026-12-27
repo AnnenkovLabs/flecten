@@ -1,4 +1,4 @@
-//! News of background commands that waits for its chat. It lives only as long as Flecten.
+//! News of background commands and subagents that waits for its chat. It lives only as long as Flecten.
 
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -69,14 +69,25 @@ impl Inbox {
         )
     }
 
-    /// A background command that exits while its chat is idle brings the chat back.
+    /// A background command or a subagent that ends while its chat is idle brings the chat back.
     pub(crate) fn note(&self, event: &Event, running: &dyn Fn(&str) -> bool) {
         let leaf = match &event.kind {
             EventKind::WorkerEvent { event } => &event.kind,
             kind => kind,
         };
-        let (Some(chat), EventKind::JobFinished { job, notify, .. }) = (event.session(), leaf)
-        else {
+        let Some(chat) = event.session() else {
+            return;
+        };
+        if let EventKind::SubagentFinished {
+            id,
+            result,
+            cancelled: false,
+        } = leaf
+            && !running(chat)
+        {
+            return self.restore(chat, vec![News::Subagent(id.clone(), result.ok)]);
+        }
+        let EventKind::JobFinished { job, notify, .. } = leaf else {
             return;
         };
         let key = (chat.to_owned(), job.id.clone(), job.started_at);

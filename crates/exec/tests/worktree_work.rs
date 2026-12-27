@@ -2,9 +2,13 @@ use std::fs;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use fl_base::Abort;
+use fl_checkpoints::CheckpointStore;
 use fl_exec::sandbox::{
-    NewSandbox, SandboxApply, SandboxFinish, WorktreeStatus, codes, load_sandbox_config, run_setup,
+    NewSandbox, SandboxApply, SandboxFinish, SandboxOwner, SandboxOwnerKind, WorktreeStatus, codes,
+    load_sandbox_config, run_setup,
 };
+use fl_ports::{CheckpointCapture, Checkpoints};
 
 use crate::worktrees::{code, fixture, git, owner, read, simple, write};
 
@@ -34,6 +38,7 @@ async fn work_is_committed_kept_and_applied() {
         files: 3,
         insertions: 3,
         deletions: 0,
+        ignored: 0,
     };
     assert_eq!(status, expected);
     let subject = git(&made.repo, &["log", "-1", "--format=%s", &record.branch]);
@@ -171,6 +176,52 @@ async fn the_include_list_brings_ignored_files_only() {
 }
 
 #[tokio::test]
+async fn an_include_list_over_the_limit_says_how_many_it_left_out() {
+    let files = [(".gitignore", "many/\n"), (".worktreeinclude", "many/\n")];
+    let made = fixture(&files, false);
+    let many = made.repo.join("many");
+    fs::create_dir(&many).unwrap();
+    for at in 0..2002 {
+        fs::write(many.join(at.to_string()), "").unwrap();
+    }
+    let created = made.sandbox().await;
+    assert_eq!((created.copied, created.record.left_out), (2000, 2));
+    assert_eq!(made.manager.list().await[0].record.left_out, 2);
+}
+
+#[tokio::test]
+async fn an_ignored_file_the_agent_wrote_keeps_the_sandbox() {
+    let made = fixture(&[(".gitignore", "out/\n")], false);
+    let record = made.sandbox().await.record;
+    let folder = Path::new(&record.path);
+    let store = CheckpointStore::new(folder, None);
+    store.init().await.unwrap();
+    // A build output: ignored, and no file tool made it.
+    write(folder, &[("out/built.js", "built\n")]);
+    let built = made.sandbox().await.record;
+    write(Path::new(&built.path), &[("out/built.js", "built\n")]);
+    let done = made.manager.finish(&built.id, "built").await.unwrap();
+    assert_eq!(done, SandboxFinish::Removed);
+
+    let capture = CheckpointCapture {
+        paths: vec!["out/report.md".to_owned()],
+        label: "write out/report.md".to_owned(),
+        tool: "write".to_owned(),
+        ..CheckpointCapture::default()
+    };
+    store.capture(capture, Abort::new()).await.unwrap();
+    write(folder, &[("out/report.md", "found\n")]);
+    let done = made.manager.finish(&record.id, "report").await.unwrap();
+    let SandboxFinish::Kept { status, .. } = done else {
+        panic!("the report is gone");
+    };
+    assert_eq!((status.ignored, status.commits), (1, 0));
+    let refused = made.manager.remove(&record.id, false).await;
+    assert_eq!(code(refused), codes::HAS_CHANGES.as_str());
+    assert_eq!(read(folder, "out/report.md"), "found\n");
+}
+
+#[tokio::test]
 async fn setup_runs_only_in_a_trusted_project() {
     let setup = r#"{"setup": ["echo $FLECTEN_PORT $PORT > port.txt; echo $((6 * 7)) >&2"]}"#;
     let failing = r#"{"setup": ["echo $((6 * 7)) >&2; exit 3", "touch never"]}"#;
@@ -252,4 +303,52 @@ async fn setup_ends_in_time_and_leaves_servers_alone() {
     assert!(result.ok);
     assert_eq!(result.output, "up");
     assert!(started.elapsed() < Duration::from_secs(4));
+}
+
+#[tokio::test]
+async fn a_second_apply_brings_only_what_is_new() {
+    let made = simple();
+    let record = made.sandbox().await.record;
+    let folder = Path::new(&record.path);
+    write(folder, &[("README.md", "one\n")]);
+    let applied = made.manager.apply(&record.id).await.unwrap();
+    assert!(matches!(applied, SandboxApply::Applied { .. }));
+    write(folder, &[("README.md", "one\ntwo\n")]);
+    let applied = made.manager.apply(&record.id).await.unwrap();
+    assert!(
+        matches!(applied, SandboxApply::Applied { .. }),
+        "{applied:?}"
+    );
+    assert_eq!(read(&made.repo, "README.md"), "one\ntwo\n");
+
+    // What the user threw away comes back whole: nothing of it may be left out in silence.
+    git(&made.repo, &["checkout", "--quiet", "--", "README.md"]);
+    let applied = made.manager.apply(&record.id).await.unwrap();
+    assert!(
+        matches!(applied, SandboxApply::Applied { .. }),
+        "{applied:?}"
+    );
+    assert_eq!(read(&made.repo, "README.md"), "one\ntwo\n");
+}
+
+#[tokio::test]
+async fn the_copy_of_a_chat_that_was_deleted_is_not_forgotten() {
+    let made = simple();
+    let chat = SandboxOwner {
+        kind: SandboxOwnerKind::Chat,
+        label: "chat".to_owned(),
+        session_id: Some("one".to_owned()),
+    };
+    let record = made
+        .manager
+        .create(NewSandbox::new(chat))
+        .await
+        .unwrap()
+        .record;
+    assert!(made.manager.lost("one").is_none());
+    fs::remove_dir_all(&record.path).unwrap();
+    assert_eq!(made.manager.reconcile().await.unwrap(), 0);
+    assert_eq!(made.manager.lost("one").unwrap().id, record.id);
+    made.manager.release("one").unwrap();
+    assert!(made.manager.lost("one").is_none());
 }

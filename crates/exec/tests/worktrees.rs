@@ -7,7 +7,7 @@ use fl_base::Error;
 use fl_base::testing::{TempDir, temp_dir};
 use fl_exec::sandbox::{
     NewSandbox, PORT_BLOCK, SandboxCreated, SandboxFinish, SandboxManager, SandboxManagerOptions,
-    SandboxOwner, SandboxOwnerKind, SandboxState, codes,
+    SandboxOwner, SandboxOwnerKind, SandboxState, codes, exclude_state,
 };
 
 pub struct Fixture {
@@ -127,7 +127,9 @@ async fn a_sandbox_is_cut_from_the_commit_of_the_checkout() {
         "repo": record.repo, "commonDir": record.common_dir, "port": record.port,
         "createdAt": record.created_at, "owner": { "kind": "subagent", "label": "implement" },
         "state": "active",
-        "status": { "dirty": 0, "commits": 0, "files": 0, "insertions": 0, "deletions": 0 },
+        "status": {
+            "dirty": 0, "commits": 0, "files": 0, "insertions": 0, "deletions": 0, "ignored": 0,
+        },
     }]);
     assert_eq!(listed, expected);
 }
@@ -251,4 +253,47 @@ async fn a_worktree_of_the_user_is_only_borrowed() {
     manager.remove(&record.id, false).await.unwrap();
     assert_eq!(read(&tree, "draft.txt"), "draft\n");
     assert!(git(&made.repo, &["branch"]).contains("mine"));
+}
+
+#[tokio::test]
+async fn commits_on_a_branch_that_was_left_keep_the_worktree() {
+    let made = simple();
+    let created = made.manager.create(NewSandbox::new(owner(None))).await;
+    let record = created.unwrap().record;
+    let tree = Path::new(&record.path);
+    write(tree, &[("work.txt", "work\n")]);
+    git(tree, &["add", "--all"]);
+    git(tree, &["commit", "--quiet", "-m", "work"]);
+    git(tree, &["switch", "--quiet", "-c", "other", &record.base]);
+    let refused = made.manager.remove(&record.id, false).await;
+    assert_eq!(code(refused), codes::HAS_CHANGES.as_str());
+    let log = git(&made.repo, &["log", "--format=%s", &record.branch]);
+    assert!(log.starts_with("work"), "{log}");
+}
+
+#[test]
+fn state_of_the_app_stays_out_of_commits_and_shared_parts_do_not() {
+    let folder = temp_dir();
+    git(&folder, &["init", "--quiet"]);
+    let project = folder.join("apps/web");
+    let files = [
+        (".flecten/sessions/s/log.jsonl", ""),
+        (".flecten/secrets.json", ""),
+        (".flecten/skills/mine/SKILL.md", ""),
+        (".flecten/sandbox.json", ""),
+    ];
+    write(&project, &files);
+    exclude_state(&project).unwrap();
+    exclude_state(&project).unwrap();
+    let status = git(&folder, &["status", "--porcelain", "--untracked-files=all"]);
+    let seen: Vec<&str> = status.lines().map(|line| line[3..].trim()).collect();
+    assert_eq!(
+        seen,
+        [
+            "apps/web/.flecten/sandbox.json",
+            "apps/web/.flecten/skills/mine/SKILL.md"
+        ]
+    );
+    let exclude = read(&folder, ".git/info/exclude");
+    assert_eq!(exclude.matches("sandbox.json").count(), 1);
 }

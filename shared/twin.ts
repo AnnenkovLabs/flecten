@@ -55,6 +55,8 @@ export const TwinEvidenceSchema = z
     quote: text(4000),
     digest: text(64),
     precedingAssistant: z.string().max(4000).optional(),
+    /** When the words were said, in epoch milliseconds. */
+    saidAt: z.number().int().optional(),
   })
   .strict();
 export const TwinCandidateSchema = z

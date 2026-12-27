@@ -183,6 +183,8 @@ pub fn collect_training_messages(
             for source in &mut selected {
                 import.source(source, &abort)?;
             }
+            // Oldest first, so newer words are learned after what they replace.
+            import.messages.sort_by_key(|message| message.said_at);
             Ok(TrainingMessages {
                 messages: import.messages,
                 sessions: import.sessions,

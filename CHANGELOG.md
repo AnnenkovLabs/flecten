@@ -1,5 +1,279 @@
 # Changelog
 
+## 0.3.1
+
+December 27, 2026 · Beta
+
+This version is mostly repairs. We fixed what you reported here and in Telegram, then read the issue trackers of more than a hundred similar projects and checked every complaint against Flecten. 525 of them applied to us too, and 512 are fixed.
+
+### New
+
+- **The agent watches video and listens to audio.** An attached MP4 used to reach the model as "Binary file", `read` refused to open it, and the agent had to cut frames out by hand. The new `media_read` tool gives it the exact frames and sound it asks for, natively over the OpenAI Responses API. A model that cannot hear is told so and finds another way. Needs FFmpeg.
+- **The Flexure theme is finished.** Only the Agent section followed the theme, spacing was off all over, buttons slid under the header, and the message box in Lines was completely broken. Now one sidebar and one look cover the IDE, Atlas and Lines too, and old chats fold away into `Settled` at the bottom.
+- **A `Dark` palette with the colours of T3 Code.** It works in every theme. Light palettes are repaired along the way: the code editor stayed dark with nearly invisible text, hover fills could not be seen, and the GPT and Grok logos were white on white.
+- **Mermaid diagrams look hand-drawn, like in Excalidraw.** Same font, hatching and colours, in light and dark palettes.
+
+### Fixed
+
+- **An approved command no longer times out at once.** In `batch_exec`, the clock kept running while the permission prompt was open, so if you answered late, the approved call stopped immediately. Now the time counts only while the work runs.
+- **"The file must be read in this session" no longer gets in the way.** The read-before-edit rule worked badly: it refused edits to files the agent had just seen through `bash` or `grep`. An edit now goes through when the text it replaces is found in exactly one place, and a refused `write` returns the current file at once.
+- **Pasting into the terminal works.** Neither `Ctrl+V` nor the right-click menu pasted anything. Escape sequences are now also stripped from the pasted text, so a copied snippet cannot run by itself.
+- **The chat no longer jerks when the agent calls a tool.** The screen could twitch for up to three seconds, for example during a file search. New rows now glide in and the view stays in place.
+- **Dropped pictures show up.** A photo dragged in from Telegram was attached, but nothing on screen said so, and one tester added the same photo ten times. You can now drop files anywhere in the chat, you see where they will land, and a thumbnail appears right away. A file dropped twice is highlighted, not added again.
+- **Providers no longer appear or disappear on their own.** A fresh install listed eleven providers nobody had added, and commands run by the agent inherited internal variables of Flecten and could overwrite your settings. The list now starts empty, with a clear screen for connecting a model.
+- **Flamewake waits until it is set up.** Turning it on was saved before you had picked a model, so a setup you closed came back with every launch, and when its window could not be drawn, only the log knew. It now starts with Flecten only once it has a model, and the app says so when it cannot draw. ([#31](https://github.com/AnnenkovLabs/flecten/issues/31))
+- **Requests from MCP servers are visible again.** If you were in the browser or terminal tab, the card stayed hidden inside the chat, and the call silently gave up after ten minutes. The card now opens over the window when the chat is not on screen.
+- **Someone else's project can no longer run code when you open it.** Git settings, a prepared `.flecten` folder or a replaced TypeScript server inside a project could start a program before you had decided to trust the folder. Nothing of the project starts now until you do.
+- **Agent commands no longer see your passwords.** In the Linux sandbox a command could read your GitHub sign-in, GPG keys, nested `.env` files and Flecten's own keys, and reach Docker and system services. All of that is closed, and `docker`, `gh` and `git push` ask once per folder.
+- **Unsaved work survives.** Edits in the editor were lost when you clicked a notification or a chat link, and a screenshot in a draft was gone after a restart. Both now stay, and unsaved edits come back even after a crash.
+
+<details>
+<summary>More fixes (175)</summary>
+
+#### Chat
+
+- The warning about switching models now says that the cache is reset and the next message costs more, instead of "the new model will read the whole chat again".
+- A message that could not be sent returns to the input with its attachments.
+- A queued message waits while you edit it, instead of leaving with the old text.
+- A half-typed answer to the agent's question survives a switch to another chat.
+- A file that is still uploading no longer lands in the draft of the next chat.
+- An answer cut off by an error or a forced stop stays in the chat after a restart.
+- A chat with more than a hundred pictures keeps working: the oldest ones are left out of the request.
+- Long answers slow the window down less while they are being written.
+- `Copy response` also copies the summary card.
+- Markdown is shown correctly: two single `~` no longer strike text through, `<br>` works in tables, bold text works next to Chinese and Japanese characters, and signs in formulas are kept.
+- Arabic and Hebrew are written from right to left.
+- Pictures from the project show up in answers, mail and phone links open, and a link's tooltip shows its real address.
+- You can copy a code block while it is still growing, and an unfinished diagram no longer flashes an error.
+- Text after a summary card no longer disappears, and tabs inside a card keep their state when you scroll away.
+
+#### Agent and subagents
+
+- An agent no longer gets "not changed since the last read" for a file that only another agent had read.
+- A read sent right after an edit in the same reply returns the new content.
+- Two agents editing one file no longer erase each other's changes.
+- When a background subagent finishes, the main agent wakes up and continues.
+- A chat you stopped is not started again by the agent that leads it, and a failed chat is no longer shown as finished.
+- The number of subagents and of attempts to repair a pull request is limited, so they cannot spend without end.
+- After compaction the agent gets the instructions of subfolders and active skills again.
+- `write` through a symbolic link changes the file behind it and keeps the link.
+- `grep` finds line ends in files with Windows line breaks, and both `grep` and `glob` say when a search was cut short.
+- One broken role file turns off only that role, not the whole project.
+
+#### Models and providers
+
+- Finished answers from servers that never send `[DONE]` are no longer requested a second time.
+- A model that thinks for more than a minute is no longer cut off and asked again.
+- Switching providers in the middle of a chat no longer breaks it with rejected reasoning signatures.
+- Gemini 3 as a fallback, Groq, Cerebras, Mistral and Azure deployments with your own names accept the chat history.
+- Flecten uses the context size that Ollama or LM Studio really started the model with, and an overflow in llama.cpp compacts the chat.
+- `<think>` tags of local models can be moved into the reasoning with `compat.thinkTags`.
+- Costs include the higher price of long requests and of the one-hour cache.
+- Gemini and Anthropic lists show up to a thousand models, and one duplicate no longer discards a whole list.
+- ChatGPT sign-in goes through the proxy of the provider, and a failed early renewal no longer drops an account that is still valid.
+- An API key in a custom header is not passed on when a server redirects to another host.
+
+#### Security
+
+- Passwords inside database addresses and more kinds of keys are masked, while ordinary text after `token` or `password` is no longer cut out.
+- `.env` files and keys that Git does not track are no longer sent to the review model.
+- `web_fetch` refuses more kinds of addresses that lead into your local network.
+- The three open CodeQL alerts in our own code are fixed: how random keys are made, how network interfaces are listed, and how logo names are decoded.
+
+#### Sandbox and commands
+
+- `npm install`, `cargo build` with a new dependency and other package managers work in the sandbox: their caches were read-only.
+- `nvidia-smi` and programs that compute on the graphics card see it.
+- Large builds are no longer killed by a limit of 64 processes: it is 512 now.
+- `pkill` from an agent can no longer close your programs or Flecten itself, and `pkill -f` no longer kills its own shell.
+- Whatever your login profile prints no longer ends up in the result of every command.
+- The full output of a background job is kept, not only the last megabyte.
+- Commands find `bash` on systems without `/bin/bash`, and on macOS they see tools installed in the home folder.
+
+#### Terminal
+
+- `Ctrl+V` and `Ctrl+F` go to full-screen programs such as `vim`; paste and search stay on `Ctrl+Shift+V` and `Ctrl+Shift+F`.
+- Emoji no longer shift the line with the cursor.
+- Links made by programs open, and a link wrapped onto a second line opens whole.
+- Search finds text that is split by a line wrap.
+- `vim`, `tmux` and programs over SSH can copy to your clipboard.
+- `Option` types special characters on macOS.
+- Editing a message no longer closes the terminals of the chat.
+
+#### Undo and history
+
+- Undo brings back large files, files hidden by `.gitignore` and files in nested repositories.
+- Undoing a command leaves alone what others changed in the meantime.
+- `/undo` works after subagents, goes further back when repeated, and `/redo` remembers its place after a reload.
+- Undo also restores file permissions and removes the empty folders a command made.
+- A link or folder in the way no longer stops an undo halfway.
+- Files cannot be rolled back under a working agent, and the agent is told which files were rolled back.
+- What cannot be undone is named instead of passed over in silence.
+- Snapshots of one project take up to 2 GiB, not as much as they like.
+
+#### Git and pull requests
+
+- Push goes to your own branch, not to the one it was created from.
+- A commit with long checks is no longer cut off after 15 seconds: it gets ten minutes.
+- Switching branches and updating no longer overwrite files that Git ignores.
+- Chats, memory and keys in `.flecten` no longer get into your commits.
+- From a fork, a pull request opens in the original repository and push goes to the fork.
+- Pull requests work with SSH aliases.
+- "All checks passed" waits until every check has really finished.
+- When Git fails, you see its own message instead of "no repository here".
+- Background fetching no longer retries every 45 seconds after a failed sign-in and no longer gets in the way of your `git pull`.
+- Branches deleted on the server disappear from the menu.
+- A worktree with commits or files written by the agent is no longer deleted, and applying it a second time no longer conflicts.
+- A file that is only partly staged is marked before you commit it.
+
+#### Editor
+
+- When an open file changed on disk, you can compare both versions side by side and take the pieces you need.
+- Language servers survive a slow answer, read the current text of files and wait for indexing, instead of answering "no problems".
+- Python servers use the `.venv` of the project, and servers start for projects in a subfolder.
+- Submodules and nested repositories show up in the tree and in search, and deleted files leave the tree.
+- `Tab` follows the indentation of the file, with real tabs in a Makefile.
+- Replace in project works in large projects and skips read-only files, naming them.
+- Long diffs and lists of changes say when they are cut.
+- The cursor stays in place when the agent changes the open file, and an open PDF or video no longer starts over.
+- `Ctrl+Z` works on AZERTY keyboards, and on macOS `Option` with the arrows moves by words: back and forward are `Control+-` and `Control+Shift+-`.
+- `Ctrl` and a click open links in code, and `.proto` files are highlighted.
+- The Git panel updates after you save, and the file tree after you work in the terminal.
+- A slow SQLite query stops after ten seconds.
+
+#### Atlas and boards
+
+- The agent no longer overwrites a page you changed since it read it, and its changes to your canvas wait for your consent.
+- The canvas has undo with `Ctrl+Z`.
+- The mouse wheel moves the canvas and `Ctrl` with the wheel zooms, groups move with their contents, and a large canvas fits on the screen.
+- If a page is deleted or moved while you type, your text is saved next to it.
+- In a conflict you can see the differences, and the version you drop goes to the trash.
+- Moving or renaming a page keeps links, pictures, canvas cards and milestones, and leaves `[[...]]` in code examples alone.
+- `[[Page|label]]` and `[[Page#section]]` work.
+- You can paste or drop a picture into a page, and pictures show up on personal pages.
+- One damaged card no longer blocks the whole board, and a card with an unknown status stays visible.
+- A task window saves only the fields you changed, and `Escape` asks before it throws your text away.
+- A double click on `Start chat` no longer starts two agents.
+- Kanban opens the board you already have instead of sometimes offering a new one.
+- Atlas shortcuts work on Russian and Ukrainian keyboard layouts.
+
+#### Agent browser
+
+- A click on a file field opens the usual file dialog of your computer, for files up to 50 MB.
+- A download no longer replaces a file with the same name, and the window shows where it was saved.
+- Your own `localhost` site with a self-signed certificate opens in `devtools` mode.
+- `Ctrl+C` and `Ctrl+X` in the browser copy to your clipboard, and very long text is pasted whole.
+- Waiting for text looks at all matches and inside embedded frames.
+- WebSocket connections and the full body of long requests are in the network log.
+- A page with an endless script stops the agent for five minutes at most, not for more than half an hour.
+- A sign-in made while the vault is locked is saved when you unlock it.
+
+#### Web search
+
+- A captcha or an error page is no longer taken for "nothing found": the next service is asked, and you see why the first one failed.
+- Search limited to a site works with DuckDuckGo and the other services that have no such filter.
+- Pages are read properly: merged table cells, nested lists, quotes, code in tables and picture captions are kept, hidden text is left out.
+- Sites that set cookies during a redirect open, and archives no longer reach the model as garbage.
+- A search service that failed is asked last for five minutes.
+
+#### Code review
+
+- The change under review can no longer give instructions to the reviewer or hide its code through `.gitattributes`.
+- A skipped or cut file makes the review incomplete, and only files that the reviewer really opened count as read.
+- A reviewer that runs out of budget hands in what it found, and one that crashed is started again once.
+- The same defect found by several models is shown once.
+- A finding you marked as `Intended` does not come back in other words, and you can take the mark back.
+- Deleted lines and files are reviewed too.
+- Suggestions can be stopped while they are being made.
+
+#### MCP, skills and modules
+
+- Servers that need more than 25 seconds to start connect, and `timeoutMs` sets how long to wait.
+- A crashing server is restarted once a minute after five quick tries, not without end, and a server comes back after the network was down.
+- `npx` from `nvm` or Homebrew is found when Flecten is started from the menu or the Dock.
+- Sign-in through Microsoft Entra works without asking for administrator consent.
+- Signing in to a server of a project on another computer finishes by itself.
+- Invisible characters in tool descriptions no longer reach the model.
+- Skills written for Claude work when they limit tools, use optional fields freely or lie in subfolders.
+- A `/skill` sent while the agent works runs as a skill, and the model does not start skills meant only for you.
+- Modules are updated in place, and the previous version with your edits stays in `.flecten/modules-removed`.
+- A module that hangs on start no longer keeps the project closed.
+
+#### Memory and Twin
+
+- A forgotten or expired fact can be saved again, and a forgotten one no longer lives on in compacted history.
+- Turning Twin off stops it at once.
+- Twin learns only from your own words, not from pasted text, other agents or service notes.
+- A one-off remark no longer becomes a permanent rule, and old history no longer cancels a newer habit.
+- Learning says what it could not read instead of reporting "done".
+
+#### Lines
+
+- Events, deadlines, reminders and tasks survive a restart, and a line learns when its task was cut off or could not start.
+- A question asked in the background no longer holds up everything after it.
+- When access to GitHub is lost, the settings show the reason.
+- A review on GitHub is attached to the commit the line really read.
+- One line with damaged files no longer stops the others.
+- Approval notifications come in your language.
+
+#### Phone, server and other computers
+
+- Connecting to a computer over SSH works on Windows again: Flecten said "ssh is not installed" although it was. ([#32](https://github.com/AnnenkovLabs/flecten/issues/32))
+- A message sent from the phone during a reconnect is delivered.
+- Changing an unrelated remote access setting no longer changes the address of the phone.
+- `Enter` on a touch screen starts a new line instead of sending the message.
+- Large files and files with long non-Latin names upload from the phone.
+- Notifications disappear once you open the chat, and devices you gave up long ago no longer get them.
+- Connections work behind an HTTP proxy and with a private root certificate.
+- A named tunnel is shown as on only when it is connected, and Tailscale is tried again if it was not ready.
+
+#### Dictation
+
+- A recording is kept when recognition fails, and you can try again.
+- Dictation goes on when the chat starts working, and its text returns to the right draft if you switch chats.
+- Providers that do not accept WebM work.
+- If the graphics card hangs, recognition moves to the processor after 90 seconds.
+- The first words after the click are no longer lost, and a muted microphone is named as the reason.
+
+#### Flamewake
+
+- After one refused action, the rest of that reply is not carried out, and held keys are released.
+- No screenshot is taken when private windows cannot be recognised.
+- A wrong new key no longer replaces the working one.
+- Dictated text that could not be inserted is shown by the cursor.
+- The microphone closes when the screen is locked, and a lost microphone is noticed on Windows.
+- On Windows, shortcuts and characters that need `Shift` are typed correctly.
+- On macOS, a line with a Windows line break no longer sends a message twice.
+- Rotating or replacing a monitor in Hyprland no longer shifts clicks.
+
+#### VR
+
+- The approval card shows the whole command, and the plan card shows the plan, not only its title.
+- A command reported as failed is no longer carried out later.
+- Taking off the headset or opening the system menu pauses the round.
+- The computer no longer speaks to an empty room after you leave VR.
+- The headset keeps trying to connect if the computer did not answer.
+- Correcting one word no longer sends the whole request a second time.
+- Text that could not be sent returns to the keyboard.
+
+#### Install and updates
+
+- A damaged record of the chat migration no longer keeps a project closed: `Repair and continue` sets it aside and the chats stay in place. ([#25](https://github.com/AnnenkovLabs/flecten/issues/25))
+- An update asks before it cuts off chats, commands, terminals or unsaved files.
+- On Linux the file is now always called `Flecten-linux-x86_64.AppImage`, so shortcuts survive updates: make yours once more after this one.
+- The AppImage starts without `libfuse2`, and later updates download only what changed.
+- An update no longer deletes the AppImage when the disk is full.
+- After an update the background service starts again on Windows and is replaced on macOS.
+- Opening a link to a chat of another project no longer crashes the app at start, and `flecten://` links work with an AppImage.
+- The system proxy on Windows and macOS is used by itself.
+- A server update waits up to an hour for working agents, and an interrupted one rolls back.
+
+</details>
+
+[All changes since 0.3.0](https://github.com/AnnenkovLabs/flecten/compare/v0.3.0...v0.3.1)
+
+Read this in: [Русский](https://github.com/AnnenkovLabs/flecten/blob/main/docs/changelogs/0.3.1/ru.md) · [Українська](https://github.com/AnnenkovLabs/flecten/blob/main/docs/changelogs/0.3.1/uk.md) · [Español](https://github.com/AnnenkovLabs/flecten/blob/main/docs/changelogs/0.3.1/es.md) · [Português (Brasil)](https://github.com/AnnenkovLabs/flecten/blob/main/docs/changelogs/0.3.1/pt-BR.md) · [日本語](https://github.com/AnnenkovLabs/flecten/blob/main/docs/changelogs/0.3.1/ja.md) · [简体中文](https://github.com/AnnenkovLabs/flecten/blob/main/docs/changelogs/0.3.1/zh-Hans.md)
+
 ## 0.3.0
 
 26 декабря 2026 · Beta

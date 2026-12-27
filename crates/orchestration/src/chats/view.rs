@@ -121,15 +121,15 @@ impl Core {
     }
 
     pub(super) async fn read(&self, leader: &str, id: &str) -> Result<ToolResult> {
-        let (title, link) = self.existing(id).await?;
+        let (title, link, summary) = self.existing(id).await?;
         let cwd = &self.deps.cwd;
         let events = self.watch.read(id).await?;
-        let files = changed_files(cwd, id).await.unwrap_or_default();
+        let files = changed_files(cwd, id, &events).await.unwrap_or_default();
         let (questions, approvals) = (self.watch.questions(id), self.watch.approvals(id));
         let state = match &link {
             Some(link) => link.state,
             None if self.deps.pool.busy(id) => ChatState::Working,
-            None => ChatState::Finished,
+            None => summary.as_ref().map_or(ChatState::Finished, own_state),
         };
         let model = link
             .as_ref()

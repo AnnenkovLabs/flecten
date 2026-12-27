@@ -67,7 +67,7 @@
 .editor .at-media img,
 .editor .at-media svg { max-width: 100%; height: auto; outline: 1px solid var(--line); }
 .editor .at-media svg { outline: 0; }
-.editor .at-diagram { position: relative; }
+.editor .at-diagram { --mermaid-background: var(--bg); position: relative; }
 .editor .at-diagram pre { text-align: start; white-space: pre-wrap; font: 14px/1.65 var(--mono); margin: 8px 0 0; }
 
 /* Code */

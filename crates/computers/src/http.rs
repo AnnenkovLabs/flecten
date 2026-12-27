@@ -14,12 +14,14 @@ static CLIENT: LazyLock<Option<Client>> = LazyLock::new(|| {
     // The workspace builds TLS with ring only, which rustls marks as old.
     #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
-    Client::builder()
-        .redirect(reqwest::redirect::Policy::custom(|attempt| {
-            attempt.error("redirects are refused")
-        }))
-        .build()
-        .ok()
+    let mut client = Client::builder().redirect(reqwest::redirect::Policy::custom(|attempt| {
+        attempt.error("redirects are refused")
+    }));
+    // Another computer is often on the local network or behind a tunnel here.
+    if let Some(choose) = fl_config::system_proxy() {
+        client = client.proxy(reqwest::Proxy::custom(move |url| choose(url.as_str())));
+    }
+    client.build().ok()
 });
 
 pub(crate) fn client() -> Result<Client> {

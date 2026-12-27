@@ -19,7 +19,10 @@ const TIMEOUT: Duration = Duration::from_secs(4);
 
 pub(crate) struct LocalModel {
     id: String,
+    /// The longest window the model supports.
     context: Option<u64>,
+    /// The window the server runs it with; a longer prompt is cut without a word.
+    window: Option<u64>,
     tools: bool,
     vision: bool,
     reasoning: bool,
@@ -49,7 +52,18 @@ fn has(model: &Value, capability: &str) -> bool {
     list.into_iter().flatten().any(|v| v == capability)
 }
 
-fn text<'a>(model: &'a Value, keys: [&str; 2]) -> Option<&'a str> {
+/// The `num_ctx` line of a Modelfile, as `/api/show` lists it in `parameters`.
+fn num_ctx(show: &Value) -> Option<u64> {
+    let lines = show.get("parameters")?.as_str()?.lines();
+    lines
+        .map(str::split_whitespace)
+        .find_map(|mut words| match (words.next()?, words.next()?) {
+            ("num_ctx", value) => value.parse().ok(),
+            _ => None,
+        })
+}
+
+fn text<'a>(model: &'a Value, keys: &[&str]) -> Option<&'a str> {
     keys.iter().find_map(|key| model.get(key)?.as_str())
 }
 
@@ -87,27 +101,44 @@ impl Server<'_> {
         let models = tags
             .as_ref()
             .and_then(|tags| tags.get("models")?.as_array());
-        let asked = models.into_iter().flatten().take(16).map(|entry| async {
-            let name = text(entry, ["name", "model"])?;
-            let body = json!({ "name": name }).to_string();
-            let show = self.ask("/api/show", Some(body)).await.unwrap_or_default();
-            let context = show
-                .get("model_info")
-                .and_then(Value::as_object)
-                .and_then(|info| {
-                    info.iter()
-                        .filter(|(key, _)| key.ends_with(".context_length"))
-                        .find_map(|(_, value)| numeric(Some(value)))
-                });
-            Some(LocalModel {
-                id: name.to_owned(),
-                context,
-                tools: has(&show, "tools"),
-                vision: has(&show, "vision"),
-                reasoning: has(&show, "thinking"),
-                source: "ollama",
-            })
-        });
+        if models.is_none_or(Vec::is_empty) {
+            return Vec::new();
+        }
+        // The models in memory, with the window they were loaded with.
+        let running = self.ask("/api/ps", None).await.unwrap_or_default();
+        let running = running.get("models").and_then(Value::as_array);
+        let loaded = |name: &str| {
+            let models = running.into_iter().flatten();
+            let mut named = models.filter(|model| text(model, &["name", "model"]) == Some(name));
+            named.find_map(|model| numeric(model.get("context_length")))
+        };
+        let loaded = &loaded;
+        let asked = models
+            .into_iter()
+            .flatten()
+            .take(16)
+            .map(|entry| async move {
+                let name = text(entry, &["name", "model"])?;
+                let body = json!({ "name": name }).to_string();
+                let show = self.ask("/api/show", Some(body)).await.unwrap_or_default();
+                let context = show
+                    .get("model_info")
+                    .and_then(Value::as_object)
+                    .and_then(|info| {
+                        info.iter()
+                            .filter(|(key, _)| key.ends_with(".context_length"))
+                            .find_map(|(_, value)| numeric(Some(value)))
+                    });
+                Some(LocalModel {
+                    id: name.to_owned(),
+                    context,
+                    window: loaded(name).or_else(|| num_ctx(&show)),
+                    tools: has(&show, "tools"),
+                    vision: has(&show, "vision"),
+                    reasoning: has(&show, "thinking"),
+                    source: "ollama",
+                })
+            });
         join_all(asked).await.into_iter().flatten().collect()
     }
 
@@ -124,9 +155,11 @@ impl Server<'_> {
                     let context = ["max_context_length", "context_length", "maxContextLength"]
                         .iter()
                         .find_map(|key| model.get(key).filter(|v| !v.is_null()));
+                    let loaded = model.pointer("/loaded_instances/0/config/context_length");
                     Some(LocalModel {
-                        id: text(model, ["id", "modelKey"])?.to_owned(),
+                        id: text(model, &["id", "modelKey", "key"])?.to_owned(),
                         context: numeric(context),
+                        window: numeric(loaded.or_else(|| model.get("loaded_context_length"))),
                         tools: has(model, "tool_use") || has(model, "tools"),
                         vision: has(model, "vision"),
                         reasoning: false,
@@ -159,6 +192,7 @@ impl Server<'_> {
             .map(|id| LocalModel {
                 id: id.to_owned(),
                 context: Some(context),
+                window: Some(context),
                 tools: false,
                 vision: false,
                 reasoning: false,
@@ -219,7 +253,8 @@ pub(crate) fn merge_local(models: &mut IndexMap<String, ModelConfig>, local: &[L
         let Some((_, target)) = index.and_then(|at| models.get_index_mut(at)) else {
             continue;
         };
-        target.context = target.context.or(entry.context);
+        // The window the server really runs wins over what the model could do.
+        target.context = entry.window.or(target.context).or(entry.context);
         let fill = |current: Option<bool>, says: bool| current.or(says.then_some(true));
         target.tools = fill(target.tools, entry.tools);
         target.vision = fill(target.vision, entry.vision);

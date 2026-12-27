@@ -1,7 +1,7 @@
 //! Another computer over SSH: setting Flecten up there, and a tunnel to it.
 
 use std::collections::HashMap;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::process::Stdio;
 use std::sync::Arc;
 use std::time::Duration;
@@ -84,6 +84,14 @@ fn is_destination(host: &str) -> bool {
         })
 }
 
+/// Windows spells the name `Path`, and a map of our own does not know that the case is the same.
+fn search_path(env: &SshEnv) -> &OsStr {
+    let path = env
+        .iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case("PATH"));
+    path.map_or(OsStr::new(""), |(_, value)| value)
+}
+
 fn start(
     host: &str,
     options: &[&str],
@@ -103,11 +111,7 @@ fn start(
             "ssh is not installed on this computer",
         )
     };
-    let search = env
-        .get(&OsString::from("PATH"))
-        .cloned()
-        .unwrap_or_default();
-    let ssh = fl_base::env::which_in("ssh", &search).ok_or_else(missing)?;
+    let ssh = fl_base::env::which_in("ssh", search_path(env)).ok_or_else(missing)?;
     let mut child = Command::new(ssh);
     child
         .args(OPTIONS)

@@ -42,6 +42,7 @@ impl Fixture {
             writable_paths: Vec::new(),
             read_only_paths: Vec::new(),
             read_denied_paths: Vec::new(),
+            closed_paths: Vec::new(),
             temporary_directory: None,
             isolated: false,
         }));

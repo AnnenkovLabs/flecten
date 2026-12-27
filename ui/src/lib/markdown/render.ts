@@ -1,5 +1,6 @@
 import { Marked } from "marked";
 import { i18n, t } from "../i18n.svelte";
+import { workspaceMediaUrl } from "../ide/media-url";
 import {
   type FileTag,
   fileHref,
@@ -18,6 +19,7 @@ import {
   parseSummaryDestination,
   type SummaryDestination,
 } from "./summary-navigation";
+import { answerSyntax } from "./syntax";
 
 const LANGUAGE = /^[a-z0-9_+#.-]{1,24}$/i;
 const MAX_BLOCK_CACHE = 512;
@@ -76,6 +78,21 @@ const APP_MARKS: Readonly<Record<Exclude<SummaryDestination["kind"], "file">, Li
   models: "settings",
   panel: "panel",
 };
+
+const REMOTE = /^(?:https?:)?\/\//i;
+const SCHEME = /^[a-z][a-z0-9+.-]*:/i;
+/** An address of another application, such as `vscode://`. */
+const APP_ADDRESS = /^[a-z][a-z0-9+.-]*:\/\//i;
+const LINE_BREAKS = new Set(["<br>", "<br/>", "<br />"]);
+
+/** A project path as written in Markdown, served to the window by the media protocol. */
+function projectImage(path: string): string {
+  try {
+    return workspaceMediaUrl(decodeURIComponent(path));
+  } catch {
+    return workspaceMediaUrl(path);
+  }
+}
 
 /** A file as its icon and name; the whole path is in the tooltip and in what gets copied. */
 function renderFile(file: FileTag, label = escapeHtml(file.label)): string {
@@ -136,7 +153,8 @@ const parser = new Marked({
   breaks: false,
   renderer: {
     html({ text }) {
-      return escapeHtml(text);
+      // A table cell has no other way to break a line.
+      return LINE_BREAKS.has(text.trim().toLowerCase()) ? "<br>" : escapeHtml(text);
     },
     codespan({ text }) {
       const candidate = text.trim().replaceAll("&amp;", "&");
@@ -148,13 +166,26 @@ const parser = new Marked({
       return file ? renderFile(file) : `<code>${escapeHtml(text)}</code>`;
     },
     link({ href, title, text, tokens, ...token }) {
-      const label = this.parser.parseInline(tokens);
+      // A remote picture is drawn as a link of its own, and links do not nest.
+      const label = this.parser.parseInline(
+        tokens.map((part) =>
+          part.type === "image" && REMOTE.test(part.href)
+            ? { type: "text", raw: part.raw, text: part.text || part.href }
+            : part,
+        ),
+      );
       const url = isSafeUrl(href ?? "", "link");
-      if (!url) return label;
+      if (!url) {
+        // It does not open, but the person can still read and copy where it leads.
+        const shown = href && href !== text && APP_ADDRESS.test(href);
+        return shown ? `${label} (<code>${escapeHtml(href)}</code>)` : label;
+      }
       const destination = url.toLowerCase().startsWith(FLECTEN_SCHEME)
         ? parseSummaryDestination(url)
         : null;
-      if (destination) return renderFlectenLink(url, destination, label, title ?? url);
+      // The real address always comes first: a title may claim another one.
+      const claimed = title ? `${url} (${title})` : "";
+      if (destination) return renderFlectenLink(url, destination, label, claimed || url);
       const picture = tokens.some((token) => token.type === "image");
       const file = picture ? null : linkedFile(url);
       if (file) {
@@ -169,7 +200,7 @@ const parser = new Marked({
       // `#12` in a pull request already says what it is.
       const plain = picture || "reference" in token;
       const mark = tag?.mark ?? (plain ? null : linkMark(url));
-      const hint = title || (mark ? url : "");
+      const hint = claimed || (mark ? url : "");
       const attributes = [
         `href="${escapeHtml(url)}"`,
         ...(mark ? [`class="${tag ? "link-tag " : ""}${linkMarkClass(mark)}"`] : []),
@@ -181,8 +212,13 @@ const parser = new Marked({
     image({ href, title, text }) {
       const url = isSafeUrl(href ?? "", "image");
       if (!url) return escapeHtml(text);
+      // The window loads nothing from outside, so a remote picture stays a link to it.
+      if (REMOTE.test(url)) {
+        return `<a href="${escapeHtml(url)}" data-tooltip="${escapeHtml(url)}" rel="noreferrer noopener" target="_blank">${escapeHtml(text || url)}</a>`;
+      }
+      const src = SCHEME.test(url) ? url : projectImage(url);
       const titleAttribute = title ? ` data-tooltip="${escapeHtml(title)}"` : "";
-      return `<img src="${escapeHtml(url)}" alt="${escapeHtml(text)}"${titleAttribute}>`;
+      return `<img src="${escapeHtml(src)}" alt="${escapeHtml(text)}"${titleAttribute}>`;
     },
     code({ text, lang }) {
       return codeBlock(text, lang);
@@ -230,10 +266,28 @@ parser.use({
   ],
 });
 
+parser.use(answerSyntax);
+
+/** Text that the parser cannot take, such as thousands of nested quotes, is shown as it is. */
+function asWritten(text: string): string {
+  return `<pre><code>${escapeHtml(text)}</code></pre>`;
+}
+
+/** A code block in two parts, so that a growing one keeps its header and its Copy button. */
+export function splitCodeBlock(html: string): { head: string; body: string } | undefined {
+  const open = '<div class="code-block">';
+  const cut = html.indexOf("<pre>");
+  if (!html.startsWith(open) || cut < 0) return undefined;
+  return { head: html.slice(open.length, cut), body: html.slice(cut, html.lastIndexOf("</div>")) };
+}
+
 export function renderMarkdown(text: string): string {
-  const html = parser.parse(text);
-  if (typeof html !== "string") return "";
-  return sanitizeHtml(html);
+  try {
+    const html = parser.parse(text);
+    return typeof html === "string" ? sanitizeHtml(html) : "";
+  } catch {
+    return asWritten(text);
+  }
 }
 
 /** `repository` turns GitHub's short references, such as `#12`, into links to it. */
@@ -243,6 +297,18 @@ export function renderMarkdownBlocks(
   repository?: { host: string; repo: string },
 ): string[] {
   if (!text) return [];
+  try {
+    return parseBlocks(text, streaming, repository);
+  } catch {
+    return [asWritten(text)];
+  }
+}
+
+function parseBlocks(
+  text: string,
+  streaming: boolean,
+  repository: { host: string; repo: string } | undefined,
+): string[] {
   const parsed = parser.lexer(text);
   const tokens = repository
     ? Object.assign(linkReferences(parsed, repository.host, repository.repo), {

@@ -6,7 +6,7 @@ In Talker/Worker chats, both roles and any mounted UI surfaces share one module 
 
 ## Installation and Trust
 
-Open **Settings > Modules > Marketplace** to browse configured catalogs. **Install module** downloads and verifies the package snapshot plus missing dependencies into `.flecten/modules/<name>` in the off state without executing code or overwriting existing directories. Flip the module's toggle switch on to trust its current SHA-256 revision, enable it, and apply any UI interface it provides immediately without restarting the app.
+Open **Settings > Modules > Marketplace** to browse configured catalogs. **Install module** downloads and verifies the package snapshot plus missing dependencies into `.flecten/modules/<name>` in the off state without executing code. A module that is there in another version shows **Update**: the new version takes the place of the old one once it is written whole, and is off until its revision is trusted. A folder from **Choose folder** replaces an installed module of the same name the same way. The last replaced or removed copy of each module stays in `.flecten/modules-removed/<name>`. Flip the module's toggle switch on to trust its current SHA-256 revision, enable it, and apply any UI interface it provides immediately without restarting the app.
 
 If a project contains executable configuration when opened, the first module activation prompts **Trust project?** inline in chat, showing the folder path and requested capabilities. **Trust and continue** grants project trust for the current session of the open workspace and resumes the pending call; declining, stopping, or timing out keeps execution blocked. Project trust is independent from per-revision SHA-256 module trust, which is always required.
 
@@ -102,7 +102,7 @@ A module can also declare `platform.entry` to wrap or replace internal core serv
 
 `scope: "session"` activates within the current chat (driver replacements take effect on the next run; model, tool, and compaction overrides apply before their next invocation). `scope: "project"` loads after both project and revision trust are granted, prior to session history recovery, and is surfaced explicitly in Settings before trusting; `harness.storage@1` requires `scope: "project"`.
 
-Types live in `js/platform-sdk.ts`. Setup receives `{ workspace, moduleRoot, sessionId, signal, z, defineService, contracts, services, effect }` and runs in a `flecten-js` process of its own with the full rights of the user ([RUST-JS-HOST.md](RUST-JS-HOST.md)). Schema validation and permission checks do not sandbox this code: authors must honor `AbortSignal`, emit valid protocol events, respect resource limits, and write state outside `moduleRoot`.
+Types live in `js/platform-sdk.ts`. Setup has 30 seconds: a project waits for it before it opens, so a module whose setup does not finish is unloaded and the error shows in the module settings. It receives `{ workspace, moduleRoot, sessionId, signal, z, defineService, contracts, services, effect }` and runs in a `flecten-js` process of its own with the full rights of the user ([RUST-JS-HOST.md](RUST-JS-HOST.md)). Schema validation and permission checks do not sandbox this code: authors must honor `AbortSignal`, emit valid protocol events, respect resource limits, and write state outside `moduleRoot`.
 
 | Contract | Replaced seam |
 |---|---|

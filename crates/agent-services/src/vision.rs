@@ -5,7 +5,7 @@ use std::time::Instant;
 
 use fl_base::hash::sha256_hex;
 use fl_base::{Abort, BoxFuture, Error, Result, utf16};
-use fl_config::{HarnessConfig, cost_of, max_output_tokens, model_of};
+use fl_config::{HarnessConfig, cost_of, max_output_tokens, priced_model};
 use fl_events::provider::{ModelEvent, ModelRequest, StopReason};
 use fl_events::vision::VisionUsage;
 use fl_events::{ImagePart, Message, Usage, UsagePrice};
@@ -56,7 +56,7 @@ pub fn vision_target(config: &HarnessConfig) -> Result<(String, String)> {
         .models
         .iter()
         .filter(|(_, model)| usable(model))
-        .filter_map(|(id, model)| model.cost.map(|cost| (cost.input + cost.output, id)))
+        .filter_map(|(id, model)| model.cost.as_ref().map(|cost| (cost.input + cost.output, id)))
         .min_by(|left, right| {
             let by_name = || (left.1.to_lowercase(), left.1).cmp(&(right.1.to_lowercase(), right.1));
             left.0.total_cmp(&right.0).then_with(by_name)
@@ -120,7 +120,7 @@ impl Inner {
         let variant = settings
             .and_then(|v| v.variant.clone())
             .filter(|v| !v.is_empty());
-        let definition = model_of(config, &provider_id, &model).cloned();
+        let definition = priced_model(config, &provider_id, &model);
         if let Some(variant) = &variant
             && !definition
                 .as_ref()

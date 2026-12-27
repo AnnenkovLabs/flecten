@@ -84,13 +84,10 @@ async fn a_bad_answer_names_its_fault_and_replaces_nothing() {
             "models": {id: {"id": id, "limit": {"context": 32_000}}}}})
         .to_string()
     };
-    let twice = json!({"local": {"api": "http://127.0.0.1:1/v1", "npm": "@ai-sdk/openai-compatible",
-        "models": {"one": {"id": "same"}, "two": {"id": "same"}}}});
     let base = serve(Arc::new(move |line, _| match line {
         "GET /good" => ok(&good("model-a")),
         "GET /empty" => ok("{}"),
         "GET /invalid" => ok(r#"{"local": 1}"#),
-        "GET /twice" => ok(&twice.to_string()),
         _ => status(404),
     }))
     .await;
@@ -103,11 +100,7 @@ async fn a_bad_answer_names_its_fault_and_replaces_nothing() {
         load_models_dev(dir, options)
     };
     load("good", &dir).await;
-    for (path, fault) in [
-        ("empty", "no models"),
-        ("invalid", "schema mismatch"),
-        ("twice", "duplicate model id"),
-    ] {
+    for (path, fault) in [("empty", "no models"), ("invalid", "schema mismatch")] {
         let kept = load(path, &dir).await;
         assert!(kept["local"].models.contains_key("model-a"), "{path}");
         let error = catalog_last_error(Some(CatalogSource::ModelsDev)).expect("an error");

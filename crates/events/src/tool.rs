@@ -96,7 +96,16 @@ impl ToolResult {
 
 impl Validate for ToolResult {
     fn validate(&mut self, path: &str) -> Result<(), Issue> {
-        check_attachments(self.attachments.as_deref(), path, "attachments")?;
+        check_attachments(
+            self.attachments.as_deref(),
+            path,
+            "attachments",
+            if self.data.as_ref().is_some_and(|d| d["kind"] == "media") {
+                crate::attachment::MAX_VIDEO_FILES
+            } else {
+                crate::attachment::MAX_TOOL_FILES
+            },
+        )?;
         ensure(
             self.attempts != Some(0),
             path,

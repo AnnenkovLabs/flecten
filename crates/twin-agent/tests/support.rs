@@ -85,6 +85,7 @@ impl Model {
                 },
                 price,
                 price_for: Arc::new(|_, _| None),
+                audio_types: None,
                 modalities: Some(Arc::new(vec!["text".to_owned(), "image".to_owned()])),
                 vision: None,
             },
@@ -255,6 +256,7 @@ impl Fixture {
             tools: TwinToolSet {
                 bash: fl_tools_shell::bash_tool(),
                 read: fl_tools_fs::read_tool(false),
+                media_read: fl_tools_fs::media_read_tool(),
                 grep: fl_tools_fs::grep_tool(),
                 glob: fl_tools_fs::glob_tool(),
             },

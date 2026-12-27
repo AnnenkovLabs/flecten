@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::ignore::is_excluded_from_search;
-use crate::index::list_workspace_files;
+use crate::index::list_wanted;
 use crate::preview::preview_file;
 
 const MAX_MATCHES: usize = 500;
@@ -104,21 +104,20 @@ pub(crate) fn literal_matches(text: &str, options: &SearchOptions) -> Vec<Range<
 
 pub(crate) async fn search(cwd: PathBuf, options: &SearchOptions) -> Result<SearchResult> {
     let deadline = Instant::now() + SEARCH_TIME;
-    let index = list_workspace_files(cwd.clone()).await?;
+    let include = options.include.to_lowercase();
+    let wanted =
+        move |path: &str| !is_excluded_from_search(path) && path.to_lowercase().contains(&include);
+    let index = list_wanted(cwd.clone(), std::sync::Arc::new(wanted)).await?;
     let mut result = SearchResult {
         matches: Vec::new(),
         limited: index.limited,
         files_searched: 0,
     };
-    let include = options.include.to_lowercase();
     // ponytail: a bounded scan of the file index; larger workspaces need an indexed search.
     for path in index.files {
         if Instant::now() > deadline || result.matches.len() >= MAX_MATCHES {
             result.limited = true;
             break;
-        }
-        if is_excluded_from_search(&path) || !path.to_lowercase().contains(&include) {
-            continue;
         }
         let Ok(file) = preview_file(cwd.clone(), path.clone()).await else {
             continue;

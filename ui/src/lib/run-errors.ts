@@ -5,6 +5,8 @@ export type LimitKind = "rate" | "five_hour" | "weekly" | "billing" | "model_quo
 
 export interface ErrorItem {
   kind: "error";
+  /** The refused message is back in the composer, so sending from there is the retry. */
+  returned?: boolean;
   id: string;
   text: string;
   code?: string;

@@ -60,6 +60,7 @@ fn a_request_carries_tags_and_the_note_about_them() {
         path: None,
         data: format!("AAAA{short}").into(),
         name: Some(format!("{SECRET}.png")),
+        at_seconds: None,
         estimated_tokens: None,
     };
     let messages = vec![

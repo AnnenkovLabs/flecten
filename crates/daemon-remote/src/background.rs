@@ -123,6 +123,50 @@ fn remove_file(path: &Path) -> Result<()> {
     }
 }
 
+const UNIT: &str = "flectend.service";
+
+fn unit_path() -> PathBuf {
+    home().join(".config/systemd/user").join(UNIT)
+}
+
+/// Takes the service out of the login, without stopping what runs now.
+async fn remove_unit(signal: &Abort) -> Result<()> {
+    run("systemctl", &["--user", "disable", UNIT], signal).await?;
+    remove_file(&unit_path())?;
+    run("systemctl", &["--user", "daemon-reload"], signal).await
+}
+
+/// Where the app writes the AppImage it runs from; an update may rename it.
+fn app_image_record(profile: &Path) -> PathBuf {
+    profile.join("runtime/appimage")
+}
+
+/// Whether `program` is the service of an AppImage that is gone.
+fn app_image_gone(profile: &Path, program: &Path) -> bool {
+    if program != profile.join("runtime/flecten-agent") {
+        return false;
+    }
+    let Ok(recorded) = std::fs::read_to_string(app_image_record(profile)) else {
+        return false;
+    };
+    let recorded = Path::new(recorded.trim());
+    recorded.is_absolute() && matches!(recorded.try_exists(), Ok(false))
+}
+
+/// An AppImage is removed by deleting its file, so its service finds out here: it takes itself out
+/// of the login and says so, and nothing of the person is touched. The next start of the app with
+/// background work on installs it again.
+pub fn retire_orphaned_service(profile: PathBuf) -> BoxFuture<'static, Result<bool>> {
+    Box::pin(async move {
+        let program = runtime_command()?.remove(0);
+        if !cfg!(target_os = "linux") || !app_image_gone(&profile, Path::new(&program)) {
+            return Ok(false);
+        }
+        remove_unit(&Abort::new()).await?;
+        Ok(true)
+    })
+}
+
 async fn linux(
     profile: &Path,
     enabled: bool,
@@ -130,33 +174,33 @@ async fn linux(
     signal: &Abort,
     ui_dir: Option<PathBuf>,
 ) -> Result<()> {
-    let unit = "flectend.service";
-    let path = home().join(".config/systemd/user").join(unit);
+    let path = unit_path();
     let runtime = profile.join("runtime");
     let exe = PathBuf::from(runtime_command()?.remove(0));
     if enabled {
         let mut environment = String::new();
         if is_app_image() {
-            let (profile, agent, signal) = (profile.to_owned(), exe, signal.with_timeout(COPY));
+            let (from, agent, limit) = (profile.to_owned(), exe, signal.with_timeout(COPY));
             task::blocking(
                 "copy runtime",
                 Box::new(move || {
                     let version = env!("CARGO_PKG_VERSION");
-                    crate::appimage::copy_runtime(&profile, &agent, ui_dir, version, &signal)
+                    crate::appimage::copy_runtime(&from, &agent, ui_dir, version, &limit)
                 }),
             )
             .await?;
+            if let Some(image) = fl_base::env::text("APPIMAGE") {
+                write(&app_image_record(profile), image, signal).await?;
+            }
             let ui = runtime.join("ui").to_string_lossy().replace('%', "%%");
             let assignment = format!("FLECTEN_UI_DIR={ui}");
             environment = format!("Environment={}\n", fl_base::json::quote(&assignment));
         }
         write(&path, unit_file(&environment, args), signal).await?;
         run("systemctl", &["--user", "daemon-reload"], signal).await?;
-        run("systemctl", &["--user", "enable", "--now", unit], signal).await
+        run("systemctl", &["--user", "enable", "--now", UNIT], signal).await
     } else {
-        run("systemctl", &["--user", "disable", unit], signal).await?;
-        remove_file(&path)?;
-        run("systemctl", &["--user", "daemon-reload"], signal).await?;
+        remove_unit(signal).await?;
         if is_app_image() || (cfg!(target_os = "linux") && exe == runtime.join("flecten-agent")) {
             match std::fs::remove_dir_all(&runtime) {
                 Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
@@ -207,4 +251,26 @@ pub(crate) async fn background(
     }
     linux(profile, enabled, &args, signal, ui_dir).await?;
     Ok(None)
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_service_of_a_removed_app_image_is_orphaned() {
+        let profile = fl_base::testing::temp_dir();
+        let service = profile.join("runtime/flecten-agent");
+        std::fs::create_dir_all(profile.join("runtime")).unwrap();
+        assert!(!app_image_gone(&profile, &service), "nothing was recorded");
+        let image = profile.join("Flecten.AppImage");
+        std::fs::write(app_image_record(&profile), image.to_str().unwrap()).unwrap();
+        assert!(app_image_gone(&profile, &service));
+        assert!(!app_image_gone(
+            &profile,
+            Path::new("/opt/flecten/flecten-agent")
+        ));
+        std::fs::write(&image, "").unwrap();
+        assert!(!app_image_gone(&profile, &service));
+    }
 }

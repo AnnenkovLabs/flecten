@@ -17,7 +17,7 @@ Open **Settings, Computers**.
 3. starts the daemon when it is not running, and turns on the listener at `127.0.0.1` without any public tunnel;
 4. pairs, and reaches the listener through an SSH tunnel from then on.
 
-After a restart of either computer the connection returns by itself.
+After a restart of either computer the connection returns by itself. A daemon there that was busy when Flecten updated it goes on in the old version, and every later connect asks it to restart again.
 
 ## Several ways to one computer
 
@@ -66,6 +66,8 @@ A chat started this way never has more rights than the chat that started it, run
 ## When the connection is lost
 
 The agent keeps working as long as that computer is on. The window keeps what it shows, reconnects by itself (at once, then after about 1, 2, 4, 8, 15 and every 30 seconds, and at once after sleep or when you return to the window) and receives the missed events in order. If the other daemon restarted meanwhile, the chat is read again. Folders of a computer that is off stay in the list from the last connection.
+
+The connections to computers and to a server take the proxy of `HTTPS_PROXY` or `HTTP_PROXY` (an `http://` proxy) unless `NO_PROXY` names the address, and trust the certificate authorities of the system. Without these variables, HTTP requests on Windows and macOS take the system proxy, except to this computer and the local network; the live WebSocket connections read only the variables.
 
 Work continues without you only while Flecten runs on that computer. Turn on [background operation](REMOTE.md#background-service) there to close its window. A computer added over SSH already runs without one.
 

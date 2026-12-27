@@ -6,6 +6,8 @@ import { groupActions } from "../../ui/src/lib/run/action-groups";
 import {
   buildQuestionAnswers,
   canSubmitQuestionDraft,
+  savedQuestionDraft,
+  saveQuestionDraft,
   setQuestionCustomText,
   toggleQuestionOption,
 } from "../../ui/src/lib/run/question-draft";
@@ -132,6 +134,27 @@ describe("UI tool presenters, patch diffs, todos, and question draft", () => {
       next: undefined,
       allDone: false,
     });
+  });
+
+  test("question-draft keeps an unsent answer by its question", () => {
+    const values = new Map<string, string>();
+    const before = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
+    Object.defineProperty(globalThis, "sessionStorage", {
+      configurable: true,
+      value: {
+        getItem: (key: string) => values.get(key) ?? null,
+        setItem: (key: string, value: string) => values.set(key, value),
+      },
+    });
+    try {
+      const draft = { selected: {}, custom: { db: "half an answer" } };
+      saveQuestionDraft("s1:q1", 1, draft);
+      expect(savedQuestionDraft("s1:q1")).toEqual({ step: 1, draft });
+      expect(savedQuestionDraft("s2:q1")).toBeUndefined();
+    } finally {
+      if (before) Object.defineProperty(globalThis, "sessionStorage", before);
+      else Reflect.deleteProperty(globalThis, "sessionStorage");
+    }
   });
 
   test("question-draft handles single-select, multi-select, and custom text answers", () => {

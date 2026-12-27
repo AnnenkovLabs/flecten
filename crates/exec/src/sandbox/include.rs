@@ -13,12 +13,12 @@ const MAX_BYTES: u64 = 256 * 1024 * 1024;
 
 /// Copies what a fresh checkout lacks, such as `.env`: files that the include list of `top` names
 /// and git ignores. Links are not followed and nothing in `target` is replaced. Returns how many
-/// files were copied.
-pub fn copy_included<'a>(top: &'a Path, target: &'a Path) -> BoxFuture<'a, Result<usize>> {
+/// files were copied, and how many the limits left out.
+pub fn copy_included<'a>(top: &'a Path, target: &'a Path) -> BoxFuture<'a, Result<(usize, usize)>> {
     Box::pin(async move {
         let include = top.join(INCLUDE_FILE);
         if !include.exists() {
-            return Ok(0);
+            return Ok((0, 0));
         }
         let exclude_from = format!("--exclude-from={}", include.display());
         let args = ["ls-files", "--others", "--ignored", &exclude_from, "-z"];
@@ -30,7 +30,7 @@ pub fn copy_included<'a>(top: &'a Path, target: &'a Path) -> BoxFuture<'a, Resul
             )));
         }
         if listed.stdout.is_empty() {
-            return Ok(0);
+            return Ok((0, 0));
         }
         let candidates = listed.text();
         let options = GitOptions {
@@ -50,17 +50,17 @@ pub fn copy_included<'a>(top: &'a Path, target: &'a Path) -> BoxFuture<'a, Resul
     })
 }
 
-fn copy(files: &[(std::path::PathBuf, std::path::PathBuf)]) -> Result<usize> {
-    let (mut copied, mut bytes) = (0, 0);
+fn copy(files: &[(std::path::PathBuf, std::path::PathBuf)]) -> Result<(usize, usize)> {
+    let (mut copied, mut left_out, mut bytes) = (0, 0, 0);
     for (source, target) in files {
         let Ok(info) = fs::symlink_metadata(source) else {
             continue;
         };
-        if !info.is_file()
-            || copied >= MAX_FILES
-            || bytes + info.len() > MAX_BYTES
-            || target.exists()
-        {
+        if !info.is_file() || target.exists() {
+            continue;
+        }
+        if copied >= MAX_FILES || bytes + info.len() > MAX_BYTES {
+            left_out += 1;
             continue;
         }
         if let Some(folder) = target.parent() {
@@ -70,5 +70,5 @@ fn copy(files: &[(std::path::PathBuf, std::path::PathBuf)]) -> Result<usize> {
         copied += 1;
         bytes += info.len();
     }
-    Ok(copied)
+    Ok((copied, left_out))
 }

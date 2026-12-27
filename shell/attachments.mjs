@@ -1,7 +1,9 @@
 import {
   closeSync,
+  mkdirSync,
   mkdtempSync,
   openSync,
+  readdirSync,
   readFileSync,
   readSync,
   rmSync,
@@ -10,6 +12,8 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, extname, join } from "node:path";
+import { AUDIO_MIME, fileTypeFromPath, VIDEO_MIME } from "../shared/file-preview.ts";
+import { REMOTE_UPLOAD_MAX_BYTES } from "../shared/remote.ts";
 
 const IMAGE_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".webp", ".gif", ".avif"]);
 const IMAGE_MIME = {
@@ -33,38 +37,37 @@ const CLIPBOARD_IMAGE_TYPES = [
 ];
 const MAX_READ_IMAGE_BYTES = 15 * 1024 * 1024;
 const MAX_SAVE_IMAGE_BYTES = 10 * 1024 * 1024;
-const AUDIO_MIME = {
-  ".mp3": "audio/mpeg",
-  ".wav": "audio/wav",
-  ".flac": "audio/flac",
-  ".ogg": "audio/ogg",
-  ".m4a": "audio/mp4",
-  ".aac": "audio/aac",
-  ".webm": "video/webm",
-};
-const AUDIO_EXTENSIONS = Object.keys(AUDIO_MIME);
 const SNIFF_BYTES = 8192;
-const tempDirs = new Set();
+const PREFIX = "flecten-images-";
+const KEEP_MS = 30 * 24 * 60 * 60 * 1000;
+let attachmentRoot = tmpdir();
 
 export function attachmentMime(name) {
-  const extension = extname(name).toLowerCase();
-  if (extension === ".pdf") return "application/pdf";
-  return IMAGE_MIME[extension] ?? AUDIO_MIME[extension] ?? "application/octet-stream";
+  return fileTypeFromPath(name)?.mime ?? "application/octet-stream";
 }
 
 function makeTempDir() {
-  const dir = mkdtempSync(join(tmpdir(), "flecten-images-"));
-  tempDirs.add(dir);
-  return dir;
+  return mkdtempSync(join(attachmentRoot, PREFIX));
 }
 
-export function cleanupAttachmentTempDirs() {
-  for (const dir of tempDirs) {
-    try {
-      rmSync(dir, { recursive: true, force: true });
-    } catch {}
+/**
+ * Keeps pasted, edited and pathless dropped files in the profile: drafts, cards and queued
+ * messages still name them after a restart.
+ * shortcut: a file older than a month goes even if something names it; collect the names
+ * from drafts and boards when that matters.
+ */
+export function keepAttachmentsIn(root, now = Date.now()) {
+  try {
+    mkdirSync(root, { recursive: true, mode: 0o700 });
+    attachmentRoot = root;
+    for (const name of readdirSync(root)) {
+      if (!name.startsWith(PREFIX)) continue;
+      const dir = join(root, name);
+      if (now - statSync(dir).mtimeMs > KEEP_MS) rmSync(dir, { recursive: true, force: true });
+    }
+  } catch (error) {
+    console.error(`[shell] attachment folder: ${error instanceof Error ? error.message : String(error)}`);
   }
-  tempDirs.clear();
 }
 
 function looksBinary(path) {
@@ -89,8 +92,9 @@ export function describePath(path) {
     if (info.isDirectory()) return { path, name, size: 0, kind: "folder" };
     const extension = extname(path).toLowerCase();
     if (IMAGE_EXTENSIONS.has(extension)) return { path, name, size: info.size, kind: "image" };
-    if (AUDIO_EXTENSIONS.includes(extension)) return { path, name, size: info.size, kind: "audio" };
-    if (extension === ".pdf") return { path, name, size: info.size, kind: "pdf" };
+    const known = fileTypeFromPath(path)?.kind;
+    if (known === "audio" || known === "video" || known === "pdf")
+      return { path, name, size: info.size, kind: known };
     return { path, name, size: info.size, kind: looksBinary(path) ? "file" : "text" };
   } catch {
     return null;
@@ -162,6 +166,17 @@ export function saveEditedImageFile(dataUrl, baseName) {
   return { path, name, size: buffer.length, kind: "image" };
 }
 
+/** Keeps the contents of a dropped file that has no path of its own. */
+export function saveDroppedFile(name, bytes) {
+  if (typeof name !== "string" || !(bytes instanceof ArrayBuffer)) return null;
+  if (bytes.byteLength > REMOTE_UPLOAD_MAX_BYTES) return null;
+  // Both separators end a folder: the name comes from another app, perhaps of another system.
+  const plain = name.slice(Math.max(name.lastIndexOf("/"), name.lastIndexOf("\\")) + 1).replaceAll("\0", "");
+  const path = join(makeTempDir(), plain === "" || plain === "." || plain === ".." ? "file" : plain.slice(-120));
+  writeFileSync(path, Buffer.from(bytes), { mode: 0o600 });
+  return describePath(path);
+}
+
 /** Reads a supported image (PNG, JPEG, WebP, GIF, or native image) from the OS clipboard into a temp file. */
 export async function pasteClipboardImage(clipboard) {
   const items = typeof clipboard.read === "function" ? await clipboard.read() : [];
@@ -227,7 +242,8 @@ export function registerAttachmentIpc({ BrowserWindow, clipboard, dialog, ipcMai
         { name: "All files", extensions: ["*"] },
         { name: "Images", extensions: ["png", "jpg", "jpeg", "webp", "gif", "avif"] },
         { name: "PDF", extensions: ["pdf"] },
-        { name: "Audio", extensions: AUDIO_EXTENSIONS.map((extension) => extension.slice(1)) },
+        { name: "Audio", extensions: Object.keys(AUDIO_MIME) },
+        { name: "Video", extensions: Object.keys(VIDEO_MIME) },
       ],
     });
     if (result.canceled) return NOTHING;
@@ -237,6 +253,12 @@ export function registerAttachmentIpc({ BrowserWindow, clipboard, dialog, ipcMai
   ipcMain.handle("flecten:describe-paths", (event, paths) => {
     if (!isTrusted(event)) return NOTHING;
     return uploadPaths(paths);
+  });
+
+  ipcMain.handle("flecten:save-dropped", (event, name, bytes) => {
+    if (!isTrusted(event)) return NOTHING;
+    const file = saveDroppedFile(name, bytes);
+    return file ? deliver([file], files.upload) : { files: [], failed: [{ name, reason: "unreadable" }] };
   });
 
   ipcMain.handle("flecten:read-image", (event, path) => {

@@ -51,3 +51,25 @@ test("a reconnect resumes from the cursor and delivers nothing twice", async () 
   expect(got).toEqual(["a", "b", "c", "d"]);
   link.close();
 });
+
+test("a command given up on while offline is never sent", () => {
+  const sent: string[] = [];
+  const socket: SocketLike = {
+    onclose: null,
+    onmessage: null,
+    send: (data) => void sent.push(data),
+    close() {},
+  };
+  const link = resumable(
+    { create: () => socket },
+    { message: () => {}, state: () => {}, gap: () => {} },
+  );
+  const sender = new AbortController();
+  link.send({ type: "run" }, sender.signal);
+  link.send({ type: "status" });
+  sender.abort();
+  const hello = { type: "stream.hello", epoch: "e", cursor: 0, resumed: false };
+  socket.onmessage!({ data: JSON.stringify({ message: hello }) });
+  expect(sent).toEqual([JSON.stringify({ command: { type: "status" } })]);
+  link.close();
+});

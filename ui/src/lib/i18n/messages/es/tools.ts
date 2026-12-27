@@ -66,7 +66,7 @@ export default {
   Failed: "Error",
   "Matches: {0}": ["Coincidencias: ", 0],
   "Assigned task": "Tarea asignada",
-  Background: "Contexto de la tarea",
+  "Task background": "Contexto de la tarea",
   "Subagent report": "Informe del subagente",
   "Review passed": "Revisión aprobada",
   "Changes requested": "Se requieren cambios",

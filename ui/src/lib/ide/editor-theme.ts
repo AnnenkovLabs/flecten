@@ -6,7 +6,7 @@ export const FLECTEN_MINIMALISM_THEME = "flecten-minimalism";
 export const FLECTEN_OBSIDIAN_PRISM_THEME = "flecten-obsidian-prism";
 export const FLECTEN_FLEXURE_THEME = "flecten-flexure";
 
-export function monacoThemeFor(theme: ThemeId): string {
+export function monacoThemeFor(theme: ThemeId) {
   switch (theme) {
     case "minimalism":
       return FLECTEN_MINIMALISM_THEME;

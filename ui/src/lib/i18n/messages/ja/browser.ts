@@ -146,4 +146,5 @@ export default {
     0,
     " のログイン状態で開き直します。",
   ],
+  "The chosen files are larger than 50 MB.": "選択したファイルが 50 MB を超えています。",
 } as const;

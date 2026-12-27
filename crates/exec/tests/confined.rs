@@ -93,13 +93,14 @@ async fn a_time_limit_and_an_abort_have_their_own_codes() {
 }
 
 #[tokio::test]
-async fn without_confinement_the_command_runs_as_it_is_and_leaves_nothing() {
+async fn a_command_with_everything_open_leaves_no_process() {
     let dir = temp_dir();
-    let command = run(
-        "setsid sleep 60 & echo CHILD:$!.",
-        &dir,
-        OsSandbox::default(),
-    );
+    // Any other command has process ids of its own, which mean nothing out here.
+    let open = OsSandbox {
+        writable_paths: vec!["/".into()],
+        ..OsSandbox::default()
+    };
+    let command = run("setsid sleep 60 & echo CHILD:$!.", &dir, open);
     let done = run_sandboxed(command, &detect_sandbox(), &Abort::new())
         .await
         .unwrap();
@@ -201,4 +202,72 @@ async fn browser_process() {
             "{output}"
         );
     }
+}
+
+/// Everything of the computer is there to read, except what opens it or signs in to it.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn closed_places_show_only_what_was_opened() {
+    let (dir, away) = (temp_dir(), temp_dir());
+    let Some(mut sandbox) = confinement(&dir) else {
+        return;
+    };
+    let secrets = away.join("secrets");
+    std::fs::create_dir_all(secrets.join("open")).unwrap();
+    std::fs::write(secrets.join("key"), "KEY").unwrap();
+    std::fs::write(secrets.join("open/note"), "NOTE").unwrap();
+    std::fs::write(away.join("token"), "TOKEN").unwrap();
+    let _socket = std::os::unix::net::UnixListener::bind(away.join("control.sock")).unwrap();
+    std::fs::create_dir_all(dir.join("apps/api")).unwrap();
+    std::fs::write(dir.join("apps/api/.env.staging"), "NESTED").unwrap();
+    sandbox.closed_paths = ["secrets", "token", "control.sock"]
+        .map(|name| away.join(name))
+        .into();
+    let script = format!(
+        "cd '{}'; cat secrets/key token secrets/open/note '{}/apps/api/.env.staging'; \
+         [ -S control.sock ] && echo SOCKET; echo end",
+        away.display(),
+        dir.display()
+    );
+    let output = async |sandbox: &OsSandbox| {
+        let command = run(&script, &dir, sandbox.clone());
+        let done = run_sandboxed(command, &detect_sandbox(), &Abort::new()).await;
+        let output = done.unwrap().output;
+        // What the errors say can come after it, through another pipe.
+        assert!(output.contains("end"), "{output}");
+        ["KEY", "TOKEN", "NOTE", "NESTED", "SOCKET"].map(|word| output.contains(word))
+    };
+    // The temporary folder of the test is itself hidden until a folder of it is opened.
+    sandbox.writable_paths = vec![secrets.join("open")];
+    let only_the_note = [false, false, true, false, false];
+    assert_eq!(output(&sandbox).await, only_the_note);
+    // Opening the folder around them shows no closed place but the socket.
+    sandbox.writable_paths = vec![away.to_path_buf()];
+    assert_eq!(output(&sandbox).await, [false, false, false, false, true]);
+    sandbox.writable_paths = vec![secrets.clone()];
+    assert_eq!(output(&sandbox).await, [true, false, true, false, false]);
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn a_confined_command_cannot_stop_the_programs_of_the_person() {
+    let dir = temp_dir();
+    let Some(sandbox) = confinement(&dir) else {
+        return;
+    };
+    let mut program = std::process::Command::new("sleep")
+        .arg("60")
+        .spawn()
+        .unwrap();
+    let script = format!("kill -9 {} || echo NOBODY", program.id());
+    let done = run_sandboxed(
+        run(&script, &dir, sandbox),
+        &detect_sandbox(),
+        &Abort::new(),
+    )
+    .await;
+    let left = program.try_wait().unwrap();
+    program.kill().unwrap();
+    program.wait().unwrap();
+    assert!(done.unwrap().output.contains("NOBODY") && left.is_none());
 }

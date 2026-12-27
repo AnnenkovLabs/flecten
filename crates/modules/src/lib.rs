@@ -27,7 +27,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 pub use catalog::{CatalogModule, CatalogSnapshot, ModuleCatalog, ModulesConfigSource};
 pub use commands::{MODULE_COMMANDS, module_commands};
-pub use install::{install_module, publish_module};
+pub use install::{Published, install_module};
 pub use interface::SurfaceTarget;
 pub use lines::ModuleFolderReader;
 pub use manifest::{

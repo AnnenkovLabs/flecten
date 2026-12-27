@@ -50,12 +50,31 @@ pub(super) mod linux {
     pub(in crate::process) fn usage(pids: &[u32]) -> ProcessUsage {
         ProcessUsage {
             count: pids.len(),
-            memory_bytes: pids.iter().map(|&pid| memory(pid)).sum(),
+            memory_bytes: memory(pids),
             ports: ports(pids),
         }
     }
 
-    fn memory(pid: u32) -> u64 {
+    /// Resident memory. A shared page counts in every process that maps it, so a sum that could
+    /// reach a limit is taken again by shares, which the kernel is slower to tell.
+    fn memory(pids: &[u32]) -> u64 {
+        const WORTH_A_SECOND_LOOK: u64 = 1024 * 1024 * 1024;
+        let sum: u64 = pids.iter().map(|&pid| resident(pid)).sum();
+        if sum < WORTH_A_SECOND_LOOK {
+            return sum;
+        }
+        let share = |&pid: &u32| proportional(pid).unwrap_or_else(|| resident(pid));
+        pids.iter().map(share).sum()
+    }
+
+    fn proportional(pid: u32) -> Option<u64> {
+        let rollup = fs::read_to_string(format!("/proc/{pid}/smaps_rollup")).ok()?;
+        let line = rollup.lines().find_map(|line| line.strip_prefix("Pss:"))?;
+        let kilobytes: u64 = line.split_whitespace().next()?.parse().ok()?;
+        Some(kilobytes * 1024)
+    }
+
+    fn resident(pid: u32) -> u64 {
         let pages = fs::read_to_string(format!("/proc/{pid}/statm"))
             .ok()
             .and_then(|statm| statm.split(' ').nth(1)?.parse::<u64>().ok());
@@ -138,7 +157,7 @@ pub(super) mod linux {
 
     #[cfg(test)]
     mod tests {
-        use super::{count_user_processes, parse_ports, threads_of, usage};
+        use super::{count_user_processes, parse_ports, proportional, threads_of, usage};
         use std::collections::HashSet;
 
         const TABLE: &str = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n\
@@ -168,6 +187,7 @@ pub(super) mod linux {
             let usage = usage(&[std::process::id()]);
             assert_eq!(usage.count, 1);
             assert!(usage.memory_bytes > 1024 * 1024);
+            assert!(proportional(std::process::id()).is_some_and(|bytes| bytes > 0));
             assert!(usage.ports.contains(&port));
         }
     }

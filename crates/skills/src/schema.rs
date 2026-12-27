@@ -39,9 +39,17 @@ pub struct Skill {
     pub compatibility: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub allowed_tools: Option<Vec<String>>,
+    /// `disable-model-invocation`: the model is not offered it, only the user starts it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub user_only: bool,
 }
 
 impl Skill {
+    /// Whether the catalog and the background choice may name it to a model.
+    pub(crate) fn offered_to_model(&self) -> bool {
+        self.trust == SkillTrust::Trusted && !self.user_only
+    }
+
     /// The tools the skill limits a session to; empty for no limit.
     pub fn allowed(&self) -> &[String] {
         self.allowed_tools.as_deref().unwrap_or_default()
@@ -89,12 +97,46 @@ pub struct ParsedSkill {
     pub diagnostics: Vec<SkillDiagnostic>,
 }
 
-/// The names in an `allowed-tools` line, separated by spaces or commas.
+/// The names that skills written for Claude use, with ours. A model that edits by patch has
+/// `apply_patch` in the place of `edit` and `write`.
+const CLAUDE_TOOLS: [(&str, &[&str]); 14] = [
+    ("Read", &["read"]),
+    ("Write", &["write", "apply_patch"]),
+    ("Edit", &["edit", "apply_patch"]),
+    ("MultiEdit", &["edit", "apply_patch"]),
+    ("NotebookEdit", &["notebook_edit"]),
+    ("Bash", &["bash"]),
+    ("Grep", &["grep"]),
+    ("Glob", &["glob"]),
+    ("LS", &["glob"]),
+    ("WebFetch", &["web_fetch"]),
+    ("WebSearch", &["web_search"]),
+    ("TodoWrite", &["todo"]),
+    ("Task", &["task"]),
+    ("AskUserQuestion", &["ask"]),
+];
+
+/// The names in an `allowed-tools` line, separated by spaces or commas. The pattern after a name,
+/// as in `Bash(git add:*)`, is left out: a skill limits tools here, not their arguments.
 pub fn parse_allowed_tools(value: &str) -> Option<Vec<String>> {
+    let mut depth = 0_u32;
+    let parts = value.split(|c: char| {
+        match c {
+            '(' => depth += 1,
+            ')' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+        depth == 0 && (c == ',' || strings::is_space(c))
+    });
     let mut tools: Vec<String> = Vec::new();
-    for tool in value.split(|c: char| c == ',' || strings::is_space(c)) {
-        if !tool.is_empty() && !tools.iter().any(|known| known == tool) {
-            tools.push(tool.to_owned());
+    for part in parts {
+        let name = part.split_once('(').map_or(part, |(name, _)| name);
+        let claude = CLAUDE_TOOLS.iter().find(|(claude, _)| *claude == name);
+        let ours = claude.map_or_else(|| vec![name], |(_, ours)| ours.to_vec());
+        for tool in ours {
+            if !tool.is_empty() && !tools.iter().any(|known| known == tool) {
+                tools.push(tool.to_owned());
+            }
         }
     }
     (!tools.is_empty()).then_some(tools)
@@ -176,7 +218,6 @@ pub fn parse_skill_file(
         ));
     }
 
-    let version = front.version.or(front.metadata_version);
     ParsedSkill {
         skill: Some(Skill {
             name: front.name,
@@ -185,10 +226,11 @@ pub fn parse_skill_file(
             directory: directory.to_owned(),
             source,
             trust,
-            version: version.filter(|version| !version.is_empty()),
+            version: front.version,
             argument_hint: front.argument_hint,
             compatibility: front.compatibility,
             allowed_tools: front.allowed_tools.as_deref().and_then(parse_allowed_tools),
+            user_only: front.user_only,
         }),
         body: Some(strings::trim(body).to_owned()),
         diagnostics,

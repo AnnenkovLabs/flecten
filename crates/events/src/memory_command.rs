@@ -12,8 +12,8 @@ use crate::page_command::trimmed_list;
 const MAX_REFERENCES: usize = 5024;
 
 str_enum!(
-    /// How much of a record the model saw.
-    MemoryLevel { Index = "index", Full = "full", Invalidated = "invalidated" }
+    /// How much of a record the model saw. A summarized one is gone but may be retold in a summary.
+    MemoryLevel { Index = "index", Full = "full", Invalidated = "invalidated", Summarized = "summarized" }
 );
 
 /// A record inside a message.

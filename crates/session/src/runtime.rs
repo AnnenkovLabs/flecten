@@ -23,6 +23,7 @@ use crate::connector_notice::ConnectorNotices;
 use crate::event_bus::EventBus;
 use crate::failure::session_retry_policy;
 use crate::jobs::{JobAudience, JobNotices};
+use crate::kept_terminals;
 use crate::parts::SessionParts;
 use crate::permission_intent::SessionPermissionIntent;
 use crate::persistence::SessionPersistence;
@@ -133,7 +134,16 @@ impl Runtime {
             runtime.emit(Event::new(&owner, kind));
         });
         let owner = me.clone();
-        let terminals = (parts.terminals)(options.terminal.clone());
+        let kept = options.session_id.as_deref().and_then(kept_terminals::take);
+        let terminals = match kept {
+            Some(kept) => {
+                if let Some(settings) = &options.terminal {
+                    kept.configure(settings.clone());
+                }
+                kept
+            }
+            None => (parts.terminals)(options.terminal.clone()),
+        };
         let audience = JobAudience {
             emit: emit.clone(),
             session_id: Arc::new(move || owner.upgrade()?.owner()),

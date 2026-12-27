@@ -251,14 +251,12 @@ fn plan<'a>(
             "Catalog changed. Reload and review this module again.",
         ));
     }
-    if installed.contains(name) {
-        return Err(Error::invalid(
-            "Module is already installed. Manage it in Installed.",
-        ));
-    }
+    // The module itself may be there in an older version.
+    let mut installed = installed.clone();
+    installed.remove(name);
     let mut plan = Plan {
         listings,
-        installed,
+        installed: &installed,
         ordered: IndexMap::new(),
         visiting: Vec::new(),
     };
@@ -370,11 +368,7 @@ mod tests {
                 .unwrap_err()
                 .starts_with("Catalog changed.")
         );
-        assert!(
-            names("a", &revision, &["a"])
-                .unwrap_err()
-                .contains("already installed")
-        );
+        assert_eq!(names("a", &revision, &["a", "b"]).unwrap(), ["c", "a"]);
 
         let broken = [
             listing("a", &["b"]),

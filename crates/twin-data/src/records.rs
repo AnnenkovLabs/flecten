@@ -47,6 +47,10 @@ pub(crate) struct Chat {
     pub is_summary: Option<bool>,
     pub agent_id: Option<String>,
     pub user_type: Option<String>,
+    pub is_compact_summary: Option<bool>,
+    pub is_visible_in_transcript_only: Option<bool>,
+    /// Who made the record, as `{"kind": "human"}` in newer versions of Claude Code.
+    pub origin: Option<Value>,
     #[serde(rename = "sourceToolAssistantUUID")]
     pub source_tool_assistant_uuid: Option<String>,
     pub synthetic: Option<bool>,
@@ -174,6 +178,7 @@ enum OwnEvent {
         continuation: Option<bool>,
         role: Option<String>,
         actor: Option<String>,
+        origin: Option<Value>,
     },
     #[serde(rename = "steer.applied")]
     Steer { text: String, actor: Option<String> },
@@ -195,8 +200,11 @@ pub(crate) fn own_words(value: &Value) -> Option<String> {
             continuation,
             role,
             actor,
+            origin,
         } => {
+            // A task of a line is written by its agent.
             let started_by_program = internal == Some(true)
+                || origin.as_ref().and_then(Value::as_str) == Some("lines")
                 || resumed == Some(true)
                 || continuation == Some(true)
                 || role.as_deref() == Some("worker");

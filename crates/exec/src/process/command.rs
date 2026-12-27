@@ -11,7 +11,13 @@ pub struct CommandLine {
     /// Windows hands the arguments over as they are: `cmd` parses its command string itself, and
     /// the usual escaping would turn quotes into literal bytes.
     pub verbatim: bool,
+    /// The text that the shell runs, for a shell that takes it from `SCRIPT_VARIABLE`.
+    pub script: Option<String>,
 }
+
+/// Holds the text of a command. Among the arguments every `pkill -f` would find it, and with it
+/// the shell that runs the `pkill`.
+pub(crate) const SCRIPT_VARIABLE: &str = "FLECTEN_COMMAND";
 
 impl CommandLine {
     pub fn new(program: impl Into<String>, args: Vec<String>) -> Self {
@@ -19,6 +25,7 @@ impl CommandLine {
             program: program.into(),
             args,
             verbatim: false,
+            script: None,
         }
     }
 
@@ -30,7 +37,13 @@ impl CommandLine {
             program: launcher.into(),
             args,
             verbatim: self.verbatim,
+            script: self.script,
         }
+    }
+
+    /// Goes into the environment of the process, after everything that clears or fills it.
+    pub fn script_variable(&self) -> Option<(&'static str, &str)> {
+        Some((SCRIPT_VARIABLE, self.script.as_deref()?))
     }
 
     /// The process to spawn, without a console window on Windows.

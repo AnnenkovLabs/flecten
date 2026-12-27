@@ -33,6 +33,8 @@ The project setting `sandboxes.subagents` does the same for every subagent that 
 - a sandbox that changed nothing disappears with its branch;
 - otherwise everything in it is committed on `flecten/<id>`, the sandbox stays, and the report of the child says how many files changed and how to bring them in (`git merge --squash flecten/<id>`).
 
+A file that the agent wrote itself (`write`, `edit`, `apply_patch`, `notebook_edit`) and that git ignores is a change too: the sandbox stays and cannot be removed without force. Such a file is on no branch and in no patch, so it is read in the worktree. What commands made in ignored folders, such as `node_modules` or build output, does not count.
+
 Parallel `task` calls therefore never write to the same files, and the parent decides what reaches the checkout.
 
 **A chat.** `sandboxes.create` cuts a sandbox and returns a `sessionId`; the first `run` with that id starts a chat whose agents read, write and run commands in the worktree. Subagents of such a chat work in the same folder, or in a sandbox cut from it when they are isolated. The history of the chat stays in the project, so it survives the removal of the worktree.
@@ -67,7 +69,7 @@ A worktree folder deleted by hand is noticed by `sandboxes.list`: the record is 
 
 A fresh worktree holds only tracked files. Two project files make it runnable:
 
-- `.worktreeinclude` lists, in `.gitignore` syntax, ignored files to copy from the checkout, such as `.env`. Only files that git ignores are copied; tracked files are already there, symlinks are never followed, and a copy uses copy-on-write where the file system has it. The file name and syntax are the ones Claude Code and Conductor use.
+- `.worktreeinclude` lists, in `.gitignore` syntax, ignored files to copy from the checkout, such as `.env`. Only files that git ignores are copied; tracked files are already there, symlinks are never followed, and a copy uses copy-on-write where the file system has it. The file name and syntax are the ones Claude Code and Conductor use. At most 2000 files and 256 MB are copied; `worktree_list` says how many were left out.
 - `.flecten/sandbox.json` names commands to run once in a new sandbox, in order:
 
 ```json
@@ -112,7 +114,7 @@ Blocks are taken from `4000` to `31999`: above common system ports and below the
 - **The base is a fixed commit.** A sandbox starts from what git has; uncommitted work of the user is neither copied nor stashed.
 - **One writer per repository.** Creating and removing worktrees and branches is serialized, so parallel sandboxes do not meet on a git lock; reads take no optional locks.
 - **A failing `post-checkout` hook does not cost the sandbox.** Git registers the worktree before the hook runs. Sandbox commits skip hooks and signing: hooks expect the dependencies of the checkout, and signing would prompt.
-- **Harness state is excluded once per repository.** `.flecten/` and `.flecten-scratch/` are added to `info/exclude` of the shared git directory, so state never reaches `git status` or a sandbox commit.
+- **Harness state is excluded once per repository.** When a project opens, the content of `.flecten/` and `.flecten-scratch/` are added to `info/exclude` of the shared git directory, except `skills`, `agents`, `modules` and `sandbox.json`, which people share. State such as transcripts and keys never reaches `git status` or a sandbox commit.
 
 ## Limits
 

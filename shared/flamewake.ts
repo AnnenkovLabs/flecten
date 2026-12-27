@@ -94,6 +94,8 @@ export const FlamewakeTellSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("level"), value: z.number() }),
   /** Words while the person speaks. Never stored. */
   z.object({ type: z.literal("heard"), firm: z.string(), loose: z.string(), done: z.boolean() }),
+  /** Speech recognition cannot keep up, the microphone was closed. Never stored. */
+  z.object({ type: z.literal("behind") }),
   z.object({
     type: z.literal("said"),
     id: z.number(),

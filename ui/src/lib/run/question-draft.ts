@@ -1,8 +1,36 @@
+import { z } from "zod";
 import type { QuestionAnswer, QuestionItem } from "../../../../shared/question";
 
 export interface QuestionDraft {
   selected: Record<string, string[]>;
   custom: Record<string, string>;
+}
+
+const savedSchema = z.object({
+  step: z.number().int().nonnegative(),
+  draft: z.object({
+    selected: z.record(z.string(), z.array(z.string())),
+    custom: z.record(z.string(), z.string()),
+  }),
+});
+const PREFIX = "flecten.question-draft.v1:";
+
+/** An answer not sent yet: it outlives a change of chat and a reload of the window. */
+export function saveQuestionDraft(key: string, step: number, draft: QuestionDraft): void {
+  try {
+    globalThis.sessionStorage?.setItem(PREFIX + key, JSON.stringify({ step, draft }));
+  } catch {}
+}
+
+export function savedQuestionDraft(
+  key: string,
+): { step: number; draft: QuestionDraft } | undefined {
+  try {
+    const raw = globalThis.sessionStorage?.getItem(PREFIX + key);
+    return raw ? savedSchema.parse(JSON.parse(raw)) : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export function isQuestionAnswered(draft: QuestionDraft, id: string): boolean {

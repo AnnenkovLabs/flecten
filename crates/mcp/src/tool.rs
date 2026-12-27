@@ -47,6 +47,11 @@ pub(crate) fn checked_input(tool: &McpToolDefinition, args: Value) -> Result<Jso
 
 fn parameters(tool: &McpToolDefinition) -> Option<JsonObject> {
     let mut schema = tool.input_schema.clone();
+    // Arguments are always an object, so `{}` or a lone `$ref` may leave the type out.
+    let shaped = ["type", "anyOf", "oneOf", "allOf"];
+    if !shaped.iter().any(|key| schema.contains_key(*key)) {
+        schema.insert("type".to_owned(), "object".into());
+    }
     if schema.get("type")? != "object" {
         return None;
     }
@@ -226,4 +231,24 @@ async fn attach_media(
         .ok_or_else(|| Error::invalid("MCP media requires session attachment storage"))?;
     output.attachments = Some(save(media).await?);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn listed(input_schema: Value) -> Option<Value> {
+        let tool = json!({"name": "t", "inputSchema": input_schema});
+        let tool = serde_json::from_value(tool).unwrap();
+        parameters(&tool).map(Value::Object)
+    }
+
+    #[test]
+    fn a_schema_without_a_type_is_an_object() {
+        assert_eq!(listed(json!({})), Some(json!({"type": "object"})));
+        let defs = json!({"$ref": "#/$defs/a", "$defs": {"a": {}}});
+        assert_eq!(listed(defs).unwrap()["type"], "object");
+        assert_eq!(listed(json!({"type": "string"})), None);
+        assert_eq!(listed(json!({"anyOf": []})), None);
+    }
 }

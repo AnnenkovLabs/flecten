@@ -1,6 +1,9 @@
 use std::sync::Arc;
 
+use fl_base::Abort;
 use fl_base::testing::temp_dir;
+use fl_checkpoints::CheckpointStore;
+use fl_ports::{CheckpointTarget, Checkpoints, RestoreOptions};
 use fl_tools_fs::{read_tool, write_tool};
 use serde_json::json;
 
@@ -14,18 +17,20 @@ async fn an_unread_or_changed_file_is_not_overwritten() {
     let write = write_tool(Arc::new(Quiet));
     let args = json!({"path": "a.txt", "content": "one\nthree\n"});
     let unread = run(&write, args.clone(), &context).await;
+    assert!(!unread.ok && unread.output.contains("two"), "{unread:?}");
     assert!(
         unread
             .error
-            .is_some_and(|e| e.starts_with("Read a.txt before"))
+            .is_some_and(|e| e.contains("was not read in this session"))
     );
-    run(&read_tool(false), json!({"path": "a.txt"}), &context).await;
+    // The refusal showed the file, so the same call goes through.
     let written = run(&write, args, &context).await;
     assert_eq!(written.output, "Wrote a.txt (10 bytes, +1 -1).");
     let bytes = std::fs::read(dir.join("a.txt")).expect("the file");
     assert_eq!(bytes, b"one\r\nthree\r\n");
     put(&dir, "a.txt", "other");
     let changed = run(&write, json!({"path": "a.txt", "content": "x"}), &context).await;
+    assert!(changed.output.contains("other"), "{changed:?}");
     assert!(
         changed
             .error
@@ -125,4 +130,28 @@ async fn a_link_never_leads_a_write_out_of_the_project() {
         std::fs::read_to_string(outside.join("own.txt")).expect("a file"),
         "own\n"
     );
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_write_through_a_link_changes_the_file_behind_it_and_can_be_undone() {
+    let dir = temp_dir();
+    put(&dir, "AGENTS.md", "old\n");
+    std::os::unix::fs::symlink("AGENTS.md", dir.join("CLAUDE.md")).expect("a link");
+    let mut context = context(&dir);
+    let store = Arc::new(CheckpointStore::new(&dir, None));
+    context.checkpoints = Some(store.clone());
+    run(&read_tool(false), json!({"path": "CLAUDE.md"}), &context).await;
+    let args = json!({"path": "CLAUDE.md", "content": "new\n"});
+    let written = run(&write_tool(Arc::new(Quiet)), args, &context).await;
+    let read = |name: &str| std::fs::read_to_string(dir.join(name)).expect("a file");
+    let is_link = || std::fs::read_link(dir.join("CLAUDE.md")).is_ok();
+    assert!(is_link() && read("AGENTS.md") == "new\n");
+
+    let data = written.data.expect("data");
+    let id = data["checkpointId"].as_str().expect("a checkpoint");
+    let options = RestoreOptions::default();
+    let restored = store.restore(id, CheckpointTarget::Before, options, Abort::new());
+    restored.await.expect("restored");
+    assert!(is_link() && read("AGENTS.md") == "old\n");
 }

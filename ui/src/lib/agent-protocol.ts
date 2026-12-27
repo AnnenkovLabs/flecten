@@ -232,6 +232,7 @@ type AgentLeafEvent =
         review?: import("../../../shared/review").ReviewReply;
         search?: unknown;
         replacement?: unknown;
+        drafts?: unknown;
         git?: unknown;
         requestId: string;
         ok: boolean;
@@ -254,6 +255,7 @@ type AgentLeafEvent =
           config: HarnessSettings;
           info: AgentInfo;
           subagentRoles?: { id: string; name: string; description: string }[];
+          subagentRoleIssues?: { source: string; message: string }[];
           terminalProfiles?: import("../../../shared/terminal").TerminalProfile[];
         };
         providers?: CatalogSummary[];
@@ -299,6 +301,8 @@ type AgentLeafEvent =
   | { type: "project.changed"; cwd: string; location?: string | null }
   | import("./run/projects.svelte").ProjectsChanged
   | { type: "session.open"; id: string }
+  /** The shell kept the window in its folder: files are unsaved. */
+  | { type: "project.blocked" }
   | { type: "line.open"; lineId: string; repo: string; number: number; comment: number }
   | { type: "mcp.link"; text: string };
 
@@ -397,6 +401,7 @@ export type AgentCommand =
       inlineImages?: import("../../../shared/inline-images").InlineImage[];
     }
   | { type: "queue.edit"; requestId: string; sessionId?: string; id: string; text: string }
+  | { type: "queue.hold"; requestId: string; sessionId?: string; id: string; held: boolean }
   | { type: "queue.remove"; requestId: string; sessionId?: string; id: string }
   | { type: "queue.send"; requestId: string; sessionId?: string; id: string }
   | {
@@ -456,6 +461,8 @@ export type AgentCommand =
       files?: Array<{ path: string; expectedHash: string; count: number }>;
     }
   | { type: "files.list"; requestId: string }
+  | { type: "files.draft"; requestId: string; path: string; text?: string; hash?: string }
+  | { type: "files.drafts"; requestId: string }
   | { type: "files.read"; requestId: string; path: string }
   | import("../../../shared/file-preview").FilesSqliteCommand
   | { type: "files.write"; requestId: string; path: string; text: string; expectedHash: string }

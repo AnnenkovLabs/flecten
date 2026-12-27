@@ -10,6 +10,7 @@ mod request;
 use std::sync::Arc;
 
 use fl_agent_context::LoopOptions;
+use fl_base::strings::trim;
 use fl_base::{BoxFuture, Result};
 use fl_events::event::RetryFailureKind;
 use fl_events::event::{MessageDisplay, UsageSource};
@@ -36,8 +37,18 @@ pub struct AnswerProgress {
     pub usage: Usage,
     /// The last attempt showed a part of its answer.
     pub has_shown: bool,
+    /// The part of the answer of a failed attempt that is still on screen.
+    pub(crate) partial: Option<PartialAnswer>,
     /// The memory the events already told about.
     pub announced: Option<Message>,
+}
+
+/// An answer that did not arrive whole.
+#[derive(Debug, Clone)]
+pub(crate) struct PartialAnswer {
+    pub message: AssistantMessage,
+    /// The answer as the user reads it, when the run is translated.
+    pub display: Option<MessageDisplay>,
 }
 
 /// One request.
@@ -77,6 +88,7 @@ pub fn stream_answer<'a>(
         let frames = DeltaFrames::new(base.emit.clone());
         let emit = frames.sink();
         progress.has_shown = false;
+        progress.partial = None;
         let repair = call.repair.as_ref();
         let prepared = request::prepare(options, repair, &mut progress.announced, &emit).await?;
         let speculative = call
@@ -128,6 +140,18 @@ pub fn stream_answer<'a>(
         presentation.cancel().await;
         frames.flush();
         progress.has_shown = frames.has_shown();
+        if outcome.is_err() && !trim(&reading.text).is_empty() {
+            progress.partial = Some(PartialAnswer {
+                display: presentation.shown(),
+                message: AssistantMessage {
+                    working_language: base.language.as_ref().map(|_| WorkingLanguage::English),
+                    content: std::mem::take(&mut reading.text),
+                    reasoning: std::mem::take(&mut reading.reasoning),
+                    tool_calls: Vec::new(),
+                    provider_data: None,
+                },
+            });
+        }
         let repetition = outcome?;
 
         let is_cut = repetition.is_some() || reading.stop == StopReason::MaxTokens;

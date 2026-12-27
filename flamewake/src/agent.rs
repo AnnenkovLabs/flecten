@@ -19,9 +19,11 @@ type View = (Look, Option<[i32; 4]>);
 pub enum Event {
     Line(String, String, String), Erase(String, Instant), Ask(Ask), Body(BodyEvent), Heard(Heard), Done(Done),
     Picture(u64, Option<(Pic, Vec<Window>, View)>), Ahead(Pic), Piece(u64, Out), End(u64, Result<(), head::Error>),
-    Watched(Instant, Result<String, head::Error>), Checked(String, Result<(), String>, bool),
+    Watched(Instant, Result<String, head::Error>),
+    /// What was checked, the result, whether it was a fix, and for the key the session of the head that was asked.
+    Checked(String, Result<(), String>, bool, Option<String>),
     Next(u64), Home(u64),
-    Study(News), Studied(Result<(), Result<Word, String>>),
+    Blind, Study(News), Studied(Result<(), Result<Word, String>>),
 }
 
 struct Desk { body: Rc<Body>, pen: Pen, hands: Hands, shortcuts: String }
@@ -31,6 +33,8 @@ struct Agent {
     /// Notes, projects and lines as the running task first saw them: a change there makes the whole past be read again uncached.
     about: OnceCell<String>,
     desk: Option<Desk>, ears: Option<Ears>, head: Option<Rc<Head>>, needs: String,
+    /// The key before the one that is being checked.
+    old_key: Option<String>,
 }
 
 impl Agent {
@@ -44,13 +48,15 @@ impl Agent {
             spawn(async move { head.warm().await }).detach();
         }
         // Without a model there is nothing to do on the desktop, and only the page can ask for one.
-        if self.desk.is_none() && self.head.is_some() && body::needs().iter().all(|(_, ok)| *ok) {
+        // A settings file that cannot be read may name programs to hide: no pictures until it can.
+        if self.desk.is_none() && self.head.is_some() && s.unread.is_none() && body::needs().iter().all(|(_, ok)| *ok) {
             let (send, mut recv) = unbounded();
             match Body::start(send).await.and_then(|b| b.glass().map(|g| (Rc::new(b), g))) {
                 Ok((body, glass)) => {
                     let tx = self.tx.clone();
                     spawn(async move { while let Some(b) = recv.next().await { let _ = tx.unbounded_send(Event::Body(b)); } }).detach();
-                    let pen = Pen::new(glass, s.lang, s.calm);
+                    let tx = self.tx.clone();
+                    let pen = Pen::new(glass, s.lang, s.calm, move || { let _ = tx.unbounded_send(Event::Blind); });
                     let hands = Hands::start(body.clone(), pen.clone(), self.room.clone(), self.done.clone());
                     hands.home(self.home);
                     self.desk = Some(Desk { shortcuts: body.shortcuts().await, body, pen, hands });
@@ -58,7 +64,7 @@ impl Agent {
                 Err(e) => self.needs = e,
             }
         }
-        if let Some(d) = &self.desk { d.hands.sees(self.head.clone(), s.private.clone()) }
+        if let Some(d) = &self.desk { d.hands.sees(self.head.clone(), s.private.clone(), s.lang) }
         if self.desk.is_none() && self.head.is_some() && self.needs.is_empty() { self.needs = self.say(Word::NoHands) }
         if let Some(d) = &self.desk { d.body.talk_key(&s.talk_key); d.pen.calm(s.calm); d.pen.lang(s.lang) }
         let lang = json!(s.lang);
@@ -178,6 +184,9 @@ impl Turn {
     }
 }
 
+/// Windows lists nameless windows only so that they can be hidden.
+pub fn listed(w: &Window) -> bool { !cfg!(windows) || !w.title.is_empty() }
+
 pub async fn picture(body: Rc<Body>, mut view: View, private: Vec<String>, cross: Option<(f64, f64)>) -> Option<(Pic, Vec<Window>, View)> {
     let mut frame = body.look(view.0).await;
     if matches!(frame, Err(Refused::Gone)) && view.0 != Look::Screen {
@@ -185,10 +194,18 @@ pub async fn picture(body: Rc<Body>, mut view: View, private: Vec<String>, cross
         frame = body.look(view.0).await;
     }
     let frame = frame.ok()?;
-    let mut windows = body.windows().await;
-    let masks: Vec<_> = windows.iter_mut().filter(|w| private.contains(&w.app.to_lowercase()))
+    // Without the list nothing could be hidden: then there is no picture at all.
+    let mut windows = body.windows().await.ok()?;
+    let seen: Vec<_> = windows.iter().filter(|w| listed(w)).cloned().collect();
+    let private: Vec<_> = private.iter().map(|p| p.trim().to_lowercase()).filter(|p| !p.is_empty()).collect();
+    // A window whose program is not known may be a hidden one.
+    let hidden = |w: &Window| private.contains(&w.app.to_lowercase()) || w.app.is_empty() && !w.title.is_empty() && !private.is_empty();
+    let masks: Vec<_> = windows.iter_mut().filter(|w| hidden(w))
         .map(|w| { w.title = "private".into(); if view.0 == Look::Window(w.id) { frame.area } else { w.rect } }).collect();
-    Some((Pic::new(&frame, view.1, &masks, cross), windows, view))
+    windows.retain(listed);
+    let mut pic = Pic::new(&frame, view.1, &masks, cross);
+    pic.windows = seen;
+    Some((pic, windows, view))
 }
 
 async fn watch(w: &Wait, start: Instant, body: Rc<Body>) -> String {
@@ -220,7 +237,7 @@ fn next_line(queue: &mut VecDeque<(String, String, String)>, running: bool, spea
 pub async fn run(settings: Settings, room: Room, tx: Tx, mut rx: UnboundedReceiver<Event>) {
     let (done, mut results) = unbounded();
     let mut a = Agent { room: room.clone(), tx: tx.clone(), settings, done, tape: Tape::open(true),
-        projects: vec![], lines: vec![], home: false, about: OnceCell::new(), desk: None, ears: None, head: None, needs: String::new() };
+        projects: vec![], lines: vec![], home: false, about: OnceCell::new(), desk: None, ears: None, head: None, needs: String::new(), old_key: None };
     let mut tasks = VecDeque::new();
     let mut active = None::<(String, String)>;
     let mut passed = HashMap::<String, String>::new();
@@ -231,7 +248,7 @@ pub async fn run(settings: Settings, room: Room, tx: Tx, mut rx: UnboundedReceiv
     let mut watchers: Vec<Watch> = vec![];
     let mut timers: HashMap<String, (Instant, Task)> = HashMap::new();
     let mut view = (Look::Screen, None); let (mut previous, mut same, mut failures) = (None, 0, 0);
-    let (mut listening, mut locked, mut discard) = (false, false, false);
+    let (mut listening, mut locked) = (false, false);
     let (mut status, mut spent, mut awake) = (None, -1., false);
     let mut cooldown = Instant::now();
     // When the phrase that is being heard began. Only the overlay and the lines care: the work never waits for the user to finish.
@@ -274,6 +291,7 @@ pub async fn run(settings: Settings, room: Room, tx: Tx, mut rx: UnboundedReceiv
             }
             Event::Ask(Ask::Home { on }) => { a.home = on; if let Some(d) = desk { d.hands.home(on) } }
             Event::Ask(Ask::Flecten { lines, projects }) => { a.lines = lines; a.projects = projects; a.expect() }
+            Event::Ask(Ask::CancelDownload) => setup::cancel_download(),
             Event::Ask(ask @ (Ask::Thought { .. } | Ask::ThoughtEnd { .. })) => {
                 if let Some(head) = &a.head { head.thought(ask) }
             }
@@ -299,8 +317,18 @@ pub async fn run(settings: Settings, room: Room, tx: Tx, mut rx: UnboundedReceiv
             }
             Event::Ask(Ask::Check { what }) => crate::check(what, false, a.settings.lang, h, room.clone(), tx.clone()),
             Event::Ask(Ask::Fix { what }) => crate::check(what, true, a.settings.lang, h, room.clone(), tx.clone()),
-            Event::Checked(what, result, fix) => {
-                if what == "key" { a.needs = result.clone().err().unwrap_or_default() }
+            // A late answer about a key or a model that was replaced says nothing about the one in use.
+            Event::Checked(what, result, fix, asked) if what != "key" || asked.as_deref() == a.head.as_ref().map(|h| h.session()) => {
+                if what == "key" {
+                    a.needs = result.clone().err().unwrap_or_default();
+                    // A key that does not work must not take away the one that did.
+                    if let Some(old) = a.old_key.take() && result.is_err() {
+                        a.settings.key = old;
+                        let failed = a.head.take();
+                        a.complete().await;
+                        if let (Some(failed), Some(head)) = (failed, &a.head) { head.keep_spent(&failed) }
+                    }
+                }
                 if fix && result.is_ok() { a.needs.clear(); a.complete().await; status = None }
                 room.tell(Tell::Check { what, ok: result.is_ok(), text: result.err().unwrap_or_else(|| "Ready.".into()), progress: 1. });
             }
@@ -332,7 +360,12 @@ pub async fn run(settings: Settings, room: Room, tx: Tx, mut rx: UnboundedReceiv
                 }
             }
             Event::Ask(Ask::Set { name, value }) => {
+                let key = a.settings.key.clone();
                 let result = a.settings.set(&name, &value);
+                if name == "key" && result.is_ok() && !a.settings.key.is_empty() && a.settings.key != key {
+                    // Two changes in a row go back to the last one that was not refused.
+                    a.old_key = a.old_key.take().or((!key.is_empty()).then_some(key));
+                }
                 if let Err(e) = result { a.needs = e } else {
                     if name == "usd_per_hour" { spent = -1. }
                     let old = if matches!(name.as_str(), "key" | "model") { a.head.take() } else { None };
@@ -342,10 +375,19 @@ pub async fn run(settings: Settings, room: Room, tx: Tx, mut rx: UnboundedReceiv
                     a.complete().await; status = None;
                     if let (Some(old), Some(head)) = (old, &a.head) { head.keep_spent(&old) }
                     if matches!(name.as_str(), "key" | "model") { crate::check("key".into(), false, a.settings.lang, a.head.clone(), room.clone(), tx.clone()) }
-                    crate::hello(&room, &a.settings);
+                }
+                // Also after a refusal: the page already shows the new value.
+                crate::hello(&room, &a.settings);
+            }
+            Event::Blind => a.needs = a.say(Word::Blind),
+            Event::Body(BodyEvent::Locked(on)) => {
+                locked = on;
+                if on {
+                    stop = Some("The screen is locked.");
+                    listening = false;
+                    if let Some(e) = &a.ears { let _ = e.listen(false); }
                 }
             }
-            Event::Body(BodyEvent::Locked(on)) => { locked = on; if on { stop = Some("The screen is locked.") } }
             Event::Body(BodyEvent::Lost) => {
                 room.tell(Tell::State { state:"needs", text: a.say(Word::Lost) });
                 room.show();
@@ -354,12 +396,13 @@ pub async fn run(settings: Settings, room: Room, tx: Tx, mut rx: UnboundedReceiv
             Event::Ask(Ask::Quit) => stop = Some("Flamewake was turned off."),
             Event::Ask(Ask::Clear | Ask::Stop) | Event::Body(BodyEvent::Stop) => stop = Some("The user stopped it."),
             Event::Ask(Ask::Talk { on }) | Event::Body(BodyEvent::Talk(on)) => {
-                if on { discard = false }
+                // Nothing is heard behind a locked screen.
+                let on = on && !locked;
                 match a.ears.as_ref().ok_or_else(|| a.say(Word::NoEars)).and_then(|e| e.listen(on)) {
                     Ok(()) => {
                         listening = on;
                         if let Some(d) = desk {
-                            if on && turn.is_none() && !going && !locked && spent < a.settings.usd_per_hour {
+                            if on && turn.is_none() && !going && spent < a.settings.usd_per_hour {
                                 let (tx, body, private) = (tx.clone(), d.body.clone(), a.settings.private.clone());
                                 spawn(async move {
                                     if let Some((pic, ..)) = picture(body, (Look::Screen, None), private, None).await { let _ = tx.unbounded_send(Event::Ahead(pic)); }
@@ -371,15 +414,37 @@ pub async fn run(settings: Settings, room: Room, tx: Tx, mut rx: UnboundedReceiv
                 }
             }
             Event::Heard(Heard::Failed(e)) => { a.needs = format!("{} ({e})", a.say(Word::NoMic)); listening = false; a.ears = None; stop = Some("The microphone failed.") }
+            // The microphone is gone, the models stay: the next press of the talk key opens one again.
+            Event::Heard(Heard::Lost(e)) => {
+                if let Some(ears) = &a.ears { let _ = ears.listen(false); }
+                listening = false;
+                let text = format!("{} ({e})", a.say(Word::NoMic));
+                if let Some(d) = desk { d.pen.brief("mic", &text) }
+                room.tell(Tell::Answer { said, text });
+            }
+            // The microphone closes, and what was said until now is still recognized.
+            Event::Heard(Heard::Behind) => {
+                if let Some(ears) = &a.ears { let _ = ears.listen(false); }
+                listening = false;
+                if let Some(d) = desk { d.pen.brief("mic", &a.say(Word::Behind)) }
+                room.tell(Tell::Behind);
+            }
+            Event::Heard(Heard::Silent) => {
+                let text = a.say(Word::MicSilent);
+                if let Some(d) = desk { d.pen.brief("mic", &text) }
+                room.tell(Tell::Answer { said, text });
+            }
             Event::Heard(Heard::Level(value)) => {
                 if let Some(d) = desk { d.pen.level(value) }
                 room.tell(Tell::Level { value });
             }
             Event::Heard(heard) => {
-                let done = matches!(heard, Heard::Final(_));
-                let (firm, loose) = match heard {
-                    Heard::Final(text) => (text, String::new()), Heard::Partial { firm, loose } => (firm, loose), _ => unreachable!(),
+                let done = matches!(heard, Heard::Final(..));
+                let (firm, loose, stamp) = match heard {
+                    Heard::Final(text, stamp) => (text, String::new(), stamp), Heard::Partial { firm, loose, stamp } => (firm, loose, stamp), _ => unreachable!(),
                 };
+                // Said before a stop: shown as it was heard, but no work comes of it.
+                let discard = a.ears.as_ref().is_some_and(|e| e.forgotten(stamp));
                 let text = format!("{firm}{loose}");
                 if let Some(d) = desk {
                     d.pen.heard(&firm, &loose, done);
@@ -392,7 +457,6 @@ pub async fn run(settings: Settings, room: Room, tx: Tx, mut rx: UnboundedReceiv
                 if done {
                     if !discard && !text.is_empty() { words = Some(("task", text, phrase.unwrap_or(now))) }
                     phrase = None;
-                    discard = false;
                 } else if text.is_empty() { phrase = None } else if !discard { phrase.get_or_insert(now); }
             }
             Event::Ask(Ask::Say { text }) => words = Some(("typed", text, now)),
@@ -437,6 +501,7 @@ pub async fn run(settings: Settings, room: Room, tx: Tx, mut rx: UnboundedReceiv
                 }
             }
             Event::Piece(v, Out::Text(text)) if v == version => turn.as_mut().unwrap().text.push_str(&text),
+            Event::Piece(v, Out::Again) if v == version => turn.as_mut().unwrap().text.clear(),
             Event::Piece(v, Out::Part(part)) if v == version && sorted(&turn.as_ref().unwrap().text).0 != "aside" => {
                 let t = turn.as_mut().unwrap();
                 t.words(&mut a);
@@ -461,9 +526,10 @@ pub async fn run(settings: Settings, room: Room, tx: Tx, mut rx: UnboundedReceiv
                         t.again = true;
                         if let Some(c) = t.calls.iter_mut().find(|c| c.call == call) {
                             (c.result, c.state) = (format!("error: {why}"), "failed");
-                            d.hands.push(v, Part::Close { call }, pic.clone());
+                            d.hands.push(v, Part::Bad { call, why }, pic.clone());
                             continue
                         }
+                        d.hands.push(v, Part::Bad { call, why: why.clone() }, pic.clone());
                         (call, "bad", "{}".into(), format!("error: {why}"))
                     }
                     Part::Show(s) => {
@@ -530,12 +596,14 @@ pub async fn run(settings: Settings, room: Room, tx: Tx, mut rx: UnboundedReceiv
         let limit = a.settings.usd_per_hour;
         if ready || hour != spent { room.tell(Tell::Spent { hour, limit }); spent = hour }
         if stop.is_none() && hour >= limit && (turn.is_some() || going || active.is_some() || !watchers.is_empty()) { stop = Some("The spending limit was reached.") }
+        let mut why = None;
         if let Some(e) = failure {
             failures += 1;
             let refused = e.refused;
             let e = if let Some(word) = refused { a.say(word) } else { format!("{} ({e})", a.say(Word::Offline)) };
             if failures >= 2 || refused.is_some() { a.needs = e.clone() }
             if let Some(d) = &a.desk { d.pen.show("error", ShowKind::Text, &[], &e) }
+            why = Some(e.clone());
             room.tell(Tell::Answer { said, text:e });
             cooldown = Instant::now() + Duration::from_secs(5);
             stop = Some("The request failed.");
@@ -569,7 +637,7 @@ pub async fn run(settings: Settings, room: Room, tx: Tx, mut rx: UnboundedReceiv
                 news = false;
                 if let Some((task, _)) = active.take() {
                     let reason = stop.unwrap_or("The user gave Flamewake something else to do.");
-                    room.tell(Tell::Finished { task, ok: false, text: reason.into() });
+                    room.tell(Tell::Finished { task, ok: false, text: why.unwrap_or_else(|| reason.into()) });
                 }
             }
             if quit {
@@ -577,6 +645,7 @@ pub async fn run(settings: Settings, room: Room, tx: Tx, mut rx: UnboundedReceiv
                     room.tell(Tell::Finished { task, ok: false, text: "Flamewake was turned off.".into() });
                 }
                 a.tape.end();
+                setup::cancel_download();
                 // The drawing thread uses the graphics driver, which the end of the process unloads.
                 if let Some(d) = &a.desk { d.pen.end() }
                 return
@@ -585,7 +654,7 @@ pub async fn run(settings: Settings, room: Room, tx: Tx, mut rx: UnboundedReceiv
                 watchers.clear();
                 if user_stop {
                     // The key is up: what is still being recognized was said before the stop.
-                    discard = !listening || phrase.is_some();
+                    if (!listening || phrase.is_some()) && let Some(e) = &a.ears { e.forget() }
                     phrase = None; timers.clear();
                     if let Some(d) = &a.desk { d.pen.snuff() }
                     if studying.take().is_some() { let _ = tx.unbounded_send(Event::Studied(Ok(()))); }
@@ -621,13 +690,15 @@ pub async fn run(settings: Settings, room: Room, tx: Tx, mut rx: UnboundedReceiv
                 a.tape.answer(said, &reply, &room);
                 if let Some((_, answer)) = &mut active { answer.clone_from(&reply) }
                 if !a.home && let Some(d) = &a.desk {
-                    let pen = d.pen.clone();
-                    pen.show("answer", ShowKind::Text, &[], &reply);
-                    spawn(async move { sleep(Duration::from_millis(4000 + 60 * reply.chars().count() as u64)).await; pen.erase("answer") }).detach();
+                    d.pen.brief("answer", &reply);
                 }
             }
             let again = t.again || unfinished || (news && watchers.is_empty());
             going = again;
+            // A model that said and did nothing has not done the task of a line: "Done." would be false.
+            if !again && watchers.is_empty() && t.text.trim().is_empty() && t.calls.is_empty() && let Some((task, _)) = active.take() {
+                room.tell(Tell::Finished { task, ok: false, text: "The model gave no answer.".into() });
+            }
             t.save(&mut a);
             if a.head.as_ref().unwrap().prompt_tokens() > 40000 { a.tape.shrink() }
             let tx = tx.clone();
@@ -642,7 +713,8 @@ pub async fn run(settings: Settings, room: Room, tx: Tx, mut rx: UnboundedReceiv
         }
         if !busy { a.about.take(); }
         if busy != awake { if let Some(d) = &a.desk { d.body.awake(busy) } awake = busy }
-        let current = if a.head.is_none() { Status::Needs(a.say(Word::NoKey)) }
+        let current = if let Some(why) = &a.settings.unread { Status::Needs(format!("{} ({why})", a.say(Word::NoSettings))) }
+            else if a.head.is_none() { Status::Needs(a.say(Word::NoKey)) }
             else if hour >= limit { Status::Needs(a.say(Word::Limit)) }
             else if !a.needs.is_empty() { Status::Needs(a.needs.clone()) }
             else if turn.as_ref().is_some_and(|t| t.calls.iter().any(|c| c.args.is_empty())) { Status::Working }

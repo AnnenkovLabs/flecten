@@ -27,6 +27,31 @@ const EVERYDAY_LENSES: [&str; 5] = [
     "tests",
 ];
 const FINDING_LIMIT: usize = 30;
+const COVERAGE_LIMIT: usize = 20;
+
+/// What the run did not look at, and what it noted on the way.
+fn coverage_text(run: &ReviewRun) -> Vec<String> {
+    let coverage = &run.coverage;
+    let mut lines = Vec::new();
+    if coverage.unreviewed_count > 0 {
+        lines.push(format!("## Files not read ({})", coverage.unreviewed_count));
+        let listed = coverage.unreviewed.iter().take(COVERAGE_LIMIT);
+        lines.extend(listed.map(|path| format!("- {path}")));
+    }
+    if coverage.skipped_count > 0 {
+        lines.push(format!("## Files skipped ({})", coverage.skipped_count));
+        let listed = coverage.skipped.iter().take(COVERAGE_LIMIT);
+        lines.extend(listed.map(|item| format!("- {}: {}", item.path, item.reason.as_str())));
+    }
+    if !run.notes.is_empty() {
+        lines.push("## Notes of the run".to_owned());
+        lines.extend(run.notes.iter().map(|note| match note.detail.as_deref() {
+            Some(detail) => format!("- {}: {detail}", note.code.as_str()),
+            None => format!("- {}", note.code.as_str()),
+        }));
+    }
+    lines
+}
 
 fn run_text(run: &ReviewRun) -> String {
     let open: Vec<_> = run
@@ -64,6 +89,7 @@ fn run_text(run: &ReviewRun) -> String {
         lines.push("Parts were not reviewed, so this run cannot count as clean.".to_owned());
     }
     lines.extend(run.summary.clone().filter(|summary| !summary.is_empty()));
+    lines.extend(coverage_text(run));
     lines.push(format!("## Open findings ({})", open.len()));
     lines.extend(open.iter().take(FINDING_LIMIT).map(|finding| {
         let suggestion = finding

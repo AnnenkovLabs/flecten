@@ -14,13 +14,16 @@ static CLIENT: LazyLock<Result<reqwest::Client, String>> = LazyLock::new(|| {
     // part of the program installed a provider first.
     #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
-    reqwest::Client::builder()
-        // A redirect could carry the headers of the hook to another address.
-        .redirect(reqwest::redirect::Policy::custom(|attempt| {
+    // A redirect could carry the headers of the hook to another address.
+    let mut client =
+        reqwest::Client::builder().redirect(reqwest::redirect::Policy::custom(|attempt| {
             attempt.error("unexpected redirect")
-        }))
-        .build()
-        .map_err(describe)
+        }));
+    // A hook may listen on this computer.
+    if let Some(choose) = fl_config::system_proxy() {
+        client = client.proxy(reqwest::Proxy::custom(move |url| choose(url.as_str())));
+    }
+    client.build().map_err(describe)
 });
 
 fn describe(error: reqwest::Error) -> String {

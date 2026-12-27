@@ -1,16 +1,24 @@
 //! How the work of a sandbox leaves it: as commits on its branch and as one patch.
 
 use std::path::Path;
+use std::time::Duration;
 
 use fl_base::{Abort, BoxFuture, Result};
 
 use super::git::{GitOptions, Repo, git, must_git, repositories, tail};
 use super::worktree::Worktree;
 
+/// Longest the staging or the commit of a sandbox may take: a large tree needs minutes.
+const COMMIT_TIMEOUT: Duration = Duration::from_secs(10 * 60);
+
 /// Commits everything in the sandbox on its branch. False when there was nothing to commit.
 pub fn commit_worktree<'a>(tree: &'a Worktree, message: &'a str) -> BoxFuture<'a, Result<bool>> {
     Box::pin(async move {
-        must_git(&tree.path, &["add", "--all"], GitOptions::default()).await?;
+        let slow = GitOptions {
+            timeout: Some(COMMIT_TIMEOUT),
+            ..GitOptions::default()
+        };
+        must_git(&tree.path, &["add", "--all"], slow.clone()).await?;
         let args = ["diff", "--cached", "--quiet"];
         if git(&tree.path, &args, GitOptions::default()).await.ok {
             return Ok(false);
@@ -29,13 +37,37 @@ pub fn commit_worktree<'a>(tree: &'a Worktree, message: &'a str) -> BoxFuture<'a
         // Hooks of the checkout expect its dependencies and a signature would ask for a password.
         args.extend(["-c", "commit.gpgsign=false", "commit"]);
         args.extend(["--no-verify", "--quiet", "-m", message]);
-        must_git(&tree.path, &args, GitOptions::default()).await?;
+        must_git(&tree.path, &args, slow).await?;
         Ok(true)
     })
 }
 
 /// Every committed change of the sandbox as one patch against its base, in the bytes of its files.
 pub fn sandbox_patch(tree: &Worktree) -> BoxFuture<'_, Result<Vec<u8>>> {
+    diff(&tree.path, &tree.base, "HEAD")
+}
+
+/// What `apply` still has to bring: all of it, or what came after `applied` while the checkout
+/// still holds the earlier part.
+pub(super) async fn unapplied_patch(
+    repo: &Repo,
+    tree: &Worktree,
+    applied: Option<&str>,
+) -> Result<Vec<u8>> {
+    if let Some(applied) = applied {
+        let options = GitOptions {
+            input: Some(diff(&tree.path, &tree.base, applied).await?),
+            ..GitOptions::default()
+        };
+        let args = ["apply", "--reverse", "--check", "--whitespace=nowarn", "-"];
+        if git(&repo.top, &args, options).await.ok {
+            return diff(&tree.path, applied, "HEAD").await;
+        }
+    }
+    sandbox_patch(tree).await
+}
+
+fn diff<'a>(path: &'a Path, from: &'a str, to: &'a str) -> BoxFuture<'a, Result<Vec<u8>>> {
     Box::pin(async move {
         // Settings of the person can color a patch, drop its prefixes or convert the files in it.
         let args = [
@@ -47,10 +79,10 @@ pub fn sandbox_patch(tree: &Worktree) -> BoxFuture<'_, Result<Vec<u8>>> {
             "--no-textconv",
             "--src-prefix=a/",
             "--dst-prefix=b/",
-            &tree.base,
-            "HEAD",
+            from,
+            to,
         ];
-        let patch = must_git(&tree.path, &args, GitOptions::default()).await?;
+        let patch = must_git(path, &args, GitOptions::default()).await?;
         Ok(patch.stdout)
     })
 }

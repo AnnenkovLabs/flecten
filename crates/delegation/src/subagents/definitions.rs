@@ -28,34 +28,75 @@ pub fn generic_result_schema() -> Value {
         .expect("a schema of the repository")
 }
 
-/// Reads `<name>.md` and `<name>.json` from each folder, sorted by path. A wrong file is an error
-/// that names it. Blocks.
-pub fn load_subagent_definitions(directories: &[PathBuf]) -> Result<Vec<SubagentSpec>> {
-    let mut specs = Vec::new();
-    let mut seen: HashMap<String, String> = HashMap::new();
-    for directory in directories {
-        for (path, stem) in files_in(directory)? {
-            let shown = path.display().to_string();
-            let spec = read_definition(&path).map_err(|reason| invalid(&path, &reason))?;
-            if spec.id != stem {
-                let reason = format!("name \"{}\" must match file name \"{stem}\"", spec.id);
-                return Err(invalid(&path, &reason));
-            }
-            if let Some(previous) = seen.insert(stem, shown.clone()) {
-                return Err(duplicate_definition(&spec.id, &previous, &shown));
-            }
-            specs.push(spec);
-        }
-    }
-    Ok(specs)
+/// A definition file that cannot be used, and why.
+#[derive(Debug, Clone)]
+pub struct BrokenDefinition {
+    /// The kind it would define.
+    pub id: String,
+    pub path: String,
+    pub message: String,
 }
 
-fn invalid(path: &Path, reason: &str) -> Error {
-    Error::invalid(format!("subagent definition {}: {reason}", path.display()))
+impl BrokenDefinition {
+    fn new(id: &str, path: &Path, reason: &str) -> Self {
+        let path = path.display().to_string();
+        Self {
+            id: id.to_owned(),
+            message: format!("subagent definition {path}: {reason}"),
+            path,
+        }
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct Definitions {
+    pub specs: Vec<SubagentSpec>,
+    pub broken: Vec<BrokenDefinition>,
+}
+
+/// Reads `<name>.md` and `<name>.json` from each folder, sorted by path. A wrong file is set aside
+/// with its reason, so that it costs its own kind and nothing else. Blocks.
+pub fn load_subagent_definitions(directories: &[PathBuf]) -> Result<Definitions> {
+    let mut found = Definitions::default();
+    let mut seen: HashMap<String, String> = HashMap::new();
+    for directory in directories {
+        for (path, stem) in files_in(directory, &mut found.broken)? {
+            let shown = path.display().to_string();
+            let spec = match read_definition(&path) {
+                Ok(spec) if spec.id == stem => spec,
+                Ok(spec) => {
+                    let reason = format!("name \"{}\" must match file name \"{stem}\"", spec.id);
+                    let broken = BrokenDefinition::new(&stem, &path, &reason);
+                    found.broken.push(broken);
+                    continue;
+                }
+                Err(reason) => {
+                    let broken = BrokenDefinition::new(&stem, &path, &reason);
+                    found.broken.push(broken);
+                    continue;
+                }
+            };
+            if let Some(previous) = seen.get(&stem) {
+                let message = duplicate_definition(&stem, previous, &shown).message;
+                found.broken.push(BrokenDefinition {
+                    id: stem,
+                    path: shown,
+                    message,
+                });
+                continue;
+            }
+            seen.insert(stem, shown);
+            found.specs.push(spec);
+        }
+    }
+    Ok(found)
 }
 
 /// The definition files of a folder with their names. Other files are left alone.
-fn files_in(directory: &Path) -> Result<Vec<(PathBuf, String)>> {
+fn files_in(
+    directory: &Path,
+    broken: &mut Vec<BrokenDefinition>,
+) -> Result<Vec<(PathBuf, String)>> {
     let root = resolve(directory);
     let entries = match fs::read_dir(&root) {
         Ok(entries) => entries,
@@ -75,11 +116,13 @@ fn files_in(directory: &Path) -> Result<Vec<(PathBuf, String)>> {
             .metadata()
             .map_err(|error| Error::file("read", &path, error))?;
         if !info.is_file() {
-            return Err(invalid(&path, "must be a regular file"));
+            broken.push(BrokenDefinition::new(stem, &path, "must be a regular file"));
+            continue;
         }
         if info.len() > MAX_SUBAGENT_DEFINITION_BYTES {
             let reason = format!("exceeds {MAX_SUBAGENT_DEFINITION_BYTES} bytes");
-            return Err(invalid(&path, &reason));
+            broken.push(BrokenDefinition::new(stem, &path, &reason));
+            continue;
         }
         files.push((path, stem.to_owned()));
     }
@@ -168,6 +211,7 @@ fn budget(value: &Value) -> SubagentBudget {
         max_turns: count("maxTurns"),
         max_tokens: count("maxTokens"),
         max_cost: value["maxCost"].as_f64(),
+        max_wall_clock_ms: None,
     }
 }
 

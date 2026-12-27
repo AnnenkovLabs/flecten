@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use fl_base::fs::{EntryKind, read_bounded, read_dir_sorted};
+use fl_base::paths::canonical_existing_path;
 use fl_base::{BoxFuture, paths, strings, task};
 use fl_config::SkillSourceId;
 use fl_proto::skills::SkillTrust;
@@ -114,6 +115,38 @@ fn read_skill(
     parsed.skill
 }
 
+/// The folders directly in `directory` that may hold skills, links to folders included.
+fn folders(directory: &Path) -> fl_base::Result<Vec<PathBuf>> {
+    let entries = read_dir_sorted(directory)?.into_iter().filter(|entry| {
+        let skipped = entry.name == ".git" || entry.name == "node_modules";
+        !skipped && matches!(entry.kind, EntryKind::Dir | EntryKind::Symlink)
+    });
+    let paths = entries.map(|entry| directory.join(entry.name));
+    Ok(paths.filter(|path| path.is_dir()).collect())
+}
+
+/// The skill of a folder, or those one level down in a folder that only sorts them. A folder with
+/// neither stays, so that the missing `SKILL.md` is told.
+fn skill_folders(directory: PathBuf) -> Vec<PathBuf> {
+    let has_skill = |path: &PathBuf| path.join("SKILL.md").exists();
+    if has_skill(&directory) {
+        return vec![directory];
+    }
+    let mut nested = folders(&directory).unwrap_or_default();
+    nested.retain(has_skill);
+    if nested.is_empty() {
+        vec![directory]
+    } else {
+        nested
+    }
+}
+
+/// Whether two paths lead to one file, as when one skills folder links to another.
+fn same_file(one: &str, other: &str) -> bool {
+    let real = |path: &str| canonical_existing_path(Path::new(path)).ok();
+    real(one).is_some_and(|one| real(other) == Some(one))
+}
+
 fn discover(cwd: &Path, options: &DiscoverOptions) -> SkillDiscovery {
     let mut diagnostics = Vec::new();
     let mut skills: HashMap<String, Skill> = HashMap::new();
@@ -142,7 +175,7 @@ fn discover(cwd: &Path, options: &DiscoverOptions) -> SkillDiscovery {
         if skipped || disabled || !scope.directory.is_dir() {
             continue;
         }
-        let entries = match read_dir_sorted(&scope.directory) {
+        let entries = match folders(&scope.directory) {
             Ok(entries) => entries,
             Err(error) => {
                 let source = scope.directory.to_string_lossy();
@@ -150,13 +183,7 @@ fn discover(cwd: &Path, options: &DiscoverOptions) -> SkillDiscovery {
                 continue;
             }
         };
-        for entry in entries {
-            let skipped = entry.name == ".git" || entry.name == "node_modules";
-            let folder = matches!(entry.kind, EntryKind::Dir | EntryKind::Symlink);
-            let directory = scope.directory.join(&entry.name);
-            if skipped || !folder || !directory.is_dir() {
-                continue;
-            }
+        for directory in entries.into_iter().flat_map(skill_folders) {
             let Some(mut skill) = read_skill(&directory, scope.source, &mut diagnostics) else {
                 continue;
             };
@@ -164,6 +191,7 @@ fn discover(cwd: &Path, options: &DiscoverOptions) -> SkillDiscovery {
                 skill.trust = *trust;
             }
             match skills.get(&skill.name) {
+                Some(previous) if same_file(&previous.location, &skill.location) => {}
                 Some(previous) => diagnostics.push(SkillDiagnostic::warning(
                     &skill.location,
                     format!("skill \"{}\" overrides {}", skill.name, previous.location),

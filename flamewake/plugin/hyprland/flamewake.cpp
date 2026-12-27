@@ -395,6 +395,9 @@ static void lockChanged() {
     a.locked = state;
     if (state) release();
     event(state ? "locked,1" : "locked,0");
+    // A microphone that was kept on by two presses must not stay on behind the lock.
+    if (state && a.talking) event("talk,0");
+    if (state) a.latched = a.talking = false;
 }
 
 static void talk(bool on) {
@@ -431,6 +434,7 @@ static void userKey(IKeyboard::SKeyEvent e, Event::SCallbackInfo&) {
         if (c != a.talkKey || !a.alone) return;
         a.alone = false;
         wl_event_source_timer_update(a.hold, 0);
+        if (a.locked) return;
         if (t - a.lastKey > 150) {
             if (!a.latched) talk(false);
             a.tap = 0;
@@ -670,7 +674,7 @@ APICALL EXPORT PLUGIN_DESCRIPTION_INFO PLUGIN_INIT(HANDLE h) {
     xkb_keymap_unref(map);
     xkb_context_unref(ctx);
     a.hold = wl_event_loop_add_timer(g_pCompositor->m_wlEventLoop, [](void*) {
-        if (a.alone && !a.latched) talk(true);
+        if (a.alone && !a.latched && !a.locked) talk(true);
         return 0;
     }, nullptr);
     a.timeout = wl_event_loop_add_timer(g_pCompositor->m_wlEventLoop, [](void*) {

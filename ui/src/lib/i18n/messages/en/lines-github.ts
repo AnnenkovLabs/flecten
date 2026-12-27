@@ -63,6 +63,7 @@ export default {
   "Repository upkeep": "Repository upkeep",
   "Look after GitHub for my projects from end to end. Keep track of pull requests, issues, checks, dependency updates, security alerts and releases, and tell me what needs me and why. Do the routine work yourself by the usual GitHub standards: triage, reviews, replies, labels, fixes, dependency updates, release notes. I approve, merge and publish.":
     "Look after GitHub for my projects from end to end. Keep track of pull requests, issues, checks, dependency updates, security alerts and releases, and tell me what needs me and why. Do the routine work yourself by the usual GitHub standards: triage, reviews, replies, labels, fixes, dependency updates, release notes. I approve, merge and publish.",
+  "GitHub could not be checked: {0}": "GitHub could not be checked: {0}",
   "GitHub permissions are missing": "GitHub permissions are missing",
   "Your lines cannot do everything on GitHub until the app has these permissions.":
     "Your lines cannot do everything on GitHub until the app has these permissions.",

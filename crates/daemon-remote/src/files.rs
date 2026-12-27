@@ -168,10 +168,27 @@ fn valid_name(name: &str) -> bool {
     (1..=120).contains(&length) && name != "." && name != ".." && !name.contains(['/', '\\', '\0'])
 }
 
+/// A file system takes 255 bytes of a name, and the sum with its dash uses 33 of them.
+const NAME_BYTES: usize = 222;
+
+/// The name cut to what fits, with its extension.
+fn fitting(name: &str) -> String {
+    if name.len() <= NAME_BYTES {
+        return name.to_owned();
+    }
+    let extension = name
+        .rfind('.')
+        .map(|at| &name[at..])
+        .filter(|extension| extension.len() < 32)
+        .unwrap_or_default();
+    let stem = &name[..name.floor_char_boundary(NAME_BYTES - extension.len())];
+    format!("{stem}{extension}")
+}
+
 fn save(folder: &Path, name: &str, data: &[u8]) -> Result<PathBuf> {
     // Sent again, the same file is the same copy. Nothing is removed: chats read it from here later.
     let hash = hash::sha256_hex(data);
-    let path = folder.join(format!("{}-{name}", &hash[..32]));
+    let path = folder.join(format!("{}-{}", &hash[..32], fitting(name)));
     if fs::metadata(&path).is_ok_and(|meta| meta.len() == data.len() as u64) {
         File::options()
             .append(true)

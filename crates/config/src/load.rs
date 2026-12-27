@@ -96,6 +96,7 @@ fn load_file(
             None => serde_json::json!({}),
         };
         let mut config = parse_file(&path, &input)?;
+        let keys = env.provider_keys.clone();
         let env = if environment { env } else { LoadEnv::default() };
         let named = input.get("provider").is_some_and(Value::is_string);
         let inferred = (env.provider.is_none() && (env.model.is_some() || !named))
@@ -104,7 +105,10 @@ fn load_file(
         EnvOverlay::apply(&mut config, &env, inferred.map(str::to_owned));
         let secrets = crate::secrets::load_secrets(&cwd, secret_names(&config)).await;
         attach(&mut config, &secrets);
-        provider_config(&config, &config.provider)?;
+        if !config.providers.is_empty() {
+            provider_config(&config, &config.provider)?;
+        }
+        crate::defaults::drop_unused(&mut config, &keys);
         Ok(config)
     })
 }

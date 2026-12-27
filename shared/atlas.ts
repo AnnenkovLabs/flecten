@@ -84,6 +84,8 @@ export const AtlasBoardMetaSchema = z.object({
   columns: z.array(AtlasColumnSchema).min(1).max(20),
   createdAt: z.string(),
   updatedAt: z.string(),
+  /** Of `board.json` as read; a save that sends it replaces only that version. */
+  revision: z.string().optional(),
 });
 
 /** Card frontmatter; the Markdown body is `description`. */
@@ -122,6 +124,8 @@ export const AtlasBoardSchema = AtlasBoardMetaSchema.extend({
   space: AtlasSpaceSchema,
   path: AtlasPathSchema,
   cards: z.array(AtlasCardSchema),
+  /** Card files that could not be read. */
+  damaged: z.array(z.string()).optional(),
 });
 
 /** JSON Canvas 1.0 (jsoncanvas.org), stored as `*.canvas`. */

@@ -92,6 +92,21 @@ pub struct Journal {
     pub due: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cost_at: Option<String>,
+    /// Kept until the turn for this event has ended, so that a restart does not lose it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub owed: Option<Owed>,
+}
+
+/// A turn that has not ended.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Owed {
+    pub prompt: String,
+    #[serde(default)]
+    pub tries: u32,
+    /// When it is tried again after an error; absent while it waits for its turn or runs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub at: Option<i64>,
 }
 
 impl Journal {
@@ -139,6 +154,7 @@ impl Journal {
             background: true,
             due: None,
             cost_at: None,
+            owed: None,
         }
     }
 

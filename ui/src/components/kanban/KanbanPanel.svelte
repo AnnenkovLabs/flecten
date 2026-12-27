@@ -278,8 +278,8 @@
     files={run.files}
     contexts={run.contextMentions}
     onRequestFiles={() => void run.loadFiles()}
-    onSave={(data) => {
-      if (cardModal.card) kanban.updateCard(board.id, cardModal.card.id, data);
+    onSave={(data, changed) => {
+      if (cardModal.card) kanban.updateCard(board.id, cardModal.card.id, changed);
       else { kanban.createCard(board.id, data); query = ""; }
       cardModal = { open: false, columnId: "", card: null };
     }}

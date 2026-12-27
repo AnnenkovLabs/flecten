@@ -39,10 +39,15 @@ impl SubagentRunner for RegistryRunner {
                 .iter()
                 .map(|spec| spec.id.clone())
                 .collect();
-            let text = format!(
+            let mut text = format!(
                 "Unknown subagent: {agent}. Registered subagents: {}.",
                 names_or_none(&known)
             );
+            let asked = trim(agent).to_lowercase();
+            let broken = self.registry.broken.iter().find(|file| file.id == asked);
+            if let Some(file) = broken {
+                text = format!("{text} {}", file.message);
+            }
             return Box::pin(async { failure(text, SubagentChildResult::default()) });
         };
         let prompt = prompt.to_owned();
@@ -64,7 +69,6 @@ async fn run(
     if signal.is_aborted() {
         return failure(cancelled, nothing());
     }
-    let chat = options.chat.is_some();
     let child = (options.run_child)(SubagentChildRequest {
         spec: spec.clone(),
         session_id: options.session_id,
@@ -84,7 +88,8 @@ async fn run(
         parent_permissions: None,
         parent_approvals: None,
         approval_session_id: None,
-        parent_reads: None,
+        ignores_project_rules: false,
+        reports_when_cut: false,
         permission_intent: None,
         parent_authorize: None,
         parent_folder: None,
@@ -99,8 +104,8 @@ async fn run(
     if signal.is_aborted() {
         return failure(cancelled, child);
     }
-    if let Some(error) = over_budget(&spec, &child).or_else(|| forbidden_tool(&spec, &child, chat))
-    {
+    // The child is given only the allowed tools, so a call of another one was refused there.
+    if let Some(error) = over_budget(&spec, &child) {
         return failure(error, child);
     }
     match parse_subagent_result(&spec, &child.text) {
@@ -152,18 +157,6 @@ fn over_budget(spec: &SubagentSpec, child: &SubagentChildResult) -> Option<Strin
         }
         _ => None,
     }
-}
-
-fn forbidden_tool(spec: &SubagentSpec, child: &SubagentChildResult, chat: bool) -> Option<String> {
-    let allowed =
-        |name: &String| (chat && name == "agent_chat") || spec.allowed_tools.contains(name);
-    let denied = child.tool_calls.iter().find(|call| !allowed(&call.name))?;
-    Some(format!(
-        "Subagent \"{}\" used a tool that is not allowed: {}. Allowed tools: {}.",
-        spec.id,
-        denied.name,
-        names_or_none(&spec.allowed_tools)
-    ))
 }
 
 pub(super) fn names_or_none(names: &[String]) -> String {

@@ -33,6 +33,8 @@ pub struct WorkspaceContext {
 pub trait DeviceConnection: Send + Sync {
     /// The device showed or hid the app. Showing it counts as activity of the person.
     fn visible(&self, visible: bool);
+    /// The device sent something, if only the answer to a ping.
+    fn heard(&self) {}
 }
 
 /// Registers a stream of a device. The daemon calls the closure to close the stream.

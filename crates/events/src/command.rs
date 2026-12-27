@@ -111,6 +111,11 @@ pub enum Command {
         id: String,
         text: String,
     },
+    /// Keeps a waiting message from going out while the user rewrites it, or lets it go.
+    QueueHold {
+        id: String,
+        held: bool,
+    },
     QueueRemove {
         id: String,
     },
@@ -178,6 +183,7 @@ impl Command {
             Command::ModulesInvoke(_) => "modules.invoke",
             Command::QueueAdd(_) => "queue.add",
             Command::QueueEdit { .. } => "queue.edit",
+            Command::QueueHold { .. } => "queue.hold",
             Command::QueueRemove { .. } => "queue.remove",
             Command::QueueSend { .. } => "queue.send",
             Command::ApprovalRespond { .. } => "approval.respond",

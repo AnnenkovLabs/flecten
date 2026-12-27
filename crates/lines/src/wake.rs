@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use fl_atlas::lines::{DAY, Journal, LedgerKey, render};
+use fl_atlas::lines::{DAY, Journal, LedgerKey, Owed, render};
 use fl_base::{BoxFuture, Result, prompt, time, utf16};
 use fl_proto_services::lines::{LinesDecision, LinesJournalKind, LinesTaskState, LinesTrust};
 use fl_proto_services::lines_acts::LinesAct;
@@ -127,17 +127,29 @@ impl Line {
             let Some((id, thread)) = line.note(&wake, entry)? else {
                 return Ok(());
             };
+            let reason = {
+                let mut book = lock(&line.book);
+                book.entry_mut(&id).map(|entry| entry.entry.reason.clone())
+            };
+            let text = line.wake_prompt(&wake, &reason.unwrap_or_default(), thread.as_ref());
+            let saving = {
+                let mut book = lock(&line.book);
+                if let Some(entry) = book.entry_mut(&id) {
+                    entry.owed = Some(Owed {
+                        prompt: text.clone(),
+                        tries: 0,
+                        at: None,
+                    });
+                }
+                book.save(&[LedgerKey::Journal])
+            };
+            saving.await?;
             if !line.admit(&wake, &id, thread.is_some()).await? {
                 return Ok(());
             }
-            let Some((entry, reason)) = ({
-                let mut book = lock(&line.book);
-                book.entry_mut(&id)
-                    .map(|entry| (entry.clone(), entry.entry.reason.clone()))
-            }) else {
+            let Some(entry) = lock(&line.book).entry_mut(&id).map(|entry| entry.clone()) else {
                 return Ok(());
             };
-            let text = line.wake_prompt(&wake, &reason, thread.as_ref());
             line.run(&entry, internal_run(text), due).await.map(|_| ())
         })
     }
@@ -224,6 +236,7 @@ impl Line {
                 if let Some(reason) = &skipped {
                     entry.entry.reason = reason.clone();
                     entry.entry.decision = LinesDecision::Skipped;
+                    entry.owed = None;
                 }
             }
             book.save(&[LedgerKey::Journal])

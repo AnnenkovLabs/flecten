@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { elicitationPlace } from "../../lib/settings/elicitation-place.svelte";
   import { extensions } from "../../lib/settings/extensions.svelte";
   import ElicitationCard from "./ElicitationCard.svelte";
 
@@ -7,7 +8,7 @@
 </script>
 
 {#if requests[0]}
-  <div class="e-dock">
+  <div class="e-dock" {@attach elicitationPlace.dock}>
     {#key requests[0].id}
       <ElicitationCard request={requests[0]} total={requests.length} />
     {/key}

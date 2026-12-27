@@ -36,6 +36,8 @@ export default {
   "{0} of {1} files": ["Файли: ", 0, " з ", 1],
   "Only the first {0} files are listed": ["Показано лише перші файли: ", 0, "."],
   "Files that are not listed stay uncommitted.": "Файли поза списком не потраплять у коміт.",
+  "Partly staged. The commit takes the whole file.":
+    "Проіндексовано лише частину. У коміт потрапить увесь файл.",
   "Select at least one file": "Виберіть хоча б один файл",
   "New branch": "Нова гілка",
   "The new branch gets its name from the message.": "Назва нової гілки береться з повідомлення.",

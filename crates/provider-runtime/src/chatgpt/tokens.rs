@@ -98,12 +98,14 @@ fn identity(id_token: &str) -> Option<Identity> {
 
 async fn post_token(
     auth_base: &str,
+    proxy: Option<String>,
     content_type: &'static str,
     body: String,
     signal: &Abort,
 ) -> Result<HttpResponse> {
     let fetch = create_provider_fetch(ProviderFetchOptions {
         http_errors: HttpErrors::Answer,
+        proxy,
         ..ProviderFetchOptions::default()
     })?;
     let mut request = HttpRequest::post(&format!("{auth_base}/oauth/token"), Bytes::from(body));
@@ -141,6 +143,7 @@ pub(super) fn refused(message: impl Into<String>) -> Error {
 
 pub(super) async fn exchange(
     auth_base: &str,
+    proxy: Option<String>,
     code: &str,
     redirect: &str,
     verifier: &str,
@@ -155,7 +158,7 @@ pub(super) async fn exchange(
         .finish();
     let signal = signal.with_timeout(EXCHANGE_TIMEOUT);
     let kind = "application/x-www-form-urlencoded;charset=UTF-8";
-    let response = post_token(auth_base, kind, body, &signal).await?;
+    let response = post_token(auth_base, proxy, kind, body, &signal).await?;
     if !response.is_ok() {
         let status = response.status;
         return Err(refused(format!("ChatGPT refused the sign-in ({status}).")));
@@ -209,14 +212,18 @@ pub(super) enum RefreshReply {
 }
 
 /// Asks for new tokens. A refusal that may pass later is an error.
-pub(super) async fn refresh_tokens(auth_base: &str, refresh_token: &str) -> Result<RefreshReply> {
+pub(super) async fn refresh_tokens(
+    auth_base: &str,
+    proxy: Option<String>,
+    refresh_token: &str,
+) -> Result<RefreshReply> {
     let body = fl_base::json::stringify(&json!({
         "grant_type": "refresh_token",
         "client_id": CLIENT_ID,
         "refresh_token": refresh_token,
     }));
     let signal = Abort::timeout(REFRESH_TIMEOUT);
-    let response = post_token(auth_base, "application/json", body, &signal)
+    let response = post_token(auth_base, proxy, "application/json", body, &signal)
         .await
         .map_err(|cause| {
             let detail = ProviderError {

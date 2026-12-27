@@ -213,7 +213,10 @@ impl Stage {
             secrets: Arc::new(|_| Vec::new()),
             stays_inside: Arc::new(|risk| risk == "rm-recursive"),
             emit: Arc::new(|_| {}),
-            push: Arc::new(move |_, name, text| lock(&told).push(format!("{name}: {text}"))),
+            push: Arc::new(move |_, name, text, approval| {
+                let asks = if approval { " (approval)" } else { "" };
+                lock(&told).push(format!("{name}: {text}{asks}"));
+            }),
         };
         let home = LinesRuntime::new(options).unwrap();
         pool.serve(&home);
@@ -250,9 +253,14 @@ impl Stage {
 
     /// Lets the schedule, which looks once a minute, look now.
     pub async fn minute(&self) {
+        self.pass(Duration::from_secs(61)).await;
+    }
+
+    /// Less than a minute does not reach the jobs of the clock, which run by the time of the day.
+    pub async fn pass(&self, time: Duration) {
         tokio::time::sleep(Duration::from_millis(20)).await;
         tokio::time::pause();
-        tokio::time::advance(Duration::from_secs(61)).await;
+        tokio::time::advance(time).await;
         tokio::time::resume();
     }
 

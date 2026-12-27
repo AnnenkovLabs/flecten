@@ -2,7 +2,8 @@
 //! asks git which files changed since the one before (stat cache of a private index) and hashes
 //! only those, so the cost follows the change and not the size of the repository.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::fs;
 use std::path::Path;
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -37,6 +38,11 @@ pub(crate) struct State {
     /// see them disappear between its two snapshots and record a deletion.
     open: usize,
     pending: BTreeSet<String>,
+    /// Repositories inside that are not snapshotted.
+    pub too_large: HashSet<String>,
+    /// Permissions of the files that not everyone may read: git does not keep them, and a deleted
+    /// file must not come back open.
+    pub private: HashMap<String, u32>,
 }
 
 impl State {
@@ -99,17 +105,27 @@ impl WorkspaceSnapshots {
         state.last = None;
     }
 
-    /// Starts the setup and first capture in the background, once; `None` when snapshots work.
+    /// Starts the setup and first capture in the background, once; `None` when snapshots work. A
+    /// setup that failed is tried again, unless the workspace is too large for any try.
     pub fn warm(&self) -> BoxFuture<'static, Option<String>> {
         let mut ready = self.0.ready.lock().unwrap_or_else(PoisonError::into_inner);
+        let failed = ready.as_ref().and_then(Shared::peek).cloned().flatten();
+        if failed.is_some_and(|reason| reason != WORKSPACE_LIMIT) {
+            *ready = None;
+        }
         let warm = ready.get_or_insert_with(|| {
             let inner = self.0.clone();
             let setup = Box::pin(async move { Ok(inner.setup().await) });
+            let cleaned = self.0.clone();
             let queued = TURNS.run(&self.0.key(), "index workspace", setup, &Abort::new());
             let run = task::detached("warm snapshots", queued);
             let reason = async move {
                 match run.await {
-                    Ok(Ok(())) => None,
+                    Ok(Ok(())) => {
+                        let clean = async move { drop(cleaned.drop_old_objects().await) };
+                        task::spawn("clean snapshots", Box::pin(clean));
+                        None
+                    }
                     Ok(Err(reason)) => Some(reason),
                     Err(error) => Some(error.message),
                 }
@@ -198,6 +214,47 @@ impl WorkspaceSnapshots {
         let work = Box::pin(async move { inner.force_remove(&paths).await });
         let signal = Abort::timeout(deadline.saturating_duration_since(Instant::now()));
         TURNS.run(&self.0.key(), "release snapshot", work, &signal)
+    }
+
+    /// The first path under `paths` that no snapshot covers: a file over the limit or a repository
+    /// inside that is too large.
+    pub(crate) async fn unsaved(
+        &self,
+        paths: &[String],
+        deadline: Instant,
+    ) -> Result<Option<String>> {
+        let signal = Abort::timeout(deadline.saturating_duration_since(Instant::now()));
+        let inner = self.0.clone();
+        // What is too large never enters the index, so git lists it as new each time.
+        let work = Box::pin(async move { inner.scan(deadline, false).await });
+        let scan = TURNS
+            .run(&self.0.key(), "list unsaved", work, &signal)
+            .await;
+        let listed = match scan {
+            Err(error) if !signal.is_aborted() => return Err(error),
+            Ok(Ok(listed)) => listed,
+            // The capture before the command meets the same limit and says so.
+            _ => return Ok(None),
+        };
+        let within = |path: &str, folder: &str| {
+            let folder = folder.trim_end_matches('/');
+            folder.is_empty()
+                || folder == "."
+                || path
+                    .strip_prefix(folder)
+                    .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+        };
+        Ok(listed.into_iter().find(|found| {
+            let touched = paths
+                .iter()
+                .any(|path| within(found, path) || (found.ends_with('/') && within(path, found)));
+            let size = || fs::symlink_metadata(self.0.git.work_tree.join(found));
+            touched
+                && (found.ends_with('/')
+                    || size().is_ok_and(|info| {
+                        info.is_file() && info.len() > self.0.limits.max_file_bytes
+                    }))
+        }))
     }
 
     /// Ignored files under workspace-relative paths, up to `limit`; the flag says that there may

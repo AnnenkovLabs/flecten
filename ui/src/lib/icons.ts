@@ -29,6 +29,7 @@ import Download01Icon from "@hugeicons/core-free-icons/Download01Icon";
 import Edit01Icon from "@hugeicons/core-free-icons/Edit01Icon";
 import EraserIcon from "@hugeicons/core-free-icons/EraserIcon";
 import File01Icon from "@hugeicons/core-free-icons/File01Icon";
+import Film01Icon from "@hugeicons/core-free-icons/Film01Icon";
 import FlashIcon from "@hugeicons/core-free-icons/FlashIcon";
 import Folder01Icon from "@hugeicons/core-free-icons/Folder01Icon";
 import FolderAddIcon from "@hugeicons/core-free-icons/FolderAddIcon";
@@ -55,6 +56,7 @@ import Menu01Icon from "@hugeicons/core-free-icons/Menu01Icon";
 import Message01Icon from "@hugeicons/core-free-icons/Message01Icon";
 import Mic01Icon from "@hugeicons/core-free-icons/Mic01Icon";
 import MoreHorizontalIcon from "@hugeicons/core-free-icons/MoreHorizontalIcon";
+import MusicNote01Icon from "@hugeicons/core-free-icons/MusicNote01Icon";
 import Notification01Icon from "@hugeicons/core-free-icons/Notification01Icon";
 import PaintBoardIcon from "@hugeicons/core-free-icons/PaintBoardIcon";
 import PanelLeftCloseIcon from "@hugeicons/core-free-icons/PanelLeftCloseIcon";
@@ -297,6 +299,7 @@ export const ICONS = {
   stop: StopIcon,
   spark: SparklesIcon,
   file: File01Icon,
+  film: Film01Icon,
   edit: Edit01Icon,
   x: Cancel01Icon,
   branch: GitBranchIcon,
@@ -311,6 +314,7 @@ export const ICONS = {
   key: Key01Icon,
   chat: Message01Icon,
   mic: Mic01Icon,
+  music: MusicNote01Icon,
   star: StarIcon,
   attachment: Attachment01Icon,
   layers: Layers01Icon,

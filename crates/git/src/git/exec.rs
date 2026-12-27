@@ -108,11 +108,18 @@ pub fn run<'a>(
 /// The failure of a git command, in git's own words.
 pub fn git_error(result: &CommandResult) -> Error {
     let text = redact(&result.stderr);
-    let text = utf16::tail(strings::trim(&text), 600);
+    let text = strings::trim(&text);
     let message = if text.is_empty() {
         format!("git exited with code {}.", result.code)
-    } else {
+    } else if utf16::len(text) <= 1200 {
         text.to_owned()
+    } else {
+        // A hook often names the fault first and sums up last.
+        format!(
+            "{}\n...\n{}",
+            utf16::head(text, 600),
+            utf16::tail(text, 600)
+        )
     };
     Error::new(result.stopped.unwrap_or(Code::new("git")), message)
 }

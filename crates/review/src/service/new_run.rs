@@ -27,7 +27,7 @@ pub(super) fn unique_models(
     }
 }
 
-pub(super) fn new_run(input: &ReviewStartInput, models: Vec<ReviewModel>, round: u64) -> ReviewRun {
+pub(super) fn new_run(input: &ReviewStartInput, models: Vec<ReviewModel>) -> ReviewRun {
     // A described scope is the user's own instruction, so reviewers read it as the note.
     let described = match &input.target {
         ReviewTarget::Brief { text } => text.as_str(),
@@ -55,7 +55,8 @@ pub(super) fn new_run(input: &ReviewStartInput, models: Vec<ReviewModel>, round:
             .language
             .clone()
             .filter(|language| !language.is_empty()),
-        round,
+        // Counted again once the scope says where the change starts.
+        round: 1,
         scope: None,
         jobs: Vec::new(),
         findings: Vec::new(),

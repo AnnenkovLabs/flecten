@@ -55,7 +55,6 @@ export default {
   "Nothing yet. Agents save decisions and preferences here as they work.":
     "Aún no hay nada. Los agentes guardan aquí decisiones y preferencias mientras trabajan.",
   "Zoom to 100%": "Zoom al 100 %",
-  "This page was also changed outside Flecten": "Esta página también se cambió fuera de Flecten",
   "Load that version": "Cargar esa versión",
   "A board keeps tasks in columns, and each task can start a chat.":
     "Un tablero organiza las tareas en columnas y cada tarea puede iniciar un chat.",
@@ -96,4 +95,16 @@ export default {
     "Las páginas, tableros y tareas eliminados esperan aquí hasta que los restaures.",
   "A milestone is a date to reach, with the pages and tasks that lead to it.":
     "Un hito es una fecha que alcanzar, con las páginas y tareas que llevan a ella.",
+  "Discard your changes?": "¿Descartar los cambios?",
+  "Keep editing": "Seguir editando",
+  "Discard changes": "Descartar cambios",
+  "These task files could not be read: {0}": "No se pudieron leer estos archivos de tareas: {0}",
+  "The other version is in the trash": "La otra versión está en la papelera",
+  "Unsaved text was saved to your personal pages":
+    "El texto sin guardar se guardó en tus páginas personales",
+  "This file could not be saved. Your text is now in {0}":
+    "No se pudo guardar este archivo. Tu texto está ahora en {0}",
+  "Show differences": "Ver diferencias",
+  "Open image": "Abrir imagen",
+  "This page was also changed elsewhere": "Esta página también se cambió en otro lugar",
 } as const;

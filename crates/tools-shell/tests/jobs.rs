@@ -5,7 +5,7 @@ use fl_ports::TerminalsEvent;
 use fl_tools_shell::{bash_tool, jobs_tool};
 use serde_json::{Value, json};
 
-use crate::support::{data, place};
+use crate::support::{data, place, place_with};
 
 #[tokio::test]
 async fn a_failed_job_fails_the_wait_and_a_slow_one_does_not() {
@@ -89,9 +89,32 @@ async fn a_background_command_never_tells_a_secret() {
     let wait = json!({ "op": "wait", "id": "job-1" });
     let done = place.call(&jobs_tool(), wait).await;
     assert!(done.output.contains("[[secret_"), "{}", done.output);
+    let file = started
+        .full_output_path
+        .expect("a file with the whole output");
+    let written = std::fs::read_to_string(file).unwrap();
+    assert!(written.contains("[[secret_"), "{written}");
+    assert!(!written.contains(secret));
     let events = events.lock().unwrap().join("\n");
     assert!(
         events.contains("[[secret_") && !events.contains(secret),
         "{events}"
     );
+}
+
+#[tokio::test]
+async fn the_whole_output_of_a_long_job_is_in_a_file() {
+    let place = place_with(|settings| settings.max_log_bytes = 64);
+    let args = json!({ "command": "seq 1 200", "background": true });
+    let started = place.call(&bash_tool(), args).await;
+    let wait = json!({ "op": "wait", "id": "job-1" });
+    let done = place.call(&jobs_tool(), wait).await;
+    let file = started.full_output_path.expect("a file");
+    assert!(
+        done.output.ends_with(&format!("Whole output: {file}")),
+        "{}",
+        done.output
+    );
+    let written = std::fs::read_to_string(file).unwrap();
+    assert!(written.starts_with("1\n2\n") && written.ends_with("199\n200\n"));
 }

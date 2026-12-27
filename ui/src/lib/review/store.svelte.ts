@@ -2,6 +2,7 @@ import type { ReviewReply, ReviewStartInput, ReviewTriage } from "../../../../sh
 import { findingStanding } from "../../../../shared/review-findings";
 import { type ReviewPlanSize, reviewPlanSize } from "../../../../shared/review-plan";
 import type {
+  ReviewFinding,
   ReviewOverview,
   ReviewRun,
   ReviewRunRef,
@@ -34,7 +35,7 @@ export class ReviewStore {
   runningId = $state<string | null>(null);
   busy = $state(false);
   error = $state("");
-  readonly form = new ReviewForm();
+  form = $state.raw(new ReviewForm());
 
   /** The tab is opening: suggestions are not known yet, so their places wait for them. */
   #opening = $state(true);
@@ -43,6 +44,7 @@ export class ReviewStore {
   #runTimer: ReturnType<typeof setTimeout> | undefined;
   #suggestTimer: ReturnType<typeof setTimeout> | undefined;
   #misses = 0;
+  #project: string | null = null;
 
   constructor(host: ReviewHost, pollMs = 1500) {
     this.#host = host;
@@ -80,6 +82,13 @@ export class ReviewStore {
       if (run && open && findingStanding(finding, run.mode) === "finding") ids.push(finding.id);
     }
     return ids;
+  }
+
+  /** The tab shows one project: what it held about another one goes before it opens. */
+  async openFor(project: string): Promise<void> {
+    if (this.#project !== null && this.#project !== project) this.#forgetProject();
+    this.#project = project;
+    await this.open();
   }
 
   /**
@@ -195,6 +204,7 @@ export class ReviewStore {
     const id = this.activeRun?.id;
     if (!id || findingIds.length === 0) return;
     this.error = "";
+    const before = (this.activeRun?.findings ?? []).filter((item) => findingIds.includes(item.id));
     try {
       const reply = await this.#host.request({
         type: "review.triage",
@@ -203,8 +213,44 @@ export class ReviewStore {
         triage,
       });
       if (reply.run && this.activeRun?.id === id) this.activeRun = reply.run;
-      if (reply.handoff) await this.#host.startFixChat(reply.handoff);
+      if (reply.handoff) await this.#startFix(id, reply.handoff, before);
       await this.#loadRuns();
+    } catch (error) {
+      this.error = message(error);
+    }
+  }
+
+  /** A chat that did not start fixes nothing: the findings go back to what they were. */
+  async #startFix(id: string, prompt: string, before: ReviewFinding[]): Promise<void> {
+    try {
+      await this.#host.startFixChat(prompt);
+    } catch (error) {
+      for (const triage of new Set(before.map((item) => item.triage))) {
+        const findingIds = before.filter((item) => item.triage === triage).map((item) => item.id);
+        const reply = await this.#host.request({ type: "review.triage", id, findingIds, triage });
+        if (reply.run && this.activeRun?.id === id) this.activeRun = reply.run;
+      }
+      throw error;
+    }
+  }
+
+  /** Takes back an "intended" decision, so reviews can raise the point again. */
+  async forget(file: string, title: string): Promise<void> {
+    this.error = "";
+    try {
+      this.#applyOverview(await this.#host.request({ type: "review.forget", file, title }));
+    } catch (error) {
+      this.error = message(error);
+    }
+  }
+
+  /** Stops the agent that is suggesting scopes. */
+  async stopSuggesting(): Promise<void> {
+    this.error = "";
+    try {
+      const reply = await this.#host.request({ type: "review.unsuggest" });
+      clearTimeout(this.#suggestTimer);
+      this.suggestions = reply.suggestions ?? null;
     } catch (error) {
       this.error = message(error);
     }
@@ -229,6 +275,19 @@ export class ReviewStore {
   dispose(): void {
     clearTimeout(this.#runTimer);
     clearTimeout(this.#suggestTimer);
+  }
+
+  #forgetProject(): void {
+    this.dispose();
+    const { mode, models, selectedLenses } = this.form;
+    this.form = Object.assign(new ReviewForm(), { mode, models, selectedLenses });
+    this.overview = null;
+    this.suggestions = null;
+    this.runs = [];
+    this.activeRun = null;
+    this.runningId = null;
+    this.error = "";
+    this.#misses = 0;
   }
 
   async #loadRuns(): Promise<void> {

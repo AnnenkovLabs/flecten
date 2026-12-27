@@ -7,6 +7,8 @@ use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use fl_base::{BoxFuture, Error, Result, task, time};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -29,6 +31,9 @@ struct Part {
     content: String,
     #[serde(default)]
     append: Option<bool>,
+    /// `content` is the file's bytes, not its text.
+    #[serde(default)]
+    base64: Option<bool>,
 }
 
 /// One chunk of a move.
@@ -92,7 +97,14 @@ fn write_parts(staging: &Path, parts: Vec<Part>) -> Result<()> {
         }
         #[cfg(unix)]
         std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-        options.open(&target)?.write_all(part.content.as_bytes())?;
+        let bytes = if part.base64 == Some(true) {
+            STANDARD
+                .decode(&part.content)
+                .map_err(|_| Error::invalid(format!("{} is not base64.", part.path)))?
+        } else {
+            part.content.into_bytes()
+        };
+        options.open(&target)?.write_all(&bytes)?;
     }
     Ok(())
 }

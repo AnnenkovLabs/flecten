@@ -119,6 +119,18 @@ async fn a_phone_pairs_opens_a_saved_folder_and_runs_a_command() {
         .unwrap();
     let saved: Value = serde_json::from_str(&upload.text().await.unwrap()).unwrap();
     assert!(saved["path"].as_str().unwrap().ends_with("-a b.txt"));
+    // 120 Cyrillic letters pass the name check and are more bytes than a file system takes.
+    let long = http
+        .post(url(&format!("/api/workspaces/{id}/uploads")))
+        .header("cookie", &cookie)
+        .header("origin", &remote.url)
+        .header("content-type", "text/plain")
+        .header("x-file-name", format!("{}.txt", "%D1%84".repeat(116)))
+        .body("data")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(long.status(), 200);
     let media = format!("/api/workspaces/{id}/protocol/flecten-media/workspace/?path=.flecten");
     let refused = http
         .get(url(&media))
@@ -137,6 +149,54 @@ async fn a_phone_pairs_opens_a_saved_folder_and_runs_a_command() {
         200
     );
     assert_eq!(send(M::GET, "/api/session", None).await.0, 401);
+    remote.control.stop().await;
+}
+
+#[tokio::test]
+async fn a_device_that_may_no_longer_sign_in_hears_nothing_and_goes() {
+    let profile = temp_dir();
+    std::fs::create_dir_all(profile.join("remote")).unwrap();
+    let devices = json!([{
+        "id": "old", "label": "Lost phone", "createdAt": "2020-01-01T00:00:00.000Z",
+        "lastSeenAt": "2020-01-01T00:00:00.000Z", "secretHash": "0".repeat(64),
+        // Nothing listens there: a send would fail, not count.
+        "push": { "endpoint": "http://127.0.0.1:1/push", "keys": { "p256dh": "", "auth": "" } },
+    }]);
+    std::fs::write(profile.join("remote/devices.json"), devices.to_string()).unwrap();
+    let remote = remote(&profile, false).await;
+    let parts = ["v1", "remote", "test-push"].map(str::to_owned);
+    let request = axum::extract::Request::builder()
+        .method("POST")
+        .body(axum::body::Body::empty())
+        .unwrap();
+    remote.control.handle(request, &parts).await.unwrap();
+    let kept = std::fs::read_to_string(profile.join("remote/devices.json")).unwrap();
+    assert_eq!(serde_json::from_str::<Value>(&kept).unwrap(), json!([]));
+    remote.control.stop().await;
+}
+
+#[tokio::test]
+async fn a_setting_that_does_not_move_the_listener_keeps_it_and_its_codes() {
+    let profile = temp_dir();
+    let remote = remote(&profile, false).await;
+    let code = remote.code().await;
+    let parts = ["v1", "remote"].map(str::to_owned);
+    let request = axum::extract::Request::builder()
+        .method("PATCH")
+        .header("content-type", "application/json")
+        .body(axum::body::Body::from(r#"{"keepAwake":false}"#))
+        .unwrap();
+    remote.control.handle(request, &parts).await.unwrap();
+    let paired = client()
+        .unwrap()
+        .post(format!("{}/api/pair", remote.url))
+        .header("content-type", "application/json")
+        .header("origin", &remote.url)
+        .body(json!({ "code": code, "label": "My phone" }).to_string())
+        .send()
+        .await
+        .unwrap();
+    assert!(paired.status().is_success(), "{}", paired.status());
     remote.control.stop().await;
 }
 

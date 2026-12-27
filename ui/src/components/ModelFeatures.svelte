@@ -8,11 +8,13 @@
     modelId: string;
   }
 
-  type FlagKey = "tools" | "vision" | "disabled";
+  type FlagKey = "tools" | "vision" | "audio" | "video" | "disabled";
 
   const FLAGS: Array<{ key: FlagKey; label: string; hint: string }> = $derived([
     { key: "tools", label: t("Tools"), hint: "" },
     { key: "vision", label: t("Images"), hint: "" },
+    { key: "audio", label: t("Audio"), hint: "" },
+    { key: "video", label: t("Video"), hint: "" },
     {
       key: "disabled",
       label: t("Hide from selection"),
@@ -29,7 +31,7 @@
   function flagValue(key: FlagKey): boolean {
     const value = model?.[key];
     if (value !== undefined) return value === true;
-    return key === "vision" && model?.modalities?.input?.includes("image") === true;
+    return model?.modalities?.input?.includes(key === "vision" ? "image" : key) === true;
   }
 
   function setFlag(key: FlagKey, value: boolean): void {

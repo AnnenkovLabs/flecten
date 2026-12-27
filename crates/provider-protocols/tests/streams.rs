@@ -37,7 +37,7 @@ fn timeless(mut events: Vec<Value>) -> Vec<Value> {
         }
         let own = event["id"]
             .as_str()
-            .filter(|id| id.starts_with("call_gemini_"));
+            .filter(|id| id.starts_with("call_gemini_") || id.starts_with("call_chat_"));
         if let Some((id, _)) = own.and_then(|id| id.rsplit_once('_')) {
             event["id"] = format!("{id}_0").into();
         }

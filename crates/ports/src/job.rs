@@ -1,7 +1,7 @@
 //! Background commands of a session.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -11,7 +11,9 @@ use fl_events::ToolResult;
 use fl_events::job::{JobStatus, JobView};
 use serde::Serialize;
 
-use crate::{OsSandbox, OutputGuard, ProtectText, Subscription, TextSink, ToolContext};
+use crate::{
+    OsSandbox, OutputChannel, OutputGuard, ProtectText, Subscription, TextSink, ToolContext,
+};
 
 /// How a job runs.
 #[derive(Default)]
@@ -30,6 +32,18 @@ pub struct JobOptions {
     pub protect: Option<ProtectText>,
     /// Standard output as it arrives.
     pub on_output: Option<TextSink>,
+    /// Gets the whole output, of which the job itself keeps only the end.
+    pub full_output: Option<Arc<dyn OutputFile>>,
+}
+
+/// The output of one command on disk, without secrets.
+pub trait OutputFile: Send + Sync {
+    fn path(&self) -> &Path;
+
+    fn write<'a>(&'a self, text: &'a str, channel: OutputChannel) -> BoxFuture<'a, Result<()>>;
+
+    /// Writes what was held back and brings the file to the disk.
+    fn close(&self) -> BoxFuture<'static, Result<()>>;
 }
 
 /// A job at one moment.
@@ -102,6 +116,11 @@ pub trait Job: Send + Sync {
 
     /// Called once when the job ends, at once when it already has.
     fn on_finished(&self, listener: Box<dyn FnOnce(JobSnapshot) + Send + Sync>) -> Subscription;
+
+    /// The file with the whole output, when the job writes one.
+    fn full_output(&self) -> Option<PathBuf> {
+        None
+    }
 }
 
 /// A command as a feature of the app runs it: with the checks, checkpoints and wording of bash.

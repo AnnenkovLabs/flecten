@@ -4,8 +4,8 @@ use std::sync::Arc;
 
 use fl_base::{Abort, BoxFuture, Result, utf16};
 use fl_proto_services::twin::{
-    TwinCandidate, TwinSample, TwinSourceId, TwinSourceStatus, TwinTraceKind, TwinTraceStatus,
-    TwinTraceStep, TwinTrainingState, TwinUsage,
+    TwinCandidate, TwinSample, TwinSourceId, TwinTraceKind, TwinTraceStatus, TwinTraceStep,
+    TwinTrainingState, TwinUsage,
 };
 use fl_twin_data::{
     SourceDiscovery, SourceMessage, TWIN_MAX_PROFILE_ENTRIES, TrainingProgress, TwinAdditions,
@@ -27,11 +27,6 @@ const READY: &str = "Twin learned these reactions and can now represent your tas
                      You can edit any trait.";
 const NOTHING_NEW: &str = "No new supported user messages were found. No model request was made.";
 
-fn is_scanned(found: &SourceDiscovery) -> bool {
-    found.source.status != TwinSourceStatus::NotScanned
-        && !(found.files.is_empty() && found.databases.is_empty())
-}
-
 /// Puts what was learned into the library and gives what entered it. What does not fit waits for
 /// review, or fails when `needs_room`.
 pub(crate) fn absorb(
@@ -46,19 +41,29 @@ pub(crate) fn absorb(
     Ok(merged.accepted)
 }
 
-/// Takes what one batch, or the `is_last` part of an import, taught.
+/// Takes what one batch taught, or with `unread` what the end of an import did.
 fn take(
     state: &mut TwinState,
     additions: &TwinAdditions,
     usage: TwinUsage,
-    is_last: bool,
+    unread: Option<usize>,
 ) -> Result<()> {
-    let accepted = absorb(state, additions, is_last)?;
+    let accepted = absorb(state, additions, unread.is_some())?;
     state.enabled |= !accepted.is_empty();
     state.training.usage = usage;
-    if is_last {
-        state.training.state = TwinTrainingState::Ready;
-        state.training.message = READY.to_owned();
+    match unread {
+        Some(0) => {
+            state.training.state = TwinTrainingState::Ready;
+            state.training.message = READY.to_owned();
+        }
+        Some(unread) => {
+            state.training.state = TwinTrainingState::Error;
+            state.training.message = format!(
+                "Twin learned from the history except {unread} batch(es) that failed. \
+                 Run training again to read them."
+            );
+        }
+        None => {}
     }
     Ok(())
 }
@@ -78,34 +83,27 @@ impl Project {
         if messages.is_empty() {
             return Ok(());
         }
-        let Learned { additions, usage } = self.learn(&target, selected, messages, &signal).await?;
+        let Learned {
+            additions,
+            usage,
+            unread,
+        } = self.learn(&target, selected, messages, &signal).await?;
         let spent = usage.clone();
-        let merged = self.change(&signal, move |state| take(state, &additions, usage, true));
+        let merged = self.change(&signal, move |state| {
+            take(state, &additions, usage, Some(unread))
+        });
         merged
             .await
             .map_err(|error| target.failure(error, spent, false))
     }
 
-    /// The picked sources, scanned now unless they already are.
+    /// The picked sources, scanned now: sessions written since the last scan count too.
     async fn select(&self, ids: &[TwinSourceId], signal: &Abort) -> Result<Vec<SourceDiscovery>> {
-        let picked = || {
-            self.sources
-                .iter()
-                .filter(|source| ids.contains(&source.id))
-        };
-        let known: Vec<SourceDiscovery> = {
-            let live = self.live();
-            let known = live.discoveries.iter().filter(|found| is_scanned(found));
-            known.cloned().collect()
-        };
-        let of = |id| known.iter().find(|found| found.source.id == id);
-        let new = picked().filter(|source| of(source.id).is_none());
-        let new = self.discover(new, signal).await?;
-        let all = picked().filter_map(|source| {
-            let new = || new.iter().find(|found| found.source.id == source.id);
-            of(source.id).or_else(new).cloned()
-        });
-        let selected: Vec<SourceDiscovery> = all.collect();
+        let picked = self
+            .sources
+            .iter()
+            .filter(|source| ids.contains(&source.id));
+        let selected = self.discover(picked, signal).await?;
         self.show_sources(&selected);
         Ok(selected)
     }
@@ -212,7 +210,7 @@ impl Project {
         let commit: Commit = Box::new(move |additions, usage| {
             let (project, signal) = (project.clone(), own.clone());
             Box::pin(async move {
-                let change = move |state: &mut TwinState| take(state, &additions, usage, false);
+                let change = move |state: &mut TwinState| take(state, &additions, usage, None);
                 project.change(&signal, change).await
             })
         });

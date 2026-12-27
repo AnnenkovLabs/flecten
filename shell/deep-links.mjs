@@ -91,9 +91,9 @@ export function installSessionLinks({ app, automated, openProject, emit, focus, 
     const link = existing(value);
     if (!link) return false;
     pending = link;
-    openProject(link.project);
+    if (openProject(link.project) === null) pending = null;
     focus();
-    if (listening) { pending = null; emit({ type: "session.open", id: link.id }); }
+    if (listening && pending) { pending = null; emit({ type: "session.open", id: link.id }); }
     return true;
   };
   app.on("open-url", (event, value) => { event.preventDefault(); receive(value); });

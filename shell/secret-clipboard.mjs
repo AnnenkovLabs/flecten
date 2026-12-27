@@ -23,5 +23,9 @@ export function registerSecretClipboard({ app, clipboard, ipcMain, isTrusted }) 
     timer = setTimeout(forget, SECRET_CLIPBOARD_MS);
     return true;
   });
+  // For the same reason Chromium itself pastes into the focused field when a menu asks for it.
+  ipcMain.handle("flecten:paste", (event) => {
+    if (isTrusted(event)) event.sender.paste();
+  });
   app.on("will-quit", forget);
 }

@@ -46,6 +46,7 @@
     onOpenFile?: (path: string, line?: number) => void;
     checkpoints: AgentCheckpoint[];
     checkpointStatus: Checkpoints["status"];
+    otherChatOf?: (sessionId: string | undefined) => string;
     shellCheckpoints?: AgentInfo["shellCheckpoints"];
     onRestoreCheckpoint: (id: string, target: "before" | "after") => void;
     onRefreshCheckpoints: () => void;
@@ -75,6 +76,7 @@
     onOpenFile,
     checkpoints,
     checkpointStatus,
+    otherChatOf,
     shellCheckpoints,
     onRestoreCheckpoint,
     onRefreshCheckpoints,
@@ -266,6 +268,7 @@
       <HistoryPane
         {checkpoints}
         status={checkpointStatus}
+        {otherChatOf}
         shell={shellCheckpoints}
         onRestore={onRestoreCheckpoint}
         onRefresh={onRefreshCheckpoints}

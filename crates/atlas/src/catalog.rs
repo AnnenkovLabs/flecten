@@ -15,7 +15,7 @@ use futures_util::future::join_all;
 use indexmap::IndexMap;
 use tokio::time::Instant;
 
-use crate::links::PageLinks;
+use crate::links::{PageLinks, wiki_names};
 
 /// One space as last read from disk.
 pub struct Catalog {
@@ -24,8 +24,9 @@ pub struct Catalog {
     pub exists: bool,
     pub entries: Vec<AtlasEntry>,
     pub(crate) pages: IndexMap<String, PageLinks>,
-    /// The path a `[[name]]` leads to.
-    pub names: HashMap<String, String>,
+    /// The page a lowercased path or title leads to; the first one holds a name taken twice, as in
+    /// the window.
+    pub(crate) names: HashMap<String, String>,
     pub(crate) documents: HashMap<String, Arc<str>>,
 }
 
@@ -45,16 +46,24 @@ impl Catalog {
         }
     }
 
+    /// The page that the inside of `[[..]]` leads to, and the start of it that names the page.
+    pub fn resolve<'a>(&self, inside: &'a str) -> Option<(&str, &'a str)> {
+        wiki_names(inside).into_iter().find_map(|name| {
+            let path = self.names.get(&name.to_lowercase())?;
+            Some((path.as_str(), name))
+        })
+    }
+
     /// The pages that link to `path`.
-    pub fn backlinks(&self, path: &str, title: &str) -> Vec<AtlasBacklink> {
-        let names = [title, path.strip_suffix(".md").unwrap_or(path), path];
+    pub fn backlinks(&self, path: &str) -> Vec<AtlasBacklink> {
         self.entries
             .iter()
             .filter(|entry| entry.path != path)
             .filter(|entry| {
                 self.pages.get(&entry.path).is_some_and(|links| {
                     links.paths.contains(path)
-                        || names.iter().any(|name| links.wiki.contains(*name))
+                        || (links.wiki.iter())
+                            .any(|name| self.resolve(name).is_some_and(|(to, _)| to == path))
                 })
             })
             .map(|entry| AtlasBacklink {

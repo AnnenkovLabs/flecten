@@ -130,13 +130,13 @@ async fn catalog_keeps_every_name_and_shortens_descriptions() {
 
 #[test]
 fn a_wrong_field_names_the_type_it_got() {
-    let parsed = parse("---\nname: pdf\nmetadata:\n  version: 3\n---\n");
+    let parsed = parse("---\nname: pdf\nallowed-tools: 3\n---\n");
     let messages: Vec<_> = parsed.diagnostics.iter().map(|d| &d.message).collect();
     assert_eq!(
         messages,
         [
             "frontmatter description: Invalid input: expected string, received undefined",
-            "frontmatter metadata.version: Invalid input: expected string, received number",
+            "frontmatter allowed-tools: Invalid input: expected string or list of strings, received number",
         ]
     );
 }
@@ -216,4 +216,56 @@ async fn the_bundled_resources_are_the_known_ones() {
         .map(|s| list_skill_resources_for(s, 200).len())
         .collect();
     assert_eq!(listed, [6, 8]);
+}
+
+#[test]
+fn a_skill_written_for_claude_loads_with_our_tool_names() {
+    let parsed = parse(
+        "---\nname: pdf\ndescription: Read PDF\nargument-hint: [issue]\nmetadata:\n  version: 3\n  tags: [a]\nallowed-tools:\n  - Read\n  - Bash(git add:*)\n---\nBody",
+    );
+    let skill = parsed.skill.expect("skill");
+    assert_eq!(skill.allowed(), ["read", "bash"]);
+    assert_eq!(skill.argument_hint.as_deref(), Some("[issue]"));
+    assert_eq!(skill.version.as_deref(), Some("3"));
+    let line = parse(
+        "---\nname: pdf\ndescription: Read PDF\nallowed-tools: Edit, Bash(git commit -m:*) mcp__x\n---\nBody",
+    );
+    let tools = ["edit", "apply_patch", "bash", "mcp__x"];
+    assert_eq!(line.skill.expect("skill").allowed(), tools);
+}
+
+#[tokio::test]
+async fn a_skill_only_the_user_starts_is_not_offered_to_the_model() {
+    let cwd = temp_dir();
+    write_skill(&cwd, "deploy", "disable-model-invocation: true\n", "Ship.");
+    write_skill(&cwd, "review", "", "Review.");
+    let catalog = render_skill_catalog(&project_skills(&cwd).await, None).expect("catalog");
+    assert!(catalog.contains("- `review`") && !catalog.contains("deploy"));
+}
+
+#[tokio::test]
+async fn section_folders_and_linked_skill_folders_are_read() {
+    let (cwd, home) = (temp_dir(), temp_dir());
+    write_skill(&home, "web/probe", "", "body");
+    write_skill(&home, "review", "", "body");
+    #[cfg(unix)]
+    {
+        fs::create_dir_all(home.join(".agents")).expect("folder");
+        let (from, to) = (home.join(".flecten/skills"), home.join(".agents/skills"));
+        std::os::unix::fs::symlink(from, to).expect("link");
+    }
+    let options = DiscoverOptions {
+        home: Some(home.to_path_buf()),
+        sources: Some(vec![SkillSourceId::UserAgents, SkillSourceId::UserFlecten]),
+        ..DiscoverOptions::default()
+    };
+    let found = discover_skills(&cwd, options).await;
+    let names: Vec<&str> = found.skills.iter().map(|skill| &*skill.name).collect();
+    assert_eq!(names, ["review", "web/probe"]);
+    let messages = found.diagnostics.iter().map(|entry| &entry.message);
+    assert!(
+        messages
+            .clone()
+            .all(|message| !message.contains("overrides"))
+    );
 }

@@ -30,6 +30,8 @@ export default {
   "Couldn't load voice input settings.": "音声入力の設定を読み込めませんでした。",
   "The service returned invalid text.": "サービスから無効なテキストが返されました。",
   "Speech wasn't recognized. Try again.": "音声を認識できませんでした。もう一度お試しください。",
+  "The microphone is silent. Check that it isn't muted in the system.":
+    "マイクに音が入っていません。システムでミュートになっていないか確認してください。",
   "Microphone access is blocked. Allow it in system settings.":
     "マイクにアクセスできません。システム設定でアクセスを許可してください。",
   "Couldn't record speech.": "音声を録音できませんでした。",
@@ -85,8 +87,7 @@ export default {
   "Compact now": "今すぐ圧縮",
   "Message the agent": "エージェントへのメッセージ",
   "Message the agent…": "エージェントにメッセージ…",
-  "Some files could not be read. Attach them using the paperclip.":
-    "ドロップされたファイルを読み取れませんでした。「ファイルを添付」を使用してください。",
+  "Already attached": "添付済みです",
   "Drop files to attach": "ファイルをドロップして添付",
   auto: "自動",
   "Force stop": "強制停止",

@@ -76,6 +76,8 @@ fn apply(session_id: &str, data: ResultData, activations: &SkillActivations) {
                     revision: "replayed".into(),
                     delivered: false,
                     by_harness: false,
+                    // The revision `replayed` already gives the text again when asked.
+                    call_id: None,
                     data,
                 },
             );

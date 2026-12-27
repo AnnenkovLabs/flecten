@@ -143,7 +143,7 @@ await Promise.all(
     if (!files.has(`/icons/${slug}.svg`)) return void skipped.push(slug);
     const svg = checked(slug, await fetchText(`${SIMPLE}/icons/${slug}.svg`));
     const title = /<title>([^<]*)<\/title>/.exec(svg)?.[1];
-    const decoded = title?.replaceAll("&amp;", "&").replaceAll("&#39;", "'");
+    const decoded = title?.replaceAll("&#39;", "'").replaceAll("&amp;", "&");
     const hex = icons.find((icon) => icon.title === decoded)?.hex;
     const dark = !hex || tooDark(hex);
     await writeFile(

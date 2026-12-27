@@ -6,7 +6,7 @@ use fl_base::json::parse_as;
 use fl_base::strings::trim;
 use fl_base::{Error, Result};
 use fl_events::provider::StructuredOutputFormat;
-use fl_proto::check::{count, ensure, join, len, strings};
+use fl_proto::check::{count, ensure, len, strings};
 use fl_proto::{Issue, Validate, parsed};
 use fl_proto_services::twin::{
     TwinArea, TwinCandidate, TwinEvidence, TwinKind, TwinLayer, TwinReaction,
@@ -61,12 +61,16 @@ struct Proposed {
     #[serde(default)]
     contradicts: Vec<String>,
     evidence: Vec<Quote>,
+    /// For a rule: the words of the user that make it one.
+    #[serde(default)]
+    standing: String,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Extraction {
-    candidates: Vec<Proposed>,
+    /// Read one by one, so a broken one is lost alone.
+    candidates: Vec<Value>,
 }
 
 impl Validate for Proposed {
@@ -93,6 +97,7 @@ impl Validate for Proposed {
         len(&self.after, 0, 2000, path, "after")?;
         strings(&self.basis, 12, 0, 100, path, "basis")?;
         strings(&self.contradicts, 12, 0, 100, path, "contradicts")?;
+        len(&self.standing, 0, 300, path, "standing")?;
         count(self.evidence.len(), 1, 4, path, "evidence")?;
         self.evidence.iter().try_for_each(|item| {
             len(
@@ -108,20 +113,27 @@ impl Validate for Proposed {
 }
 
 impl Validate for Extraction {
-    fn validate(&mut self, path: &str) -> Result<(), Issue> {
-        count(self.candidates.len(), 0, 16, path, "candidates")?;
-        self.candidates.validate(&join(path, "candidates"))
+    fn validate(&mut self, _: &str) -> Result<(), Issue> {
+        Ok(())
     }
 }
 
-parsed!(Extraction);
+parsed!(Extraction, Proposed);
+
+/// The most candidates one answer may bring.
+const PROPOSALS: usize = 16;
 
 /// What one batch taught.
 #[derive(Debug, Default)]
 pub(crate) struct Accepted {
     pub candidates: Vec<TwinCandidate>,
-    /// Generalizations that the new words disprove.
-    pub retired: Vec<String>,
+    /// Generalizations that the new words disprove, with when those words were said.
+    pub retired: Vec<(String, i64)>,
+}
+
+/// When the newest words under a candidate were said.
+fn said_at(evidence: &[TwinEvidence]) -> Option<i64> {
+    evidence.iter().filter_map(|item| item.said_at).max()
 }
 
 fn area(proposed: &Proposed) -> Result<Option<TwinArea>> {
@@ -147,12 +159,20 @@ pub(crate) fn accept_extraction(
 ) -> Result<Accepted> {
     let Extraction { candidates } = Extraction::parse(value)?;
     let is_only = candidates.len() == 1;
+    let mut broken: Option<Error> = None;
     let known: HashMap<&str, &TwinCandidate> = known
         .iter()
         .map(|entry| (entry.id.as_str(), entry))
         .collect();
     let mut accepted = Accepted::default();
-    for proposed in candidates {
+    for proposed in candidates.into_iter().take(PROPOSALS) {
+        let proposed = match Proposed::parse(proposed) {
+            Ok(proposed) => proposed,
+            Err(issue) => {
+                broken = Some(issue.into());
+                continue;
+            }
+        };
         let quotes = proposed
             .evidence
             .iter()
@@ -168,6 +188,7 @@ pub(crate) fn accept_extraction(
                     .preceding_assistant
                     .clone()
                     .filter(|text| !text.is_empty()),
+                said_at: source.said_at,
             })
             .collect();
         if evidence.is_empty() {
@@ -178,8 +199,40 @@ pub(crate) fn accept_extraction(
             }
             continue;
         }
-        let (layer, basis) = earned_layer(proposed.layer, &proposed.basis, &evidence, &known);
-        let area = area(&proposed)?;
+        let said = said_at(&evidence);
+        let generalizations = proposed
+            .contradicts
+            .iter()
+            .filter_map(|id| known.get(id.as_str()))
+            .filter(|entry| matches!(entry.layer, TwinLayer::Pattern | TwinLayer::Hint));
+        // Words older than what they are set against do not win: they stay one past case.
+        let is_outdated = generalizations.clone().any(
+            |entry| matches!((said, said_at(&entry.evidence)), (Some(new), Some(old)) if new < old),
+        );
+        // A remark about one piece of work is no rule: one needs the words that say it always holds.
+        let standing = trim(&proposed.standing);
+        let is_unsaid = proposed.layer == TwinLayer::Rule
+            && (standing.is_empty()
+                || !proposed.evidence.iter().any(|item| {
+                    find_quote(batch, &item.source_message_id, &item.quote)
+                        .is_some_and(|(source, _)| source.text.contains(standing))
+                }));
+        let claimed = if is_outdated || is_unsaid {
+            TwinLayer::Case
+        } else {
+            proposed.layer
+        };
+        let retired: Vec<(String, i64)> = generalizations
+            .filter_map(|entry| Some((entry.id.clone(), said.filter(|_| !is_outdated)?)))
+            .collect();
+        let (layer, basis) = earned_layer(claimed, &proposed.basis, &evidence, &known);
+        let area = match area(&proposed) {
+            Ok(area) => area,
+            Err(error) => {
+                broken = Some(error);
+                continue;
+            }
+        };
         let mut candidate = TwinCandidate {
             id: String::new(),
             kind: TwinKind::Lesson,
@@ -197,21 +250,21 @@ pub(crate) fn accept_extraction(
             evidence,
         };
         candidate.id = candidate_id(&candidate)?;
-        candidate.validate("")?;
+        if let Err(issue) = candidate.validate("") {
+            broken = Some(issue.into());
+            continue;
+        }
         if !is_clean(&serde_json::to_value(&candidate)?, secrets) {
             continue;
         }
-        let generalizes = |id: &String| {
-            known
-                .get(id.as_str())
-                .is_some_and(|entry| matches!(entry.layer, TwinLayer::Pattern | TwinLayer::Hint))
-        };
-        accepted
-            .retired
-            .extend(proposed.contradicts.into_iter().filter(generalizes));
+        accepted.retired.extend(retired);
         accepted.candidates.push(candidate);
     }
-    Ok(accepted)
+    // Nothing usable: the messages must be read again, not counted as learned.
+    match broken.filter(|_| accepted.candidates.is_empty()) {
+        Some(error) => Err(error),
+        None => Ok(accepted),
+    }
 }
 
 #[cfg(test)]

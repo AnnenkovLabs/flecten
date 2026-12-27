@@ -5,6 +5,8 @@ export type ReferencePart = { kind: "markdown"; text: string } | { kind: "tool";
 
 /** Parse references only in prose text nodes; fenced/inline code, URLs and HTML stay literal. */
 export function toolReferences(text: string, known: ReadonlySet<string>): ReferencePart[] {
+  // Without a tool or a reference there is nothing to find, and parsing a long answer takes frames.
+  if (!known.size || !text.includes("[[")) return [{ kind: "markdown", text }];
   const ranges: Array<{ start: number; end: number; id: string }> = [];
   function visit(node: Nodes): void {
     if (node.type === "text") {
@@ -28,7 +30,11 @@ export function toolReferences(text: string, known: ReadonlySet<string>): Refere
       for (const child of node.children) visit(child);
     }
   }
-  visit(fromMarkdown(text));
+  try {
+    visit(fromMarkdown(text));
+  } catch {
+    return [{ kind: "markdown", text }];
+  }
   const parts: ReferencePart[] = [];
   let cursor = 0;
   for (const range of ranges) {

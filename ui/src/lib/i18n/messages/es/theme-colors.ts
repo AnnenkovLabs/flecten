@@ -12,6 +12,7 @@ export default {
   Rose: "Rosa",
   Cyan: "Cian",
   Monochrome: "Monocromo",
+  Dark: "Oscuro",
   Daylight: "Claro",
   Accent: "Acento",
   "Primary buttons, focus rings, and active indicators.":

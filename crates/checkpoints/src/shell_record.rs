@@ -1,9 +1,13 @@
 //! The second half of a shell checkpoint: what changed between the two snapshots, saved.
 
+use std::fs;
+use std::path::Path;
 use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
 
+use fl_base::hash::sha256_hex;
 use fl_base::strings::locale_compare;
-use fl_base::{Abort, BoxFuture, Result};
+use fl_base::{Abort, BoxFuture, Result, time};
 use fl_ports::{
     CheckpointCapture, Checkpoints, FileImage, FileImages, ShellCheckpointLimits,
     ShellCheckpointRequest, ShellCheckpointStep, ShellCheckpointSummary,
@@ -14,7 +18,8 @@ use crate::formats::{EXECUTABLE_MODE, TreeChange, parse_batch, parse_batch_check
 use crate::paths::{mode_of, regular_file};
 use crate::shadow_git::Call;
 use crate::shell::SHELL_CHECKPOINT_BUDGET;
-use crate::shell_gap::{Gap, LIMIT, MISSING, SPECIAL, STALE, TIME};
+use crate::shell_gap::{EARLIER, Gap, LIMIT, MISSING, SHARED, SPECIAL, STALE, TIME};
+use crate::snapshot_sort::look;
 use crate::snapshot_types::{CaptureRequest, Snapshot, Unavailable};
 use crate::snapshots::{Hold, WorkspaceSnapshots};
 use crate::store::CheckpointStore;
@@ -93,6 +98,30 @@ impl ShellCheckpointStep for Finish {
     }
 }
 
+/// Whether a file that is new to the snapshot was there before the command: git ignored it until
+/// the command changed the rules. An undo must not delete it.
+fn existed_before(path: &Path, started: i64, new_rules: bool) -> bool {
+    /// The clock of a file system runs a few milliseconds behind.
+    const LAG: i64 = 50;
+    let Ok(info) = fs::symlink_metadata(path) else {
+        return false;
+    };
+    let millis = |time: SystemTime| {
+        let since = time.duration_since(UNIX_EPOCH).ok()?;
+        i64::try_from(since.as_millis()).ok()
+    };
+    let earlier = |at: Option<i64>| at.is_some_and(|at| at + LAG < started);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        // Every write and rename moves this time forward, so nothing touched the file since.
+        if earlier(Some(info.ctime() * 1000 + info.ctime_nsec() / 1_000_000)) {
+            return true;
+        }
+    }
+    new_rules && earlier(info.created().ok().and_then(millis))
+}
+
 fn summary(gap: &Gap) -> ShellCheckpointSummary {
     ShellCheckpointSummary {
         gap: gap.value(),
@@ -118,7 +147,9 @@ impl Recorder {
         let on_disk = regular_file(self.store.cwd(), path)
             .ok()
             .and_then(|(_, info)| mode_of(&info?));
-        match on_disk {
+        // A file that is gone has only what was seen of it before.
+        let known = on_disk.or_else(|| self.snapshots.0.state().private.get(path).copied());
+        match known {
             Some(mode) if cfg!(unix) && (mode & 0o100 != 0) == executable => mode,
             _ if executable => 0o755,
             _ => 0o644,
@@ -137,6 +168,14 @@ impl Recorder {
         let mut gap = Gap::default();
         for (path, stamp) in after.stale.iter() {
             if before.stale.get(path) != Some(stamp) {
+                gap.add(1, STALE);
+            }
+        }
+        for (path, stamp) in before.stale.iter() {
+            let now = look(&git.work_tree, path).1;
+            // The files that time ran out for have no stamp; only their end can be seen.
+            let changed = now != *stamp && (stamp != "timeout" || now == "missing");
+            if changed && !after.stale.contains_key(path) {
                 gap.add(1, STALE);
             }
         }
@@ -166,6 +205,19 @@ impl Recorder {
             // A path that is stale on either side has no trustworthy content for that side.
             !before.stale.contains_key(&change.path) && !after.stale.contains_key(&change.path)
         });
+        let started = time::parse_iso(&started_at).unwrap_or_default();
+        let new_rules = changes
+            .iter()
+            .any(|change| change.path.rsplit('/').next() == Some(".gitignore"));
+        changes.retain(|change| {
+            let earlier = change.before_id.is_none()
+                && existed_before(&git.work_tree.join(&change.path), started, new_rules);
+            if earlier {
+                gap.add(1, EARLIER);
+            }
+            !earlier
+        });
+        let others = self.store.written_since(started);
         let chosen = self.within_limits(changes, &mut gap, deadline).await?;
         if chosen.is_empty() {
             return Ok(summary(&gap));
@@ -185,6 +237,13 @@ impl Recorder {
         for change in chosen {
             if change.ids().any(|id| !blobs.contains_key(id.as_str())) {
                 gap.add(1, MISSING);
+                continue;
+            }
+            if let Some(hash) = others.get(&change.path) {
+                let content = change.after_id.as_deref().and_then(|id| blobs.get(id));
+                if content.map(|content| sha256_hex(content)) != *hash {
+                    gap.add(1, SHARED);
+                }
                 continue;
             }
             let image = |id: &Option<String>, git_mode: &str| {

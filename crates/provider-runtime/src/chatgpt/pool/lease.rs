@@ -92,7 +92,7 @@ impl ChatGptPool {
             if current.access_token != used.access_token && !expiring(current) {
                 result = Some(current.clone());
             } else {
-                match refresh_tokens(&auth, &current.refresh_token).await? {
+                match refresh_tokens(&auth, self.proxy(), &current.refresh_token).await? {
                     RefreshReply::Renewed(renewal) => {
                         renewal.apply(current);
                         result = Some(current.clone());
@@ -128,10 +128,13 @@ impl ChatGptPool {
         &self,
         account: StoredAccount,
     ) -> Result<Option<StoredAccount>> {
-        if expiring(&account) {
-            self.refresh(account).await
-        } else {
-            Ok(Some(account))
+        if !expiring(&account) {
+            return Ok(Some(account));
+        }
+        match self.refresh(account.clone()).await {
+            // An early renewal that fails costs nothing while the old token still works.
+            Err(_) if account.expires_at > now_ms() as f64 => Ok(Some(account)),
+            renewed => renewed,
         }
     }
 

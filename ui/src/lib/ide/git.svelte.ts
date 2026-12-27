@@ -8,17 +8,44 @@ const Entry = z.object({
   index: z.string(),
   worktree: z.string(),
 });
-const Status = z.object({ branch: z.string(), repository: z.boolean(), entries: z.array(Entry) });
+const Status = z.object({
+  branch: z.string(),
+  repository: z.boolean(),
+  entries: z.array(Entry),
+  truncated: z.boolean().default(false),
+});
+const Diff = z.object({
+  path: z.string(),
+  text: z.string(),
+  staged: z.boolean(),
+  truncated: z.boolean().default(false),
+});
 export class IdeGit {
   status = $state<z.infer<typeof Status> | null>(null);
-  diff = $state<{ path: string; text: string; staged: boolean } | null>(null);
+  diff = $state<z.infer<typeof Diff> | null>(null);
   busy = $state(false);
   error = $state<string | null>(null);
   message = $state("");
   #ticket = 0;
   #diffRequest = 0;
+  /** Files changed while a request was running. */
+  #stale = false;
   async refresh(): Promise<void> {
     await this.#request({ action: "status" });
+  }
+  /** Files changed: the status on screen and an open diff follow. */
+  async reload(): Promise<void> {
+    if (!this.status) return;
+    if (this.busy) {
+      this.#stale = true;
+      return;
+    }
+    await this.refresh();
+    const shown = this.diff;
+    if (!shown) return;
+    const listed = this.status?.entries.some((entry) => entry.path === shown.path);
+    if (listed) await this.show(shown.path, shown.staged);
+    else this.diff = null;
   }
   async change(action: "stage" | "unstage", path: string): Promise<void> {
     await this.#request({ action, path });
@@ -32,9 +59,7 @@ export class IdeGit {
     this.error = null;
     try {
       const response = await requestAgent({ type: "files.git", action: "diff", path, staged });
-      const diff = z
-        .object({ path: z.string(), text: z.string(), staged: z.boolean() })
-        .parse(response.git);
+      const diff = Diff.parse(response.git);
       if (ticket === this.#ticket && request === this.#diffRequest) this.diff = diff;
     } catch (error) {
       if (ticket === this.#ticket && request === this.#diffRequest) this.error = String(error);
@@ -43,6 +68,7 @@ export class IdeGit {
   reset(): void {
     this.#ticket += 1;
     this.busy = false;
+    this.#stale = false;
     this.status = null;
     this.diff = null;
     this.error = null;
@@ -59,7 +85,9 @@ export class IdeGit {
     this.busy = true;
     this.error = null;
     try {
-      const response = await requestAgent({ type: "files.git", ...command }, 20_000);
+      // A commit runs the hooks of the project.
+      const limit = command.action === "commit" ? 11 * 60_000 : 20_000;
+      const response = await requestAgent({ type: "files.git", ...command }, limit);
       if (ticket !== this.#ticket) return false;
       this.status = Status.parse(response.git);
       return true;
@@ -68,7 +96,13 @@ export class IdeGit {
         this.error = t("Git: {0}. Fix the issue and refresh the list.", [String(error)]);
       return false;
     } finally {
-      if (ticket === this.#ticket) this.busy = false;
+      if (ticket === this.#ticket) {
+        this.busy = false;
+        if (this.#stale) {
+          this.#stale = false;
+          void this.reload();
+        }
+      }
     }
   }
 }

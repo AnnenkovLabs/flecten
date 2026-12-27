@@ -26,10 +26,11 @@ export class StringEdge {
   #bottom = 0;
   #rows = new Map<HTMLElement, Row>();
   #open: HTMLElement | null = null;
+  /** What the open row scrolls in. */
+  #frameOf: HTMLElement | null = null;
   #canvas: HTMLCanvasElement | undefined;
   #list: HTMLElement | undefined;
   #group: { rows: HTMLElement; head: HTMLElement } | undefined;
-  #shown = true;
 
   /** Attachment for the canvas the string is drawn on. */
   canvas = (node: HTMLCanvasElement): (() => void) => {
@@ -48,9 +49,10 @@ export class StringEdge {
   /** Attachment for the scrolling list of chats. */
   list = (node: HTMLElement): (() => void) => {
     this.#list = node;
-    node.addEventListener("scroll", clock.wake, { passive: true });
+    // The files and the pages scroll inside the list, and a scroll does not bubble.
+    node.addEventListener("scroll", clock.wake, { passive: true, capture: true });
     return () => {
-      node.removeEventListener("scroll", clock.wake);
+      node.removeEventListener("scroll", clock.wake, { capture: true });
       if (this.#list === node) this.#list = undefined;
     };
   };
@@ -64,6 +66,12 @@ export class StringEdge {
       rows?.removeEventListener("scroll", clock.wake);
       this.#group = undefined;
     };
+  };
+
+  /** Attachment for a scroller that only carries the pocket. */
+  wake = (node: HTMLElement): (() => void) => {
+    node.addEventListener("scroll", clock.wake, { passive: true });
+    return () => node.removeEventListener("scroll", clock.wake);
   };
 
   /** Attachment for one chat row. */
@@ -81,17 +89,12 @@ export class StringEdge {
     return () => queueMicrotask(() => !node.isConnected && this.#rows.delete(node));
   };
 
-  /** The pocket is where the open chat is; it never travels between chats. */
-  hold(node: HTMLElement | null): void {
+  /** The pocket is where the open row is; it never travels between rows. `frame` is what the row scrolls in. */
+  hold(node: HTMLElement | null, frame: HTMLElement | null): void {
+    this.#frameOf = frame;
     if (node === this.#open) return;
     if (node) this.#dip.v = Math.max(this.#dip.v, 0.7);
     this.#open = node;
-    clock.wake();
-  }
-
-  /** Hidden while the window shows a place without the list of chats. */
-  show(shown: boolean): void {
-    this.#shown = shown;
     clock.wake();
   }
 
@@ -104,10 +107,10 @@ export class StringEdge {
     }
     if (!node.offsetParent) return;
     const box = node.getBoundingClientRect();
-    const list = this.#list;
+    const area = this.#frameOf?.getBoundingClientRect();
     this.#top = box.top - origin;
     this.#bottom = box.bottom - origin;
-    if (!list?.contains(node) || box.bottom > list.getBoundingClientRect().top) this.#dip.to = 1;
+    if (!area || (box.bottom > area.top && box.top < area.bottom)) this.#dip.to = 1;
   }
 
   /** Live chats with their place on the string. */
@@ -156,15 +159,13 @@ export class StringEdge {
       busy = step(row.glow, dt, 60, 14) || busy;
       working ||= row.wave.to > 0;
     }
-    light.working = working && this.#shown;
-    const width = this.#shown ? this.width.v : 0;
-    document.documentElement.style.setProperty("--string-w", `${width.toFixed(2)}px`);
-    if (!this.#shown) return false;
+    light.working = working;
+    document.documentElement.style.setProperty("--string-w", `${this.width.v.toFixed(2)}px`);
 
     const origin = canvas.getBoundingClientRect().top;
     this.#aim(origin);
     const open = this.#open && this.#rows.get(this.#open);
-    const list = this.#list?.getBoundingClientRect();
+    const list = (this.#frameOf ?? this.#list)?.getBoundingClientRect();
     const shape: StringShape = {
       height: window.innerHeight,
       edge: this.width.v,

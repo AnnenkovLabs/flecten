@@ -6,8 +6,6 @@
 
   interface Props {
     warning: CacheWarning | undefined;
-    /** The pending choice is another model, not only another level or speed. */
-    otherModel: boolean;
     keepLabel: string;
     onConfirm: () => void;
     onKeep: () => void;
@@ -16,7 +14,7 @@
     speed: string | undefined;
     onSpeed: (speed: string | undefined) => void;
   }
-  let { warning, otherModel, keepLabel, onConfirm, onKeep, onCompact, speeds, speed, onSpeed }: Props = $props();
+  let { warning, keepLabel, onConfirm, onKeep, onCompact, speeds, speed, onSpeed }: Props = $props();
 
   const options = $derived([
     { id: undefined, label: t("Standard") },
@@ -26,14 +24,10 @@
     if (!warning) return "";
     const tokens = formatTokens(warning.tokens);
     if (warning.cost === undefined) {
-      return otherModel
-        ? t("The new model will read the whole chat again: about {0} tokens.", [tokens])
-        : t("The whole chat will be read again: about {0} tokens.", [tokens]);
+      return t("The cache will be reset, so your next message will cost more: the whole chat, about {0} tokens, is charged at full price.", [tokens]);
     }
     const cost = `$${warning.cost.toFixed(2)}`;
-    return otherModel
-      ? t("The new model will read the whole chat again: about {0} tokens, about {1}.", [tokens, cost])
-      : t("The whole chat will be read again: about {0} tokens, about {1}.", [tokens, cost]);
+    return t("The cache will be reset, so your next message will cost more: the whole chat, about {0} tokens, is charged at full price, about {1}.", [tokens, cost]);
   });
 
   function move(event: KeyboardEvent): void {

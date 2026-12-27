@@ -12,6 +12,7 @@ export default {
   Rose: "玫瑰粉",
   Cyan: "青色",
   Monochrome: "单色",
+  Dark: "深色",
   Daylight: "浅色",
   Accent: "强调色",
   "Primary buttons, focus rings, and active indicators.": "主要按钮、焦点边框和活动状态指示。",

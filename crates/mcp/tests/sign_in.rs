@@ -1,15 +1,17 @@
 //! A sign-in that the person starts.
 
+use std::sync::Arc;
 use std::time::Duration;
 
-use fl_mcp::{MCP_REDIRECT, McpAuthorizationState, McpOAuthClient};
+use fl_base::{BoxFuture, Result};
+use fl_mcp::{MCP_REDIRECT, McpAuthorizationState, McpOAuthClient, McpSecureStore, TokenProvider};
 use fl_proto::mcp::McpProblemKind;
 use serde_json::json;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use url::Url;
 
-use crate::protected::{Secrets, remote, service, sign_in};
+use crate::protected::{Secrets, expired, remote, service, sign_in};
 use crate::support::{Server, json_response, status};
 
 /// What a browser gets from `address`.
@@ -318,4 +320,46 @@ async fn metadata_of_another_issuer_is_refused() {
             .message
             .contains("Issuer mismatch")
     );
+}
+
+/// Secrets that another process renews while this one waits for its turn.
+struct Neighbour(Secrets, String);
+
+impl McpSecureStore for Neighbour {
+    fn get(&self, key: &str) -> BoxFuture<'static, Result<Option<String>>> {
+        self.0.get(key)
+    }
+
+    fn set(&self, entries: Vec<(String, String)>) -> BoxFuture<'static, Result<()>> {
+        self.0.set(entries)
+    }
+
+    fn delete(&self, key: &str) -> BoxFuture<'static, Result<()>> {
+        self.0.delete(key)
+    }
+
+    fn signed_out(&self) -> BoxFuture<'static, Result<()>> {
+        self.0.signed_out()
+    }
+
+    fn renewal_lock(&self) -> BoxFuture<'static, Result<Box<dyn Send>>> {
+        let tokens =
+            json!({"access_token": "theirs", "refresh_token": "s", "token_type": "Bearer"});
+        self.0.write(self.1.clone(), &tokens);
+        Box::pin(async { Ok(Box::new(()) as Box<dyn Send>) })
+    }
+}
+
+#[tokio::test]
+async fn a_token_renewed_by_another_process_is_not_renewed_again() {
+    let server = service(|_| Some(json!({"error": "invalid_grant"}))).await;
+    let store = Neighbour(expired(&server), format!("tokens.{}", server.base));
+    let client = McpOAuthClient::new(
+        "a",
+        remote(&server.url(), json!({})),
+        Arc::new(store),
+        Arc::new(|| Box::pin(async { Ok(()) })),
+    );
+    assert_eq!(client.refresh().await.unwrap().as_deref(), Some("theirs"));
+    assert!(!server.paths().contains(&"/token".to_owned()));
 }

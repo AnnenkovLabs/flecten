@@ -155,4 +155,14 @@ export default {
     "在项目根目录放置 REVIEW.md，即可为审查者提供自己的规则。",
   "The chat could not start. Finish the current answer and try again.":
     "无法开始聊天。请等待当前回答结束后重试。",
+  "Agents: {0} or more": ["代理：", 0, " 个或更多"],
+  "Git failed: {0}": ["Git 出错：", 0],
+  "Marked as intended: {0}": ["已标记为有意为之：", 0],
+  "Git could not read the repository": "Git 无法读取该仓库",
+  "Shallow clone: the parent commit is missing": "浅克隆：缺少父提交",
+  submodule: "子模块",
+  "file with secrets": "含有机密的文件",
+  "The project is too large: some files were not listed for this review":
+    "项目过大：部分文件未列入本次审查",
+  "Changes outside the open folder were not reviewed: {0}": ["打开的文件夹之外的改动未被审查：", 0],
 } as const;

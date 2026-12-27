@@ -64,7 +64,7 @@ impl Core {
         }
     }
 
-    async fn dispose(self: Arc<Self>) {
+    async fn dispose(self: Arc<Self>, hands_over: bool) -> bool {
         let stopping = self.mail.step(|core| {
             core.state().disposed = true;
             if let Some(twin) = &core.twin {
@@ -81,9 +81,16 @@ impl Core {
                 settled.await;
             }
         }
-        tokio::join!(self.talker.dispose(), self.worker.dispose());
+        let kept = if hands_over {
+            let (talker, worker) = tokio::join!(self.talker.release(), self.worker.release());
+            talker || worker
+        } else {
+            tokio::join!(self.talker.dispose(), self.worker.dispose());
+            false
+        };
         // Nobody can act on a failed write any more; the chat was told of it when it happened.
         let _ = self.written().await;
+        kept
     }
 }
 
@@ -178,6 +185,13 @@ impl SessionHandle for Conversation {
     }
 
     fn dispose(&self) -> BoxFuture<'static, ()> {
-        Box::pin(self.0.clone().dispose())
+        let core = self.0.clone();
+        Box::pin(async move {
+            core.dispose(false).await;
+        })
+    }
+
+    fn release(&self) -> BoxFuture<'static, bool> {
+        Box::pin(self.0.clone().dispose(true))
     }
 }

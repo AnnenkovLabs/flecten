@@ -25,11 +25,12 @@ impl Inner {
             free.then(|| Editing {
                 pool: Arc::clone(self),
                 session: session_id.clone(),
+                reopens: false,
             })
         };
         let pool = Arc::clone(self);
         Box::pin(async move {
-            let editing = editing.ok_or_else(history_changes)?;
+            let mut editing = editing.ok_or_else(history_changes)?;
             let hosted = pool.open(&session_id).await?;
             let peek = hosted.handle.peek();
             if hosted.handle.is_busy() || peek.queue > 0 || peek.jobs > 0 || peek.approvals > 0 {
@@ -38,7 +39,7 @@ impl Inner {
                 ));
             }
             hosted.handle.flush().await?;
-            pool.close(&session_id).await?;
+            editing.reopens = pool.end(&session_id, true).await?;
             Ok(Box::new(Hold(editing)) as Box<dyn HistoryHold>)
         })
     }

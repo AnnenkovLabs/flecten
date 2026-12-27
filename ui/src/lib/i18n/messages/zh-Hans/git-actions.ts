@@ -36,6 +36,7 @@ export default {
   "{0} of {1} files": ["已选 ", 0, " / ", 1, " 个文件"],
   "Only the first {0} files are listed": ["仅列出前 ", 0, " 个文件。"],
   "Files that are not listed stay uncommitted.": "未列出的文件不会被提交。",
+  "Partly staged. The commit takes the whole file.": "仅暂存了部分内容。提交会包含整个文件。",
   "Select at least one file": "请至少选择一个文件",
   "New branch": "新分支",
   "The new branch gets its name from the message.": "新分支的名称取自提交信息。",

@@ -98,4 +98,15 @@ export default {
   Table: "テーブル",
   Preview: "プレビュー",
   Code: "コード",
+  Compare: "比較",
+  "On disk on the left, your text on the right.":
+    "左がディスク上の内容、右があなたのテキストです。",
+  "Keep my version": "自分の版を残す",
+  "Close comparison": "比較を閉じる",
+  "Unsaved changes restored: {0}": ["未保存の変更を復元しました: ", 0],
+  "Only the first part of this diff is shown.": "この差分は先頭部分のみ表示しています。",
+  "Not all changes are listed.": "一部の変更は表示されていません。",
+  "Left unchanged:": "変更しなかったファイル:",
+  "Mixed line endings. Saving will write them all as CRLF.":
+    "改行コードが混在しています。保存するとすべて CRLF になります。",
 } as const;

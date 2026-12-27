@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use fl_base::paths::canonical_path;
 use fl_base::{Abort, BoxFuture, Error, Result, hash};
 use fl_exec::sandbox::{
     NewSandbox, SandboxCreated, SandboxManager, SandboxManagerOptions, SandboxOwner,
@@ -47,6 +48,18 @@ impl PullService {
         number: u64,
         session_id: Option<String>,
     ) -> Result<Value> {
+        // A task that runs in the folder would go on writing into the branch of the pull request.
+        let wanted = canonical_path(path)?;
+        let pool = &self.0.options.pool;
+        let busy = pool.activity().into_iter().any(|entry| {
+            let folder = self.folder(Some(&entry.session_id));
+            entry.peek.running && canonical_path(&folder).is_ok_and(|folder| folder == wanted)
+        });
+        if busy {
+            return Err(Error::invalid(
+                "Wait for the running task to finish, then check out the pull request.",
+            ));
+        }
         let args = ["status", "--porcelain=v1", "-z", "--untracked-files=no"];
         let options = RunOptions::with_signal(&self.0.lifetime);
         if !must_git(path, &args, &options).await?.is_empty() {
@@ -71,9 +84,22 @@ impl PullService {
         self.gh_checkout(folder, repo, pull.number, &branch).await?;
         let options = RunOptions::with_signal(&self.0.lifetime);
         let slow = options.clone().timeout(PUSH_TIMEOUT);
-        let base_ref = format!("refs/remotes/{remote}/{}", pull.base);
-        let refspec = format!("+refs/heads/{}:{base_ref}", pull.base);
-        let fetch = ["fetch", "--no-tags", "--", remote, &refspec];
+        // The branch has a name of its own here; this says that pushes still go to the pull request.
+        let key = |name: &str| format!("branch.{}.{name}", created.record.branch);
+        let from = must_git(folder, &["config", "--get", &key("remote")], &options).await?;
+        let push = ["config", &key("pushRemote"), fl_base::strings::trim(&from)];
+        must_git(folder, &push, &options).await?;
+        // The base of a pull request in the parent of a fork is not on the fork's remote.
+        let (source, refspec, base_ref) = if repo.head_repo.is_some() {
+            let url = format!("https://{}/{}.git", repo.host, repo.repo);
+            let branch = format!("refs/heads/{}", pull.base);
+            (url, branch, "FETCH_HEAD".to_owned())
+        } else {
+            let tracked = format!("refs/remotes/{remote}/{}", pull.base);
+            let refspec = format!("+refs/heads/{}:{tracked}", pull.base);
+            (remote.to_owned(), refspec, tracked)
+        };
+        let fetch = ["fetch", "--no-tags", "--", &source, &refspec];
         must_git(folder, &fetch, &slow).await?;
         let merge_base = ["merge-base", "HEAD", &base_ref];
         let base = must_git(folder, &merge_base, &options).await?;

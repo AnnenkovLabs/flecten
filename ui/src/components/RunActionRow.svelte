@@ -23,6 +23,7 @@
 
   const CODE_SUBJECT_TOOLS = new Set([
     "read",
+    "media_read",
     "write",
     "edit",
     "delete",
@@ -267,7 +268,7 @@
   }
 
   .action:hover {
-    background: rgba(240, 239, 237, 0.04);
+    background: color-mix(in srgb, var(--text) 4%, transparent);
   }
 
   .action:focus-visible {
@@ -350,7 +351,7 @@
   }
 
   .action-open:hover {
-    background: rgba(240, 239, 237, 0.04);
+    background: color-mix(in srgb, var(--text) 4%, transparent);
     color: var(--text);
   }
 

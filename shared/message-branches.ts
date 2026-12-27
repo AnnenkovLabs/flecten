@@ -3,6 +3,7 @@ import { InlineImageSchema } from "./inline-images";
 
 export const HistoryAttachmentKindSchema = z.enum([
   "audio",
+  "video",
   "image",
   "pdf",
   "text",

@@ -10,6 +10,7 @@
 <dialog transition:overlayPresence|global use:modal={() => cancel} aria-label="{t("Replacement preview")}" oncancel={(event) => { event.preventDefault(); if (!search.busy) search.plan = null; }}>
   <h2>{t("Replace in project")}</h2><p><code>{search.plan?.query}</code> → <code>{search.plan?.replacement || t("(delete)")}</code></p><p>{t("Matches: {0}. Files: {1}.", [count, search.plan?.files.length ?? 0])}</p>
   <ul>{#each search.plan?.files ?? [] as file (file.path)}<li><span>{file.path}</span><small>{file.count}</small></li>{/each}</ul>
+  {#if search.plan?.skipped.length}<p>{t("Left unchanged:")}</p><ul>{#each search.plan.skipped as file (file.path)}<li><span>{file.path}</span><small>{file.reason}</small></li>{/each}</ul>{/if}
   {#if search.error}<p class="error" role="alert">{search.error}</p>{/if}
   <footer><button bind:this={cancel} type="button" disabled={search.busy} onclick={() => search.plan = null}>{t("Cancel")}</button><button type="button" class="apply" disabled={search.busy || !count} onclick={() => void onApply()}>{search.busy ? t("Replacing…") : t("Replace {0} matches", [count])}</button></footer>
 </dialog>

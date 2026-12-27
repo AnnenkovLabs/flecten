@@ -17,4 +17,6 @@ export type ReviewCommand = { requestId: string } & (
   | { type: "review.list" }
   | ({ type: "review.triage" } & z.input<typeof ReviewTriageInputSchema>)
   | ({ type: "review.delete" } & RunRef)
+  | { type: "review.forget"; file: string; title: string }
+  | { type: "review.unsuggest" }
 );

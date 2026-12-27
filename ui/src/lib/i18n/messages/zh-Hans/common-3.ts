@@ -58,6 +58,7 @@ export default {
   "Close window": "关闭窗口",
   "Dismiss notification": "隐藏通知",
   "Exit code {0}": ["退出码 ", 0],
+  "Cannot be undone: {0}": ["无法撤销：", 0],
   "Open {0} in the built-in viewer": ["在内置查看器中打开 ", 0],
   "Full log": "完整日志",
   "Copy output": "复制输出",

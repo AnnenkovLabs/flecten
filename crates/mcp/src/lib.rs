@@ -28,6 +28,7 @@ mod session;
 mod tool;
 mod transport;
 mod view;
+mod visible;
 mod web;
 
 pub use app_copies::{read_app_copy, remove_app_copies, save_app_copy};

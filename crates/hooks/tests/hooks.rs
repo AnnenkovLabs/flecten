@@ -254,3 +254,40 @@ fn matchers_compare_tools_paths_and_commands() {
     let matcher = json!({ "command": "x", "matcher": { "command": "rm x" } });
     assert!(hook_matches(&hook(matcher).configuration, &asked));
 }
+
+#[test]
+fn a_path_condition_sees_the_files_of_a_patch() {
+    let dir = temp_dir();
+    let guard = hook(json!({ "command": "x", "matcher": { "pathPrefix": ".secrets" } }));
+    let matches = |body: &str| {
+        let mut at = input(&dir, "apply_patch");
+        let patch = format!("*** Begin Patch\n{body}\n*** End Patch");
+        at.tool_args = Some(json!({ "patch": patch }));
+        hook_matches(&guard.configuration, &at)
+    };
+    assert!(matches("*** Add File: .secrets/key\n+x"));
+    assert!(matches("*** Delete File: src/../.secrets/key"));
+    assert!(matches(
+        "*** Update File: a.txt\n*** Move to: .secrets/a.txt\n@@\n-a\n+b"
+    ));
+    assert!(!matches("*** Add File: src/a.ts\n+.secrets/key"));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_does_not_hide_a_file_from_its_guard() {
+    let dir = temp_dir();
+    std::fs::create_dir(dir.join(".secrets")).unwrap();
+    std::fs::write(dir.join(".secrets/key"), "k").unwrap();
+    std::os::unix::fs::symlink(dir.join(".secrets"), dir.join("notes")).unwrap();
+    let matches = |matcher: Value, path: &str| {
+        let guard = hook(json!({ "command": "x", "matcher": matcher }));
+        let mut at = input(&dir, "write");
+        at.tool_args = Some(json!({ "path": path }));
+        hook_matches(&guard.configuration, &at)
+    };
+    assert!(matches(json!({ "pathPrefix": ".secrets" }), "notes/new"));
+    assert!(matches(json!({ "path": ".secrets/key" }), "notes/key"));
+    assert!(matches(json!({ "pathPrefix": "notes" }), "notes/key"));
+    assert!(!matches(json!({ "pathPrefix": ".secrets" }), "other/key"));
+}

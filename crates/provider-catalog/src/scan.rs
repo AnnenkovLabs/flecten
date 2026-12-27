@@ -34,10 +34,12 @@ pub(crate) struct Outcome {
     pub last_error: String,
 }
 
+/// Anthropic pages by 20 and Gemini by 50, so both are asked for their largest page.
+// shortcut: one page of 1000, follow `has_more` and `nextPageToken` once a list is longer.
 fn list_url(base: &str, protocol: Protocol) -> String {
     match protocol {
-        Protocol::AnthropicMessages => endpoint(base, "/v1/models"),
-        Protocol::Gemini => format!("{base}/models"),
+        Protocol::AnthropicMessages => endpoint(base, "/v1/models?limit=1000"),
+        Protocol::Gemini => format!("{base}/models?pageSize=1000"),
         _ => endpoint(base, "/models"),
     }
 }

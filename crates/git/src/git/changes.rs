@@ -110,6 +110,7 @@ pub(super) fn changed_files(fields: &[&str]) -> Vec<Change> {
                 state,
                 insertions: 0,
                 deletions: 0,
+                partial: matches!(kind, "1" | "2") && !xy.starts_with('.') && !xy.ends_with('.'),
             },
             untracked: kind == "?",
         });

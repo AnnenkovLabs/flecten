@@ -257,6 +257,23 @@ async fn messages_for_the_queue_keep_their_order() {
 }
 
 #[tokio::test]
+async fn a_chat_with_an_open_terminal_opens_again_after_its_history_changed() {
+    let world = World::new(None, Vec::new());
+    let pool = world.pool();
+    for (terminal, made) in [(false, 1), (true, 3)] {
+        pool.send(run(Some("s_a"), "go")).await.unwrap();
+        world.session("s_a").terminal.store(terminal, SeqCst);
+        let before = world.made();
+        drop(pool.hold_history("s_a".into()).await.unwrap());
+        for _ in 0..50 {
+            tokio::task::yield_now().await;
+        }
+        assert_eq!(world.made(), if terminal { before + 1 } else { before });
+        assert_eq!(world.made(), made);
+    }
+}
+
+#[tokio::test]
 async fn a_history_changes_only_while_the_chat_is_idle_and_nobody_else_changes_it() {
     let world = World::new(None, Vec::new());
     let pool = world.pool();

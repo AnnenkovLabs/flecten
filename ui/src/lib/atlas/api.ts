@@ -29,6 +29,8 @@ type Input = {
   "atlas.trash.restore": { space: AtlasSpace; id: string };
   "atlas.search": { space?: AtlasSpace; query: string; limit?: number };
   "atlas.link": Location & { sessionId: string };
+  /** `data` is the file in base64. */
+  "atlas.image.add": Location & { name: string; data: string };
   "atlas.board.get": Location;
   "atlas.board.save": Location & { board: AtlasBoardMeta };
   "atlas.card.save": { space: AtlasSpace; board: string; card: AtlasCard };
@@ -66,8 +68,9 @@ const responses = {
   "atlas.trash.restore": z.object({ path: AtlasPathSchema }),
   "atlas.search": z.object({ hits: z.array(AtlasSearchHitSchema) }),
   "atlas.link": ok,
+  "atlas.image.add": z.object({ name: z.string() }),
   "atlas.board.get": AtlasBoardSchema,
-  "atlas.board.save": ok,
+  "atlas.board.save": revision,
   "atlas.card.save": revision,
   "atlas.card.delete": ok,
   "atlas.proposals.list": z.object({ proposals: z.array(AtlasProposalSchema) }),
@@ -91,7 +94,7 @@ export async function api<K extends keyof Input>(
   return responses[type].parse(data) as z.output<(typeof responses)[K]>;
 }
 
-export function failed(error: unknown, code: "conflict" | "exists") {
+export function failed(error: unknown, code: "conflict" | "exists" | "not_found") {
   return (
     error instanceof Error && z.object({ code: z.literal(code) }).safeParse(error.cause).success
   );

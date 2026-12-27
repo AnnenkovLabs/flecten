@@ -26,6 +26,9 @@ fn summary_answers_are_strict() {
     assert_eq!(parse_page_summary(good).unwrap().next, "d");
     assert!(parse_page_summary("{\"progress\":\"a\"}").is_none());
     assert!(parse_page_summary(&good.replace("\"e\"", "\"e\",\"more\":1")).is_none());
+    let listed = good.replace("\"e\"", "[\"e\",\"f\"]");
+    assert_eq!(parse_page_summary(&listed).unwrap().risks, "e\nf");
+    assert!(parse_page_summary(&good.replace("\"e\"", "[1]")).is_none());
 }
 
 #[tokio::test]

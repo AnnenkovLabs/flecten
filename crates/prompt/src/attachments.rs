@@ -8,7 +8,7 @@ use fl_base::strings::{Utf8Decoder, locale_compare};
 use fl_base::{BoxFuture, Error, Result, utf16};
 use fl_events::ImagePart;
 use fl_events::attachment::{
-    AttachmentEntry, HistoryAttachmentKind, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENT_FILES,
+    AttachmentEntry, HistoryAttachmentKind, MAX_ATTACHMENT_FILES, max_attachment_bytes,
 };
 use fl_events::inline_images::inline_image_for;
 use fl_events::media::{estimate_media, pdf_header_offset};
@@ -33,13 +33,15 @@ pub struct AttachmentOptions {
     pub cwd: PathBuf,
     /// Images are loaded even when the model cannot see them, to be described.
     pub describe_images: bool,
-    /// Input modalities of the active model, such as `text`, `image`, `pdf`.
+    /// Supported audio MIME types of this protocol. None accepts all types.
+    pub audio_types: Option<Vec<String>>,
     pub modalities: Option<Vec<String>>,
 }
 
 /// The loaded parts of one message.
 #[derive(Debug, Clone, Default)]
 pub struct LoadedAttachments {
+    pub recordings: Vec<fl_events::message::Recording>,
     pub parts: Vec<ImagePart>,
     /// Files the model reads as text, already wrapped as untrusted data.
     pub blocks: Vec<String>,
@@ -100,26 +102,60 @@ impl Loader<'_> {
     }
 
     fn media(&mut self, path: &Path, raw: &str, shown: &str, media: &str, size: u64) -> Result<()> {
+        let limit = max_attachment_bytes(media);
+        if media.starts_with("video/") {
+            if self.loaded.parts.len() + self.loaded.recordings.len() >= MAX_ATTACHMENT_FILES {
+                self.refer(shown, "the limit of 5 attachments is reached", size);
+                return Ok(());
+            }
+            self.loaded.recordings.push(fl_events::message::Recording {
+                path: path.to_string_lossy().into_owned(),
+                media_type: media.into(),
+            });
+            self.loaded.blocks.push(block(
+                shown,
+                "video",
+                "Video file. Use media_read with this path to look at and listen to it.",
+                None,
+            ));
+            return Ok(());
+        }
         let described = self.options.describe_images && media.starts_with("image/");
         let reason = if size == 0 {
             Some("file is empty")
-        } else if size > MAX_ATTACHMENT_BYTES {
-            Some("file is too large")
+        } else if size > limit {
+            Some(if media.starts_with("audio/") {
+                "file exceeds the 50 MiB limit"
+            } else {
+                "file exceeds the 10 MiB limit"
+            })
         } else if !accepts(self.options, media) && !described {
             Some("the current model does not accept this file type")
-        } else if self.loaded.parts.len() >= MAX_ATTACHMENT_FILES {
-            Some("the attachment limit of this message is reached")
+        } else if self.loaded.parts.len() + self.loaded.recordings.len() >= MAX_ATTACHMENT_FILES {
+            Some("the limit of 5 attachments is reached")
         } else {
             None
         };
         if let Some(reason) = reason {
-            self.refer(shown, reason, size);
+            if media.starts_with("audio/") {
+                self.loaded.blocks.push(block(
+                    shown,
+                    "audio",
+                    "Audio file. Use media_read with this path to open it.",
+                    None,
+                ));
+            } else {
+                self.refer(shown, reason, size);
+            }
             return Ok(());
         }
-        let mut bytes = read_head(path, MAX_ATTACHMENT_BYTES + 1)
-            .map_err(|error| Error::file("read", path, error))?;
-        if bytes.len() as u64 > MAX_ATTACHMENT_BYTES {
-            return Err(Error::invalid("Attachment grew beyond its limit."));
+        let mut bytes =
+            read_head(path, limit + 1).map_err(|error| Error::file("read", path, error))?;
+        if bytes.len() as u64 > limit {
+            return Err(Error::invalid(format!(
+                "Attachment grew beyond the {} MiB limit.",
+                limit >> 20
+            )));
         }
         if media == "application/pdf" {
             let Some(start) = pdf_header_offset(&bytes) else {
@@ -151,6 +187,7 @@ impl Loader<'_> {
             name: path
                 .file_name()
                 .map(|name| name.to_string_lossy().into_owned()),
+            at_seconds: None,
             estimated_tokens: Some(estimate_media(&bytes, media)),
         });
         Ok(())
@@ -223,7 +260,9 @@ impl Loader<'_> {
                 .blocks
                 .push(block(shown, "reference", body, None));
         } else if let Some(media) = media_type(path) {
-            *kind = if media.starts_with("audio/") {
+            *kind = if media.starts_with("video/") {
+                HistoryAttachmentKind::Video
+            } else if media.starts_with("audio/") {
                 HistoryAttachmentKind::Audio
             } else if media == "application/pdf" {
                 HistoryAttachmentKind::Pdf

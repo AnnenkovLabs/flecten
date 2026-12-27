@@ -56,6 +56,9 @@ pub(crate) struct ChatLink {
     /// Id of the news a leader elsewhere was offered; gone with the next change.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) news: Option<String>,
+    /// When the user stopped the chat; its leader may not start it again without them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) stopped_at: Option<i64>,
 }
 
 impl ChatLink {
@@ -74,6 +77,7 @@ impl ChatLink {
             away: None,
             access: None,
             news: None,
+            stopped_at: None,
         }
     }
 
@@ -82,6 +86,7 @@ impl ChatLink {
         self.state = state;
         self.delivered = false;
         self.news = None;
+        self.stopped_at = None;
     }
 
     /// The leader heard of the chat and of these questions.

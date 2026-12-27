@@ -44,4 +44,6 @@ export default {
   "A fresh look found the result unfinished":
     "Una mirada nueva considera que el resultado está incompleto",
   "The fresh look did not take place": "La mirada nueva no se realizó",
+  "The recording is kept.": "La grabación se ha conservado.",
+  "Discard recording": "Descartar grabación",
 } as const;

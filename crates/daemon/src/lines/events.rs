@@ -35,10 +35,19 @@ pub(super) fn observe(
     if kind == "agent.exit" {
         // The chats of a runtime that died are over; the next one reports them again.
         if let Some((_, sessions)) = seen.get_mut(workspace.id()) {
-            for session in sessions.values_mut() {
+            for (id, session) in sessions.iter_mut() {
                 session.running = false;
                 session.worker = false;
-                session.pending.clear();
+                let task = Task {
+                    workspace,
+                    id,
+                    owned: session.task || owners.contains(&format!("{}/{id}", workspace.cwd())),
+                };
+                // Nobody can answer what that runtime asked: the line takes it off the inbox.
+                for key in session.pending.drain() {
+                    let fields = json!({ "resolved": key });
+                    out.events.extend(task.event(None, "", &key, fields));
+                }
                 session.watchdog.clear();
                 out.released.extend(session.lease.take());
             }

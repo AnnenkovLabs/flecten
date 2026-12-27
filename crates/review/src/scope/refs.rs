@@ -8,8 +8,30 @@ use fl_proto_services::review_run::ReviewPresetIssue;
 
 use super::{GitOptions, git, git_line};
 
-/// The tree every repository has. A diff against it shows every file as added.
-pub(super) const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+// The tree every repository has, named by its object format. A diff against it shows every file
+// as added.
+const EMPTY_TREE_SHA1: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+const EMPTY_TREE_SHA256: &str = "6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321";
+
+pub(super) fn is_empty_tree(rev: &str) -> bool {
+    rev == EMPTY_TREE_SHA1 || rev == EMPTY_TREE_SHA256
+}
+
+async fn empty_tree(cwd: &Path, signal: &Abort) -> String {
+    let format = git_line(cwd, &["rev-parse", "--show-object-format"], signal).await;
+    let tree = match format.as_deref() {
+        Some("sha256") => EMPTY_TREE_SHA256,
+        _ => EMPTY_TREE_SHA1,
+    };
+    tree.to_owned()
+}
+
+/// A shallow clone has no parent for its oldest commit, which would read as a project that is all
+/// new.
+async fn cut_by_clone(cwd: &Path, signal: &Abort) -> bool {
+    let args = ["rev-parse", "--is-shallow-repository"];
+    git_line(cwd, &args, signal).await.as_deref() == Some("true")
+}
 
 const TAG_PREFIXES: [&str; 6] = [
     "release-", "release_", "release", "version-", "version", "v",
@@ -75,6 +97,20 @@ pub(crate) async fn is_git_repo(cwd: &Path, signal: &Abort) -> bool {
         == Some("true")
 }
 
+/// Git's own words when the folder belongs to a repository and git will not work with it.
+pub(crate) async fn repository_refusal(cwd: &Path, signal: &Abort) -> Option<String> {
+    if !cwd.ancestors().any(|folder| folder.join(".git").exists()) {
+        return None;
+    }
+    let options = GitOptions {
+        signal: signal.clone(),
+        max_bytes: None,
+        attributes: None,
+    };
+    let inside = git(cwd, &["rev-parse", "--is-inside-work-tree"], &options).await;
+    (!inside.ok).then_some(inside.stderr)
+}
+
 /// The full commit a revision names.
 pub(super) async fn commit_of(cwd: &Path, name: &str, signal: &Abort) -> Option<String> {
     let spec = format!("{name}^{{commit}}");
@@ -87,13 +123,13 @@ pub(super) async fn short_revision(
     rev: Option<&str>,
     signal: &Abort,
 ) -> Option<String> {
-    let rev = rev.filter(|rev| *rev != EMPTY_TREE)?;
+    let rev = rev.filter(|rev| !is_empty_tree(rev))?;
     let short = git_line(cwd, &["rev-parse", "--short", rev], signal).await;
     Some(short.unwrap_or_else(|| rev.chars().take(8).collect()))
 }
 
 async fn count_commits(cwd: &Path, base: &str, head: &str, signal: &Abort) -> Option<u64> {
-    let span = if base == EMPTY_TREE {
+    let span = if is_empty_tree(base) {
         head.to_owned()
     } else {
         format!("{base}..{head}")
@@ -126,6 +162,7 @@ async fn tree_is_clean(cwd: &Path, signal: &Abort) -> bool {
     let options = GitOptions {
         signal: signal.clone(),
         max_bytes: Some(4096),
+        attributes: None,
     };
     let status = git(cwd, &["status", "--porcelain"], &options).await;
     status.ok && fl_base::strings::trim(&status.stdout).is_empty()
@@ -145,6 +182,7 @@ async fn release_tag(cwd: &Path, head: &str, signal: &Abort) -> Option<String> {
     let options = GitOptions {
         signal: signal.clone(),
         max_bytes: Some(64 * 1024),
+        attributes: None,
     };
     let listed = git(cwd, &args, &options).await;
     if !listed.ok {
@@ -182,11 +220,20 @@ pub(crate) async fn resolve_preset(
     use ReviewPresetIssue as Issue;
     use ReviewPresetKind as Kind;
     if !is_git_repo(cwd, signal).await {
-        return Err(unavailable(Issue::NoGit));
+        return Err(match repository_refusal(cwd, signal).await {
+            Some(words) => Unavailable {
+                issue: Issue::GitFailed,
+                detail: Some(words),
+            },
+            None => unavailable(Issue::NoGit),
+        });
     }
     let head = commit_of(cwd, "HEAD", signal).await;
     if kind == Kind::Uncommitted {
-        let base = head.unwrap_or_else(|| EMPTY_TREE.to_owned());
+        let base = match head {
+            Some(head) => head,
+            None => empty_tree(cwd, signal).await,
+        };
         return Ok(ChangeRange {
             base,
             untracked: true,
@@ -203,10 +250,16 @@ pub(crate) async fn resolve_preset(
     };
     match kind {
         Kind::LastCommit => {
-            let parent = commit_of(cwd, "HEAD~1", signal).await;
+            let base = match commit_of(cwd, "HEAD~1", signal).await {
+                Some(parent) => parent,
+                None if cut_by_clone(cwd, signal).await => {
+                    return Err(unavailable(Issue::Shallow));
+                }
+                None => empty_tree(cwd, signal).await,
+            };
             let subject = git_line(cwd, &["log", "-1", "--pretty=%s"], signal).await;
             Ok(ChangeRange {
-                base: parent.unwrap_or_else(|| EMPTY_TREE.to_owned()),
+                base,
                 head: Some(head),
                 detail: subject,
                 untracked: false,
@@ -291,10 +344,18 @@ pub(super) async fn resolve_range(
         .await
         .ok_or_else(|| unknown(start))?;
     if end.is_empty() {
-        let parent = commit_of(cwd, &format!("{first}~1"), signal).await;
+        let base = match commit_of(cwd, &format!("{first}~1"), signal).await {
+            Some(parent) => parent,
+            None if cut_by_clone(cwd, signal).await => {
+                return Err(Error::invalid(
+                    "This clone is shallow: the parent of that commit is not here.",
+                ));
+            }
+            None => empty_tree(cwd, signal).await,
+        };
         let subject = git_line(cwd, &["log", "-1", "--pretty=%s", &first], signal).await;
         return Ok(ChangeRange {
-            base: parent.unwrap_or_else(|| EMPTY_TREE.to_owned()),
+            base,
             head: Some(first),
             detail: subject,
             untracked: false,

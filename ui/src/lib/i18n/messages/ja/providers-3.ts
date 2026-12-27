@@ -36,6 +36,7 @@ export default {
   "Image input": "画像入力",
   "PDF input": "PDF入力",
   "Audio input": "音声入力",
+  "Video input": "動画入力",
   Verified: "確認済み",
   "Select model {0}": ["モデル ", 0, " を選択"],
   "Configure model {0}": ["モデル ", 0, " を設定"],

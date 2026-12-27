@@ -11,9 +11,24 @@ type Drag = {
   node?: Node;
   origin: Point;
   positions: Map<string, Point>;
+  /** The nodes a move carries: the selected ones and what lies inside a selected group. */
+  moving: Set<string>;
 };
+const lowest = 0.05;
+const within = (node: Node, group: Node) =>
+  node.x >= group.x &&
+  node.y >= group.y &&
+  node.x + node.width <= group.x + group.width &&
+  node.y + node.height <= group.y + group.height;
 const presets = ["--error", "--warning", "--success", "--primary", "--add", "--del"];
-export const color = (key?: string) => `var(${presets[Number(key) - 1] ?? "--line-strong"})`;
+/** JSON Canvas writes a colour as a preset number or as `#rrggbb`. */
+export const color = (key?: string) =>
+  key?.startsWith("#") ? key : `var(${presets[Number(key) - 1] ?? "--line-strong"})`;
+/** What a canvas draws, in one order whoever wrote it. */
+function snapshot(data: AtlasCanvas) {
+  const { nodes, edges } = AtlasCanvasSchema.parse(data);
+  return JSON.stringify({ nodes, edges });
+}
 export const domain = (url: string) => (URL.canParse(url) ? new URL(url).hostname : url);
 function point(node: Node, side: Edge["fromSide"]) {
   return {
@@ -41,6 +56,12 @@ export class CanvasModel {
   #touch = new Map<number, Point>();
   #last = "";
   #moved = false;
+  /** The `snapshot` of `data` at the last load or save, and those before and undone. */
+  #state = "";
+  #undo: string[] = [];
+  #redo: string[] = [];
+  /** The field being typed in: all of its typing is one step back. */
+  #typing = "";
   constructor(
     private doc: DocumentBuffer,
     readonly host: HTMLElement,
@@ -52,12 +73,41 @@ export class CanvasModel {
   load(text: string) {
     if (this.#last === text) return;
     this.#last = text;
-    this.data = AtlasCanvasSchema.parse(JSON.parse(text));
+    const data = AtlasCanvasSchema.parse(JSON.parse(text));
+    const state = snapshot(data);
+    // Our own save comes back laid out anew: the canvas has not changed.
+    if (state === this.#state) return;
+    // Someone else's change: a step back from here would take it away unseen.
+    this.#state = state;
+    this.#undo = [];
+    this.#redo = [];
+    this.data = data;
     this.selected = [];
   }
   save() {
+    const state = snapshot(this.data);
+    if (state !== this.#state) {
+      if (!this.editing || this.editing !== this.#typing) this.#undo.push(this.#state);
+      this.#redo = [];
+      this.#state = state;
+    }
+    this.#typing = this.editing;
+    this.#write();
+  }
+  #write() {
     this.#last = JSON.stringify(this.data, null, 2);
     this.doc.edit(this.#last);
+  }
+  /** One step back, or forward again with `redo`. */
+  step(redo = false) {
+    if (phone.current || this.editing) return;
+    const state = (redo ? this.#redo : this.#undo).pop();
+    if (state === undefined) return;
+    (redo ? this.#undo : this.#redo).push(this.#state);
+    this.#state = state;
+    this.data = { ...this.data, ...JSON.parse(state) };
+    this.selected = [];
+    this.#write();
   }
   fit() {
     const nodes = this.data.nodes;
@@ -68,7 +118,10 @@ export class CanvasModel {
     const h = Math.max(...nodes.map((n) => n.y + n.height)) - top;
     this.zoom = Math.min(
       1,
-      Math.max(0.25, Math.min((this.host.clientWidth - 64) / w, (this.host.clientHeight - 64) / h)),
+      Math.max(
+        lowest,
+        Math.min((this.host.clientWidth - 64) / w, (this.host.clientHeight - 64) / h),
+      ),
     );
     this.x = (this.host.clientWidth - w * this.zoom) / 2 - left * this.zoom;
     this.y = (this.host.clientHeight - h * this.zoom) / 2 - top * this.zoom;
@@ -82,7 +135,7 @@ export class CanvasModel {
   }
   scale(factor: number, p: Point) {
     const w = this.world(p);
-    this.zoom = Math.min(2, Math.max(0.25, this.zoom * factor));
+    this.zoom = Math.min(2, Math.max(lowest, this.zoom * factor));
     this.x = p.x - w.x * this.zoom;
     this.y = p.y - w.y * this.zoom;
   }
@@ -100,8 +153,8 @@ export class CanvasModel {
       file ? { ...base, type: "file", file } : { ...base, type: "text", text: "" },
     );
     this.selected = [id];
-    if (!file) this.editing = id;
     this.save();
+    if (!file) this.editing = id;
   }
   remove() {
     if (phone.current || this.editing) return;
@@ -138,7 +191,11 @@ export class CanvasModel {
         ? this.selected.filter((k) => k !== next)
         : [...this.selected, next];
     else if (!next || !this.selected.includes(next)) this.selected = next ? [next] : [];
+    const moving = new Set(this.selected);
+    for (const group of this.data.nodes.filter((n) => n.type === "group" && moving.has(n.id)))
+      for (const item of this.data.nodes) if (within(item, group)) moving.add(item.id);
     this.#drag = {
+      moving,
       mode,
       start,
       origin: { x: this.x, y: this.y },
@@ -176,7 +233,7 @@ export class CanvasModel {
     } else {
       for (const item of this.data.nodes) {
         const origin = drag.positions.get(item.id);
-        if (!origin || !this.selected.includes(item.id)) continue;
+        if (!origin || !drag.moving.has(item.id)) continue;
         item.x = origin.x + dx / this.zoom;
         item.y = origin.y + dy / this.zoom;
       }
@@ -188,6 +245,7 @@ export class CanvasModel {
     this.#drag = undefined;
     if (!drag) return;
     if (!this.#moved && drag.node && !e.shiftKey && e.type === "pointerup") this.open(drag.node, e);
+    let connected = "";
     if (this.pending && drag.node) {
       const target = document
         .elementFromPoint(e.clientX, e.clientY)
@@ -202,10 +260,11 @@ export class CanvasModel {
           toSide: "left",
         });
         this.selected = [id];
-        this.editing = id;
+        connected = id;
       }
       this.pending = undefined;
     }
     if (drag.mode !== "pan" && this.#moved) this.save();
+    if (connected) this.editing = connected;
   }
 }

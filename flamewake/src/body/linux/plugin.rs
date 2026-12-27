@@ -1,11 +1,16 @@
 //! Hyprland's two sockets: requests (the plugin's `flamewake ...` and Hyprland's own `j/...`) and events.
 
-use crate::body::{BodyEvent, Refused};
+use crate::body::{BodyEvent, Rect, Refused};
+use compio::io::{AsyncReadExt, AsyncWriteExt};
 use futures_channel::mpsc::UnboundedSender;
 use serde::Deserialize;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
+use std::time::Duration;
+
+/// A request that takes longer is given up: a hung compositor must not hold the agent, and "Stop" with it.
+const LIMIT: Duration = Duration::from_secs(2);
 
 pub struct Plugin {
     request: PathBuf,
@@ -21,6 +26,18 @@ pub struct Monitor {
     pub height: f64,
     pub scale: f64,
     pub focused: bool,
+    /// The `wl_output` transform: odd ones stand the picture on its side.
+    #[serde(default)]
+    pub transform: u8,
+}
+
+impl Monitor {
+    /// What it covers of the desktop. Hyprland reports the size of the mode, not of the turned picture.
+    pub fn area(&self) -> Rect {
+        let (w, h) = (self.width / self.scale, self.height / self.scale);
+        let (w, h) = if self.transform % 2 == 1 { (h, w) } else { (w, h) };
+        Rect { x: self.x, y: self.y, w, h }
+    }
 }
 
 #[derive(Deserialize)]
@@ -53,17 +70,32 @@ impl Plugin {
     }
 
     /// One request on its own connection. Hyprland answers and closes.
+    /// Blocks: only for the start and the setup, where loading the plugin may take a moment.
     pub fn raw(&self, line: &str) -> std::io::Result<String> {
         let mut socket = UnixStream::connect(&self.request)?;
+        socket.set_read_timeout(Some(Duration::from_secs(5)))?;
+        socket.set_write_timeout(Some(Duration::from_secs(5)))?;
         socket.write_all(line.as_bytes())?;
         let mut answer = String::new();
         socket.read_to_string(&mut answer)?;
         Ok(answer)
     }
 
+    /// Like `raw`, without blocking the thread of the agent, and given up after `LIMIT`.
+    async fn answer(&self, line: String) -> Result<String, Refused> {
+        let talk = async {
+            let mut socket = compio::net::UnixStream::connect(&self.request).await?;
+            socket.write_all(line.into_bytes()).await.0?;
+            let compio::buf::BufResult(read, answer) = socket.read_to_end(Vec::new()).await;
+            read.map(|_| answer)
+        };
+        let answer = compio::time::timeout(LIMIT, talk).await.map_err(|_| Refused::NoAnswer)?.map_err(|_| Refused::Unsupported)?;
+        Ok(String::from_utf8_lossy(&answer).into_owned())
+    }
+
     /// A plugin request: `ok` or data, or the reason it was refused.
-    pub fn ask(&self, line: &str) -> Result<String, Refused> {
-        let answer = self.raw(&format!("flamewake {line}")).map_err(|_| Refused::Unsupported)?;
+    pub async fn ask(&self, line: &str) -> Result<String, Refused> {
+        let answer = self.answer(format!("flamewake {line}")).await?;
         match answer.strip_prefix("refused ") {
             None => Ok(answer),
             Some("busy") => Err(Refused::UserBusy),
@@ -77,7 +109,7 @@ impl Plugin {
     /// Like `ask`, but an answer `later` (an X11 program is still reading the keymap) is asked again after 50 ms, at most 40 times.
     pub async fn ask_again(&self, line: &str) -> Result<String, Refused> {
         for _ in 0..40 {
-            let answer = self.ask(line)?;
+            let answer = self.ask(line).await?;
             if answer != "later" {
                 return Ok(answer);
             }
@@ -91,8 +123,8 @@ impl Plugin {
         sonic_rs::from_str(&self.raw(&format!("j/{what}")).ok()?).ok()
     }
 
-    pub fn monitors(&self) -> Vec<Monitor> {
-        self.json("monitors").unwrap_or_default()
+    pub async fn monitors(&self) -> Result<Vec<Monitor>, Refused> {
+        sonic_rs::from_str(&self.answer("j/monitors".into()).await?).map_err(|_| Refused::Unsupported)
     }
 
     /// Plain thread on the event socket. When the socket closes, the desktop is gone.
@@ -129,4 +161,16 @@ pub fn base64(bytes: &[u8]) -> String {
         }
     }
     out
+}
+
+#[test]
+fn a_hung_compositor_is_a_refusal() {
+    let path = std::env::temp_dir().join(format!("flamewake-hung-{:x}.sock", rand::random::<u64>()));
+    // It takes the connection into its queue and never answers.
+    let hung = std::os::unix::net::UnixListener::bind(&path).unwrap();
+    let plugin = Plugin { request: path.clone(), events: path.clone() };
+    let answer = compio::runtime::Runtime::new().unwrap().block_on(plugin.ask("windows"));
+    drop(hung);
+    std::fs::remove_file(path).unwrap();
+    assert_eq!(answer, Err(Refused::NoAnswer));
 }

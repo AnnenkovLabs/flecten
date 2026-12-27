@@ -259,6 +259,11 @@ async fn drive(
         max_tokens: fl_config::max_output_tokens(child_config),
         price: usage_price(child_config),
         price_for: Some(price_source(child_config)),
+        cut: request.reports_when_cut
+            && matches!(
+                result.stop_reason,
+                RunStopReason::Budget | RunStopReason::MaxTurns
+            ),
     };
     let result = SubagentChildResult {
         text,

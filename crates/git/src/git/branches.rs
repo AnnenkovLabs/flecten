@@ -8,6 +8,7 @@ use fl_base::{Abort, BoxFuture, Error, Result, paths};
 use fl_proto_services::git::GitBranch;
 
 use super::exec::chomp;
+use super::push::KEEP_IGNORED;
 use super::{RunOptions, current_branch, default_branch, git_dirs, must_git, selected_remote};
 
 const BRANCH_LIMIT: usize = 200;
@@ -154,9 +155,21 @@ pub fn switch_branch<'a>(
         match tracked {
             Some(remote) => {
                 let full = format!("{remote}/{branch}");
-                must_git(cwd, &["switch", "--track", "--", &full], &options).await?
+                must_git(
+                    cwd,
+                    &["switch", KEEP_IGNORED, "--track", "--", &full],
+                    &options,
+                )
+                .await?
             }
-            None => must_git(cwd, &["switch", "--no-guess", "--", branch], &options).await?,
+            None => {
+                must_git(
+                    cwd,
+                    &["switch", KEEP_IGNORED, "--no-guess", "--", branch],
+                    &options,
+                )
+                .await?
+            }
         };
         Ok(())
     })

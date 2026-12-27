@@ -3,7 +3,6 @@
   import { retryStatus } from "../lib/retry-status.svelte";
   import { retryMeta } from "../lib/run-errors";
   import { themeState } from "../lib/theme.svelte";
-  import LiveGlow from "./LiveGlow.svelte";
 
   interface Props {
     label: string;
@@ -12,7 +11,7 @@
   }
 
   let { label, glow = true, retryUntil }: Props = $props();
-  // The flat Minimalism theme shows the live row without the shader glow.
+  // The flat Minimalism theme shows the live row without the glow.
   const showGlow = $derived(glow && themeState.current !== "minimalism");
   const until = $derived(retryUntil ?? retryStatus.until);
   let stepStartedAt = $state(Date.now());
@@ -39,7 +38,7 @@
 
 <div class="live-run" class:is-retrying={Boolean(countdown)} role="status">
   {#if showGlow}
-    <LiveGlow />
+    <span class="live-glow" aria-hidden="true"></span>
   {/if}
   <span class="live-dot-wrap" aria-hidden="true">
     <span class="live-dot"></span>
@@ -66,6 +65,35 @@
     font-size: 13px;
     line-height: 1.4;
     animation: live-in 180ms var(--ease) both;
+  }
+
+  /* Two soft lights, only moved and faded: starting a shader here froze the window at every run. */
+  .live-glow {
+    position: absolute;
+    inset: -26px -24px;
+    z-index: -1;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  .live-glow::before,
+  .live-glow::after {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(closest-side, color-mix(in srgb, var(--primary) 15%, transparent), transparent);
+    content: "";
+    animation: live-drift 5.2s ease-in-out infinite alternate;
+  }
+
+  .live-glow::after {
+    background: radial-gradient(closest-side, color-mix(in srgb, var(--primary-hover) 9%, transparent), transparent);
+    animation-duration: 7.4s;
+    animation-direction: alternate-reverse;
+  }
+
+  @keyframes live-drift {
+    from { opacity: 0.65; transform: translateX(-14%); }
+    to { opacity: 1; transform: translateX(14%); }
   }
 
   @keyframes live-in {
@@ -168,6 +196,8 @@
   @media (prefers-reduced-motion: reduce) {
     .live-dot,
     .live-dot-satellite,
+    .live-glow::before,
+    .live-glow::after,
     .live-label {
       animation: none;
     }

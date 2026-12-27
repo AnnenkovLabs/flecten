@@ -76,6 +76,14 @@ impl FileDiagnostics for NoDiagnostics {
 
 /// A loop that answers every task with `answer` and keeps what the session offered it.
 fn parts(answer: &str, offered: Arc<Mutex<Vec<String>>>) -> SessionParts {
+    parts_ended(answer, offered, LoopStop::End)
+}
+
+fn parts_ended(
+    answer: &str,
+    offered: Arc<Mutex<Vec<String>>>,
+    stop_reason: LoopStop,
+) -> SessionParts {
     let answer = answer.to_owned();
     SessionParts {
         run_agent: Arc::new(move |agent: AgentRun| {
@@ -91,7 +99,7 @@ fn parts(answer: &str, offered: Arc<Mutex<Vec<String>>>) -> SessionParts {
                     ..AssistantMessage::default()
                 }));
                 Ok(LoopResult {
-                    stop_reason: LoopStop::End,
+                    stop_reason,
                     summary: String::new(),
                     turns: 1,
                     usage: Default::default(),
@@ -140,7 +148,7 @@ fn runtime(cwd: &Path, provider: &Arc<ScriptedProvider>, parts: SessionParts) ->
         checkpoints: Arc::new(fl_checkpoints::CheckpointStore::new(cwd, None)),
         shell_checkpoints: Arc::new(|| None),
         boundary: Arc::new(Default::default),
-        save_media: Arc::new(|_, _| Box::pin(async { Ok(Vec::new()) })),
+        save_media: Arc::new(|_, _, _| Box::pin(async { Ok(Vec::new()) })),
         load_media: Arc::new(|_, _| Box::pin(async { Ok(Vec::new()) })),
         parts,
         translation: Translation::new(make(provider), Arc::new(|_, _, _| unreachable!())),
@@ -168,7 +176,8 @@ pub fn request(signal: Abort) -> SubagentChildRequest {
         parent_permissions: None,
         parent_approvals: None,
         approval_session_id: None,
-        parent_reads: None,
+        ignores_project_rules: false,
+        reports_when_cut: false,
         permission_intent: None,
         parent_authorize: None,
         parent_folder: None,
@@ -192,6 +201,30 @@ async fn a_child_has_no_app_tools_and_its_report_is_put_into_shape() {
     assert_eq!(sent.len(), 1, "{:?}", result.error);
     assert_eq!(sent[0].tools[0].name, "submit_report");
     assert_eq!(result.turns, Some(2));
+}
+
+#[tokio::test]
+async fn a_child_without_budget_still_reports_when_asked_to() {
+    let dir = temp_dir();
+    for (reports_when_cut, error) in [(true, None), (false, Some("budget"))] {
+        let report = json!({
+            "summary": "Half of it.", "findings": [], "files": [], "openQuestions": [],
+        });
+        let provider = ScriptedProvider::new(vec![tool_turn(1, &[("submit_report", report)])]);
+        let parts = parts_ended("so far", Arc::default(), LoopStop::Budget);
+        let run = subagent_child_runner(runtime(&dir, &provider, parts));
+        let mut asked = request(Abort::new());
+        asked.budget.max_tokens = Some(1);
+        asked.reports_when_cut = reports_when_cut;
+        let result = run(asked).await.unwrap();
+        assert_eq!(
+            result.error.is_some(),
+            error.is_some(),
+            "{:?}",
+            result.error
+        );
+        assert_eq!(result.text.contains("Half of it."), reports_when_cut);
+    }
 }
 
 #[tokio::test]
@@ -234,6 +267,7 @@ async fn the_task_tool_lists_the_roles_once() {
     let tools = tools(&[
         "task",
         "read",
+        "media_read",
         "grep",
         "glob",
         "lsp",

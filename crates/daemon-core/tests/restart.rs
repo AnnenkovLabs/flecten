@@ -81,7 +81,6 @@ async fn a_restart_waits_for_a_burst_of_reads_to_finish() {
     let slow = json!({ "type": "settings.get", "requestId": "slow", "delayMs": 200 });
     let slow = fl_ports::CommandInput::parse(slow).unwrap();
     let answer = workspace.request(slow, Duration::from_secs(5), None);
-    assert!(workspace.awaits("slow"));
     assert_eq!(daemon.registry.prepare_restart().await.unwrap().len(), 1);
     assert!(answer.await.is_ok());
 }

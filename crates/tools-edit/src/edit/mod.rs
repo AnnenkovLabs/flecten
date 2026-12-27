@@ -7,8 +7,6 @@ mod matching;
 mod plan;
 mod run;
 
-pub(crate) use run::link_target;
-
 use std::sync::Arc;
 
 use fl_base::json::JsonObject;

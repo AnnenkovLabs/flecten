@@ -3,9 +3,12 @@
 use fl_base::redact::register_secret;
 use fl_base::task;
 use fl_daemon_core::wire;
-use fl_proto_services::flamewake::{FlamewakeRunStatus, FlamewakeState, FlamewakeTell};
+use fl_proto_services::flamewake::{
+    FlamewakeCheck, FlamewakeRunStatus, FlamewakeState, FlamewakeTell,
+};
 use serde_json::Value;
 
+use super::commands::save_key;
 use super::engine::Flamewake;
 use super::history::History;
 
@@ -104,9 +107,28 @@ impl Flamewake {
         }
     }
 
+    /// The engine goes back to the old key by itself when the new one does not work.
+    fn key_checked(&self, works: bool) {
+        let Some(key) = self.lock().new_key.take().filter(|_| works) else {
+            return;
+        };
+        let engine = self.this.clone();
+        task::spawn(
+            "flamewake key",
+            Box::pin(async move {
+                if let Some(engine) = engine.upgrade()
+                    && let Err(error) = save_key(&engine.options.profile, &key).await
+                {
+                    engine.log(&format!("The new key was not saved: {}", error.message));
+                }
+            }),
+        );
+    }
+
     fn publish(&self, tell: FlamewakeTell) {
-        if let FlamewakeTell::Hello { .. } = tell {
+        if let FlamewakeTell::Hello { settings, .. } = &tell {
             self.lock().restarts.recovered();
+            self.keep(settings.key || settings.model.is_some());
             self.change(FlamewakeRunStatus::On, None);
         }
         if let FlamewakeTell::State { state, text } = &tell
@@ -114,11 +136,19 @@ impl Flamewake {
         {
             self.lock().needs.clone_from(text);
         }
+        if let FlamewakeTell::Check {
+            what: FlamewakeCheck::Key,
+            ok,
+            ..
+        } = &tell
+        {
+            self.key_checked(*ok);
+        }
         self.lock().history.remember(&tell);
         let event = wire::flamewake_tell(&tell);
         match tell {
             FlamewakeTell::Level { .. } => self.options.registry.live(event, true),
-            FlamewakeTell::Heard { .. } | FlamewakeTell::Fuse { .. } => {
+            FlamewakeTell::Heard { .. } | FlamewakeTell::Behind | FlamewakeTell::Fuse { .. } => {
                 self.options.registry.live(event, false);
             }
             _ => self.options.registry.announce(&event),

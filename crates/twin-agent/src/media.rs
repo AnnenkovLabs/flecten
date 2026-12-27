@@ -25,6 +25,7 @@ fn keep(stored: &Stored, part: ImagePart) -> Result<AttachmentReference> {
         bytes: bytes.len() as u64,
         inline: None,
         name: part.name.clone(),
+        at_seconds: part.at_seconds,
         estimated_tokens: part.estimated_tokens,
     };
     let mut stored = stored.lock().unwrap_or_else(PoisonError::into_inner);
@@ -36,7 +37,7 @@ fn keep(stored: &Stored, part: ImagePart) -> Result<AttachmentReference> {
 pub(crate) fn media_store() -> (SaveSessionMedia, LoadSessionMedia) {
     let stored = Stored::default();
     let saved = stored.clone();
-    let save: SaveSessionMedia = Arc::new(move |_, parts| {
+    let save: SaveSessionMedia = Arc::new(move |_, parts, _| {
         let references = parts.into_iter().map(|part| keep(&saved, part)).collect();
         Box::pin(std::future::ready(references))
     });

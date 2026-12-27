@@ -49,6 +49,8 @@ test("dictation, queue and run updates preserve composer geometry", async () => 
       expect(await microphone?.evaluate((element) => element.isConnected)).toBe(true);
       await expect(page.locator(".voice")).toHaveAttribute("data-tooltip", /Запись/);
       await hiddenScreenshot(h, test.info().outputPath(`recording-${size.width}.png`));
+      // The synthetic microphone beeps once a second, and a recording without a sound is not sent.
+      await page.waitForTimeout(1200);
       await page.getByRole("button", { name: "Остановить голосовой ввод" }).click();
       await expect(page.locator(".voice-status")).toHaveText("Распознавание речи…");
       expect(await geometry(page)).toEqual(idle);

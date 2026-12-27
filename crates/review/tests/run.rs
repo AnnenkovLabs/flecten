@@ -94,8 +94,8 @@ async fn a_panel_review_is_verified_saved_and_triaged() {
     assert!(dir.join(".flecten/reviews/dismissals.json").exists());
 
     let second = service.start(input).await.unwrap().run.unwrap();
-    assert_eq!(second.round, 2);
     let second = settled(&service, &second.id).await;
+    assert_eq!(second.round, 2);
     assert!(second.findings.is_empty());
     assert_eq!(service.list().await.unwrap().runs.unwrap().len(), 2);
     assert_eq!(

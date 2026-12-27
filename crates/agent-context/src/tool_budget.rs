@@ -65,6 +65,10 @@ pub(crate) async fn budget_tool_outputs(
     }
     write_logs(logs, &context.secrets).await?;
     let trimmed = changed.len();
+    if trimmed > 0 {
+        // The model saw an excerpt, so what `read` marked as shown is not all in front of it.
+        context.reads.clear_shown();
+    }
     set_messages(history, changed);
     history.mark_budgeted();
     Ok(trimmed)

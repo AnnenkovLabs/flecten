@@ -7,6 +7,7 @@ mod chunk;
 mod details;
 mod receipt;
 mod stream;
+mod think;
 
 use std::sync::Arc;
 

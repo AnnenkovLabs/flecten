@@ -109,7 +109,7 @@ pub type LoadHistory =
     Arc<dyn Fn(String) -> BoxFuture<'static, Result<Vec<Message>>> + Send + Sync>;
 /// Keeps attachments with a session.
 pub type SaveSessionMedia = Arc<
-    dyn Fn(String, Vec<ImagePart>) -> BoxFuture<'static, Result<Vec<AttachmentReference>>>
+    dyn Fn(String, Vec<ImagePart>, usize) -> BoxFuture<'static, Result<Vec<AttachmentReference>>>
         + Send
         + Sync,
 >;
@@ -152,6 +152,8 @@ pub struct SessionOptions {
     /// Levels the model has.
     pub reasoning_levels: Option<Arc<Vec<ReasoningEffort>>>,
     pub variant: Option<String>,
+    /// The types of sound the protocol takes; `None` takes them all.
+    pub audio_types: Option<Vec<String>>,
     /// What the model can read, such as `text` and `image`; `None` when that is unknown.
     pub modalities: Option<Arc<Vec<String>>>,
     /// Looks at the workspace before the first turn of a new chat.
@@ -282,6 +284,7 @@ impl SessionOptions {
             reasoning_levels: None,
             variant: None,
             modalities: None,
+            audio_types: None,
             preflight: false,
             shadow_verify: false,
             critic: false,

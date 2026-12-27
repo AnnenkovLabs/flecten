@@ -17,6 +17,7 @@ use fl_provider_wire::{
 };
 use futures_util::{StreamExt, stream};
 
+use super::auth::Reauthorize;
 use super::protect::protect_config;
 use super::{ProviderRegistry, resolve_api_key};
 use crate::chatgpt::{ChatGptPool, chatgpt_stream};
@@ -100,6 +101,16 @@ impl Single {
             timeout: wait(transport.timeout_ms),
             idle_timeout: wait(transport.idle_timeout_ms),
         })?;
+        let fetch: Arc<dyn ProviderFetch> = match &definition.auth {
+            Some(_) => Arc::new(Reauthorize {
+                base: fetch,
+                name: id.to_owned(),
+            }),
+            None => fetch,
+        };
+        if definition.sign_in == Some(SignIn::Chatgpt) {
+            registry.pool.use_proxy(definition.proxy.clone());
+        }
         let effective = ProviderConfig {
             transport: Some(transport),
             ..definition.clone()

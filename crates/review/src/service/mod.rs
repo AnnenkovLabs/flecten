@@ -10,7 +10,7 @@ use fl_proto_services::review::{
 };
 use fl_proto_services::review_findings::score_findings;
 use fl_proto_services::review_run::{
-    ReviewNoteCode, ReviewRun, ReviewRunStatus, ReviewStage, ReviewSuggestions,
+    ReviewDismissal, ReviewNoteCode, ReviewRun, ReviewRunStatus, ReviewStage, ReviewSuggestions,
 };
 use tokio::sync::watch;
 
@@ -18,7 +18,7 @@ use crate::agents::system::fix_handoff;
 use crate::overview::build_overview;
 use crate::runner::{SharedRun, execute_review_run, lock, note, stop_open_jobs};
 use crate::sessions::SessionFactsReader;
-use crate::storage::{Storage, to_run_ref};
+use crate::storage::{Dismissal, Storage, to_run_ref};
 
 mod new_run;
 mod suggest;
@@ -71,6 +71,8 @@ struct Active {
 #[derive(Default)]
 pub(crate) struct State {
     active: Option<Active>,
+    /// Finished runs that did not reach the disk: their copy there is stale.
+    unsaved: Vec<SharedRun>,
     starting: bool,
     pub(super) suggestions: Option<ReviewSuggestions>,
     pub(super) suggestions_read: bool,
@@ -129,18 +131,23 @@ impl ReviewService {
         state.starting || state.active.is_some() || state.suggesting.is_some()
     }
 
-    fn active_run(&self, id: &str) -> Option<SharedRun> {
+    /// The run held in memory: the one going on, or one the disk does not have.
+    fn held_run(&self, id: &str) -> Option<SharedRun> {
         let state = lock(&self.0.state);
         state
             .active
             .as_ref()
             .filter(|active| active.id == id)
             .map(|active| active.run.clone())
+            .or_else(|| {
+                let lost = state.unsaved.iter().find(|run| lock(run).id == id);
+                lost.cloned()
+            })
     }
 
     /// A stored run that says running while nothing runs was cut off by a restart.
     async fn settle(&self, run: ReviewRun) -> SharedRun {
-        let cut_off = run.status == ReviewRunStatus::Running && self.active_run(&run.id).is_none();
+        let cut_off = run.status == ReviewRunStatus::Running && self.held_run(&run.id).is_none();
         let shared = Arc::new(Mutex::new(run));
         if cut_off {
             {
@@ -158,7 +165,7 @@ impl ReviewService {
     }
 
     async fn find(&self, id: &str) -> Result<SharedRun> {
-        if let Some(run) = self.active_run(id) {
+        if let Some(run) = self.held_run(id) {
             return Ok(run);
         }
         match self.0.storage.load(id).await {
@@ -186,17 +193,31 @@ impl ReviewService {
         }
     }
 
+    async fn dismissals(&self) -> Vec<ReviewDismissal> {
+        let stored = self.0.storage.dismissals().await;
+        stored
+            .into_iter()
+            .map(|item| ReviewDismissal {
+                file: item.file,
+                title: item.title,
+            })
+            .collect()
+    }
+
     pub async fn overview(&self) -> Result<ReviewReply> {
         let active = lock(&self.0.state)
             .active
             .as_ref()
             .map(|active| active.id.clone());
-        let (overview, suggestions) = tokio::join!(
+        let (overview, suggestions, dismissals) = tokio::join!(
             build_overview(&self.0.deps.cwd, &self.0.reader, active),
-            self.current_suggestions()
+            self.current_suggestions(),
+            self.dismissals()
         );
+        let mut overview = overview?;
+        overview.dismissals = dismissals;
         Ok(ReviewReply {
-            overview: Some(overview?),
+            overview: Some(overview),
             suggestions,
             ..ReviewReply::default()
         })
@@ -213,9 +234,8 @@ impl ReviewService {
             state.starting = true;
         }
         let _starting = Starting(&self.0.state);
-        let round = self.0.storage.next_round(&input.target).await;
         let models = unique_models(input.models.as_deref(), self.0.deps.default_model());
-        let run = Arc::new(Mutex::new(new_run(&input, models, round)));
+        let run = Arc::new(Mutex::new(new_run(&input, models)));
         self.0.storage.save(&run).await?;
         let reply = run_reply(&run);
         let id = lock(&run).id.clone();
@@ -230,9 +250,13 @@ impl ReviewService {
         let service = self.clone();
         let work = async move {
             let inner = &service.0;
-            execute_review_run(&inner.deps, &inner.storage, &inner.reader, &run, &abort).await;
+            let saved =
+                execute_review_run(&inner.deps, &inner.storage, &inner.reader, &run, &abort).await;
             {
                 let mut state = lock(&inner.state);
+                if !saved {
+                    state.unsaved.push(run.clone());
+                }
                 if state.active.as_ref().is_some_and(|active| active.id == id) {
                     state.active = None;
                 }
@@ -256,8 +280,9 @@ impl ReviewService {
     pub async fn list(&self) -> Result<ReviewReply> {
         let mut runs = self.0.storage.list().await;
         for entry in &mut runs {
-            if entry.status == ReviewRunStatus::Running
-                && self.active_run(&entry.id).is_none()
+            if let Some(held) = self.held_run(&entry.id) {
+                *entry = to_run_ref(&lock(&held));
+            } else if entry.status == ReviewRunStatus::Running
                 && let Some(stored) = self.0.storage.load(&entry.id).await
             {
                 let settled = self.settle(stored).await;
@@ -273,8 +298,11 @@ impl ReviewService {
     pub async fn triage(&self, input: ReviewTriageInput) -> Result<ReviewReply> {
         let _turn = self.0.triage.lock().await;
         let shared = self.find(&input.id).await?;
-        let pair = |finding: &fl_proto_services::review_run::ReviewFinding| {
-            (finding.file.clone(), finding.title.clone())
+        let decision = |finding: &fl_proto_services::review_run::ReviewFinding| Dismissal {
+            file: finding.file.clone(),
+            title: finding.title.clone(),
+            created_at: String::new(),
+            evidence: finding.evidence.clone(),
         };
         let (mut remembered, mut reopened, mut handoff) = (Vec::new(), Vec::new(), None);
         {
@@ -288,11 +316,11 @@ impl ReviewService {
                 if finding.triage == ReviewTriage::Intended
                     && input.triage != ReviewTriage::Intended
                 {
-                    reopened.push(pair(finding));
+                    reopened.push(decision(finding));
                 }
                 finding.triage = input.triage;
                 if input.triage == ReviewTriage::Intended {
-                    remembered.push(pair(finding));
+                    remembered.push(decision(finding));
                 }
             }
             // A dismissed finding no longer counts, so the numbers follow the triage.
@@ -319,8 +347,21 @@ impl ReviewService {
         })
     }
 
+    /// Takes back an "intended" decision whose run may be long gone.
+    pub async fn forget(&self, entry: ReviewDismissal) -> Result<ReviewReply> {
+        let _turn = self.0.triage.lock().await;
+        let stored = self.0.storage.dismissals().await;
+        let entries: Vec<Dismissal> = stored
+            .into_iter()
+            .filter(|item| item.file == entry.file && item.title == entry.title)
+            .collect();
+        self.0.storage.forget(&entries).await?;
+        self.overview().await
+    }
+
     pub async fn delete(&self, id: &str) -> Result<ReviewReply> {
         self.halt(id).await;
+        lock(&self.0.state).unsaved.retain(|run| lock(run).id != id);
         self.0.storage.delete(id).await?;
         Ok(ReviewReply {
             runs: Some(self.0.storage.list().await),

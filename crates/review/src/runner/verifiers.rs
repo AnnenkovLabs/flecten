@@ -3,7 +3,6 @@
 use std::collections::HashSet;
 
 use fl_base::strings::trim;
-use fl_base::utf16;
 use fl_proto_services::review_run::{
     ReviewFinding, ReviewJob, ReviewJobRole, ReviewJobStatus, ReviewNoteCode, ReviewVerification,
 };
@@ -21,8 +20,6 @@ use crate::text::{clip, clip_redacted};
 const ERROR_LENGTH: usize = 400;
 const REASON_LENGTH: usize = 600;
 const EVIDENCE_LENGTH: usize = 600;
-/// A refutation has to say what in the code contradicts the claim.
-const MIN_REFUTATION: usize = 12;
 
 fn apply_decision(findings: &mut [ReviewFinding], at: usize, decision: &Decision) {
     let survivor = decision
@@ -35,7 +32,11 @@ fn apply_decision(findings: &mut [ReviewFinding], at: usize, decision: &Decision
         .map(|other| findings[other].id.clone());
     let target = &mut findings[at];
     let reason = clip_redacted(trim(&decision.reason), REASON_LENGTH);
-    let explained = utf16::len(&reason) >= MIN_REFUTATION;
+    // A refutation has to quote the code that contradicts the claim.
+    let quoted = decision
+        .evidence
+        .as_ref()
+        .is_some_and(|evidence| !trim(&evidence.quote).is_empty());
     if !reason.is_empty() {
         target.verification_reason = Some(reason);
     }
@@ -47,7 +48,7 @@ fn apply_decision(findings: &mut [ReviewFinding], at: usize, decision: &Decision
             }
             None => ReviewVerification::Unresolved,
         },
-        "refuted" if explained => ReviewVerification::Refuted,
+        "refuted" if quoted => ReviewVerification::Refuted,
         "confirmed" => ReviewVerification::Confirmed,
         _ => ReviewVerification::Unresolved,
     };
@@ -98,6 +99,7 @@ async fn run_one(ctx: &RunContext<'_>, plan: &VerifierPlan, system: &str) {
         system: system.to_owned(),
         prompt: verifier_prompt(ctx.scope, &plan.findings),
         signal: ctx.signal.clone(),
+        on_event: None,
     };
     let report: AgentResult<VerifierOutput> = run_agent(ctx.deps, request).await;
     add_usage(&mut ctx.run(), &report.usage);

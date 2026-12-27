@@ -129,11 +129,13 @@ impl Twin for ProjectTwin {
         let project = self.0.clone();
         Box::pin(async move {
             let input = without_secrets(input, &project.secrets())?;
+            // Taken before the check: switching off saves first and aborts after.
+            let switched_off = project.switched_off();
             if !project.live().state.enabled {
                 return Err(Error::invalid("Twin is disabled"));
             }
             let entries = project.clone().get().await?.entries;
-            let signal = Abort::any(&[signal, project.lifetime.clone()]);
+            let signal = Abort::any(&[signal, switched_off, project.lifetime.clone()]);
             project.watch.look(input, &entries, &signal).await
         })
     }
@@ -169,9 +171,10 @@ async fn observe(
     mut episode: TwinEpisode,
     signal: Option<Abort>,
 ) -> Result<Option<TwinLesson>> {
+    let switched_off = project.switched_off();
     let (processed, known) = {
         let live = project.live();
-        let is_off = !live.state.enabled || live.import.is_some() || project.is_broken();
+        let is_off = !live.state.enabled || project.is_broken();
         if is_off {
             return Ok(None);
         }
@@ -190,7 +193,7 @@ async fn observe(
     };
     let stops: Vec<Abort> = signal
         .into_iter()
-        .chain([project.lifetime.clone()])
+        .chain([switched_off, project.lifetime.clone()])
         .collect();
     let signal = Abort::any(&stops);
     let learned = project.watch.with_fallback(&signal, |target| {
@@ -209,9 +212,11 @@ async fn observe(
             lesson.learn(vec![message], None).await
         })
     });
-    let Learned { additions, usage } = learned.await?;
+    let Learned {
+        additions, usage, ..
+    } = learned.await?;
     let (send, added) = tokio::sync::oneshot::channel();
-    // The lesson is paid for, so it is kept even when an import started meanwhile.
+    // The lesson is paid for, so it is kept, also beside an import that runs.
     let keep = project.change(&Abort::new(), move |state| {
         let _ = send.send(absorb(state, &additions, false)?);
         Ok(())

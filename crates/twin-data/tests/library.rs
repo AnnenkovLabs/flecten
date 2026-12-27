@@ -69,12 +69,35 @@ fn newer_words_retire_a_pattern_but_no_case_or_rule() {
             .to_vec(),
         ..empty_twin_state()
     };
-    let additions = TwinAdditions {
-        retired: vec!["case".into(), "pattern".into(), "rule".into()],
+    let said = |at: i64| TwinAdditions {
+        retired: ["case", "pattern", "rule"]
+            .map(|id| (id.into(), at))
+            .to_vec(),
         ..Default::default()
     };
-    let merged = merge_twin_additions(&state, &additions, 100, false).expect("merged");
+    let merged = merge_twin_additions(&state, &said(1), 100, false).expect("merged");
+    assert_eq!(ids(&merged.entries), ["case", "pattern", "rule"]);
+    let merged = merge_twin_additions(&state, &said(i64::MAX), 100, false).expect("merged");
     assert_eq!(ids(&merged.entries), ["case", "rule"]);
+}
+
+#[test]
+fn words_dropped_for_want_of_room_stay_unread() {
+    let waiting = |index: usize| case(&format!("waiting-{index}"), "case");
+    let state = TwinState {
+        candidates: (0..100).map(waiting).collect(),
+        entries: vec![entry(case("kept", "case"))],
+        ..empty_twin_state()
+    };
+    let mut lost = case("lost", "case");
+    lost.evidence[0].digest = "lost-words".into();
+    let additions = TwinAdditions {
+        candidates: vec![lost],
+        digests: vec!["lost-words".into(), "judged".into()],
+        ..Default::default()
+    };
+    let merged = merge_twin_additions(&state, &additions, 1, false).expect("merged");
+    assert_eq!(merged.processed, ["judged"]);
 }
 
 #[test]

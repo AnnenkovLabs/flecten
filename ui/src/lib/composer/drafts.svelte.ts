@@ -20,6 +20,7 @@ let project = "";
 let restoredTask: string | null = null;
 const loaded = new Set<string>();
 const transient = new Set<string>();
+const moves = new Set<(from: string, to: string) => void>();
 const storage = new DraftStorage(undefined, () =>
   toast.error(
     t("Could not save your draft. Keep this window open and free up storage, then try again."),
@@ -80,25 +81,8 @@ export function setComposerProject(cwd: string): void {
     initial &&
     (composerDrafts.documents[initial] || composerDrafts.attachments[initial]?.length)
   ) {
-    const saved = composerDrafts.documents[key];
     const typed = composerDrafts.documents[initial];
-    if (typed) {
-      const prefix = saved?.text ? `${saved.text}\n\n` : "";
-      const doc = saved?.text ? joinDocs(saved, typed) : typed.doc;
-      writeComposerDraft(
-        prefix + typed.text,
-        [
-          ...(saved?.mentions ?? []),
-          ...typed.mentions.map((mention) => ({
-            ...mention,
-            start: mention.start + prefix.length,
-            end: mention.end + prefix.length,
-          })),
-        ],
-        key,
-        doc,
-      );
-    }
+    if (typed) appendDraft(key, typed);
     writeComposerAttachments(key, [
       ...(composerDrafts.attachments[key] ?? []),
       ...(composerDrafts.attachments[initial] ?? []),
@@ -108,6 +92,59 @@ export function setComposerProject(cwd: string): void {
     storage.focus(project, "current");
   }
   composerDrafts.task = key;
+}
+
+/** Puts a draft below what its task already holds, with its mentions. */
+function appendDraft(key: string, typed: PromptSnapshot): void {
+  const saved = composerDrafts.documents[key];
+  const prefix = saved?.text ? `${saved.text}\n\n` : "";
+  writeComposerDraft(
+    prefix + typed.text,
+    [
+      ...(saved?.mentions ?? []),
+      ...typed.mentions.map((mention) => ({
+        ...mention,
+        start: mention.start + prefix.length,
+        end: mention.end + prefix.length,
+      })),
+    ],
+    key,
+    saved?.text ? joinDocs(saved, typed) : typed.doc,
+  );
+}
+
+interface SentDraft {
+  document: PromptSnapshot;
+  attachments: Attachment[];
+}
+
+let handed: SentDraft | null = null;
+
+/** The composer names what it is about to clear, so a refused message can be given back. */
+export function handOver<T>(draft: SentDraft, send: () => T): T {
+  handed = draft;
+  try {
+    return send();
+  } finally {
+    handed = null;
+  }
+}
+
+/** Takes what the composer is handing to this task; the result puts it back into its draft. */
+export function takeHandedDraft(task: string): (() => void) | undefined {
+  const draft = handed;
+  handed = null;
+  if (!draft) return undefined;
+  const key = composerTaskKey(task);
+  return () => {
+    restore(key);
+    if (draft.document.text) appendDraft(key, draft.document);
+    writeComposerAttachments(key, [
+      ...draft.attachments,
+      ...(composerDrafts.attachments[key] ?? []),
+    ]);
+    composerDrafts.insertion++;
+  };
 }
 
 /** The rich form of two drafts joined by an empty line, when either has one. */
@@ -193,6 +230,22 @@ export function moveComposerDraft(from: string, to: string): void {
   persist(to);
   persist(from);
   storage.flush();
+  for (const move of moves) move(from, to);
+}
+
+/** A draft may take a new key while its files are on their way; the result ends the watch. */
+export function followDraft(task: string, moved?: (to: string) => void): () => string {
+  let key = task;
+  const move = (from: string, to: string): void => {
+    if (from !== key) return;
+    key = to;
+    moved?.(to);
+  };
+  moves.add(move);
+  return () => {
+    moves.delete(move);
+    return key;
+  };
 }
 
 /** Puts text into a task's draft from outside the editor, below what is already there. */

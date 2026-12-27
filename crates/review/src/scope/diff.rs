@@ -34,6 +34,37 @@ fn add_changed(ranges: &mut Vec<(u64, u64)>, line: u64) {
     }
 }
 
+/// The old version of one hunk: its lines, and for each the line of the new version it stood at.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct OldLines {
+    pub lines: Vec<String>,
+    pub at: Vec<u64>,
+}
+
+/// What a patch holds that the current file no longer does.
+pub fn old_hunks(patch: &str) -> Vec<OldLines> {
+    let mut hunks: Vec<OldLines> = Vec::new();
+    let mut cursor = 0;
+    for line in patch.split('\n') {
+        if let Some(start) = hunk_start(line) {
+            cursor = start;
+            hunks.push(OldLines::default());
+            continue;
+        }
+        let Some(hunk) = hunks.last_mut() else {
+            continue;
+        };
+        if line.starts_with('+') {
+            cursor += 1;
+        } else if let Some(text) = line.strip_prefix([' ', '-']) {
+            hunk.lines.push(text.to_owned());
+            hunk.at.push(cursor.max(1));
+            cursor += u64::from(line.starts_with(' '));
+        }
+    }
+    hunks
+}
+
 /// One section of a diff, with the flag of a binary file.
 fn parse_section(lines: &[&str]) -> Option<(ScopeFile, bool)> {
     let (mut old_path, mut new_path, mut renamed_from, mut renamed_to) = (None, None, None, None);

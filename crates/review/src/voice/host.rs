@@ -19,6 +19,13 @@ use crate::runner::lock;
 
 /// A recording is at most 90 s; a preloaded model waits a little longer than that.
 const PRELOAD: Duration = Duration::from_secs(100);
+/// How long a graphics card may stay silent before the processor takes the recording: a hung
+/// driver neither answers nor fails. A first run that compiles shaders fits.
+// shortcut: a model that the processor itself needs longer for is started once more; tell it apart
+// by the device in the host's answer if that shows up.
+const GPU_ANSWER: Duration = Duration::from_secs(90);
+/// Listing the devices opens the driver and nothing else.
+const PROBE: Duration = Duration::from_secs(20);
 /// ggml device types of the graphics cards.
 const GPU: i64 = 1;
 const INTEGRATED_GPU: i64 = 2;
@@ -180,11 +187,12 @@ impl LocalSpeech {
     ) -> Result<String> {
         signal.check()?;
         let mut host = self.claim(model, language)?;
-        let answer = match host.ask(signal, Some(wav), live).await {
+        let card = signal.with_timeout(GPU_ANSWER);
+        let answer = match host.ask(&card, Some(wav), live).await {
             Ok(answer) => answer,
             Err(error) => {
                 signal.check()?;
-                // A game may hold the whole card, or its driver may fail: the processor works.
+                // A game may hold the whole card, or its driver may fail or hang: the processor works.
                 host = self.start_model(model, language, true)?;
                 match host.ask(signal, Some(wav), live).await {
                     Ok(answer) => answer,
@@ -214,10 +222,11 @@ impl LocalSpeech {
     pub async fn devices(&self, signal: &Abort) -> Result<(String, Computer)> {
         signal.check()?;
         let list = async |cpu_only| -> Result<Devices> {
-            let answer = self.start(&[], cpu_only)?.ask(signal, None, false).await?;
+            let probe = signal.with_timeout(PROBE);
+            let answer = self.start(&[], cpu_only)?.ask(&probe, None, false).await?;
             fl_base::json::from_value(answer).map_err(|_| stopped())
         };
-        // A broken graphics driver can end the process; the processor still works then.
+        // A broken graphics driver can end the process or hang it; the processor still works then.
         let found = match list(false).await {
             Ok(found) => found,
             Err(_) => list(true).await?,

@@ -36,6 +36,8 @@ pub fn command_timeout(kind: &str, otherwise: Duration) -> Duration {
         "chat.move.pack" => 11 * MINUTE,
         // The hooks of the project run inside a commit, and a push may take 5 min.
         "git.run" => 19 * MINUTE,
+        // A commit of the editor's Git panel runs the same hooks.
+        "files.git" => 11 * MINUTE,
         // A sandbox (33 min) and then `gh pr checkout` and the fetch of the base, up to 5 min each.
         "pulls.checkout" => 44 * MINUTE,
         "chat.move.land" | "chat.move.landed" | "sandboxes.apply" | "sandboxes.create"

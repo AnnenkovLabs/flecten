@@ -116,6 +116,7 @@ fn openai_model(raw: &JsonObject) -> Option<ModelConfig> {
     let of = |map: Option<&'_ JsonObject>, key: &str| map.and_then(|map| map.get(key)).cloned();
     let list = |map, key| strings(of(map, key).as_ref());
     let mut inputs = list(architecture, "input_modalities");
+    inputs.extend(list(Some(raw), "input_modalities"));
     inputs.extend(list(modalities, "input"));
     let mut outputs = list(architecture, "output_modalities");
     outputs.extend(list(modalities, "output"));
@@ -209,6 +210,8 @@ fn openai_model(raw: &JsonObject) -> Option<ModelConfig> {
             feature("tool_call"),
         ]),
         reasoning: explicit.or_else(|| id.to_lowercase().ends_with("-thinking").then_some(true)),
+        audio: inputs.iter().any(|m| m == "audio").then_some(true),
+        video: inputs.iter().any(|m| m == "video").then_some(true),
         vision,
         prompt_cache: boolean([
             raw.get("supportsPromptCache"),

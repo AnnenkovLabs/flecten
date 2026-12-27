@@ -10,6 +10,7 @@ mod shell;
 mod shell_gap;
 mod shell_record;
 mod snapshot_index;
+mod snapshot_nested;
 mod snapshot_sort;
 mod snapshot_steps;
 mod snapshot_types;

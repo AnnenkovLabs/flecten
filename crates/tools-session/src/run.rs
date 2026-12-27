@@ -28,6 +28,11 @@ pub(crate) async fn run(
         tool,
         repaired,
     } = prepared;
+    context.native_video = call.name == "media_read"
+        && call
+            .extra_content
+            .as_ref()
+            .is_some_and(|v| v.get("origin").and_then(Value::as_str) == Some("video_read"));
     context.call_id = Some(call.id.as_str().into());
     let started = Instant::now();
     let max_attempts = if tool.spec().mutating {
@@ -51,6 +56,7 @@ pub(crate) async fn run(
             break result;
         }
         let delay = retry::tool_retry_delay(attempt, retry::random());
+        let delay = delay.max(retry::asked_delay(&result));
         if context.signal.sleep(delay).await.is_err() {
             break retry::aborted(result.output);
         }
@@ -72,10 +78,10 @@ pub(crate) async fn run(
         secrets: &context.secrets,
     })
     .await;
-    let cut = result
-        .data
-        .as_ref()
-        .is_some_and(|data| data.get("truncated") == Some(&Value::Bool(true)));
+    let cut = result.data.as_ref().is_some_and(|data| {
+        let is_on = |key| data.get(key) == Some(&Value::Bool(true));
+        is_on("truncated") || is_on("folded")
+    });
     let pointer = match &log.path {
         Some(path) => (log.truncated || cut).then(|| format!("[full output: {path}]")),
         // The call has run: its result stands even when the log could not be written.

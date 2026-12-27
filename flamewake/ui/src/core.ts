@@ -44,7 +44,8 @@ export type Tell =
   | { type: "spent"; hour: number; limit: number }
   | { type: "study"; text: string }
   | { type: "models"; items: Model[] }
-  | { type: "check"; what: string; ok: boolean; text: string; progress: number };
+  | { type: "check"; what: string; ok: boolean; text: string; progress: number }
+  | { type: "behind" };
 
 export type Ask =
   | { type: "ready" }
@@ -57,6 +58,7 @@ export type Ask =
   | { type: "check"; what: string }
   | { type: "study" }
   | { type: "fix"; what: string }
+  | { type: "cancel_download" }
   // Asks of the page that only Flecten answers: start or stop the engine, open a page, close this screen.
   | { type: "enable"; on: boolean }
   | { type: "open"; what: "key_page" | "notes" }
@@ -87,6 +89,8 @@ export interface State {
   fire: FireState;
   needs: string;
   heard: { firm: string; loose: string; done: boolean };
+  /** Recognition could not keep up and the microphone was closed; said for a moment. */
+  behind: boolean;
   said: Said[];
   acts: Act[];
   answers: Answer[];
@@ -113,7 +117,7 @@ let answerKey = 0;
 
 export let state: State = {
   ready: false, system: "linux", version: "", settings: settings0, mics: [], models: [], perms: [], host: { status: "starting", error: "", phone: false, locale: "ru", background: false }, fire: "off", needs: "",
-  heard: { firm: "", loose: "", done: false }, said: [], acts: [], answers: [], fuse: null, notes: [], spent: { hour: 0, limit: 3 },
+  heard: { firm: "", loose: "", done: false }, behind: false, said: [], acts: [], answers: [], fuse: null, notes: [], spent: { hour: 0, limit: 3 },
   checks: {}, flash: {}, view: "talk", wave: null, draft: "", everHeard: false, awayFromBottom: false, lit: false,
   study: { phase: "idle", lines: [], before: 0 },
 };
@@ -170,6 +174,8 @@ function reduce(s: State, tell: Tell): State {
       return s;
     case "heard":
       return { ...s, heard: { firm: tell.firm, loose: tell.loose, done: tell.done }, everHeard: s.everHeard || (tell.done && tell.firm.length > 0) };
+    case "behind":
+      return { ...s, behind: true };
     case "said": {
       if (s.said.some((x) => x.id === tell.id)) return s;
       const said = [...s.said, { id: tell.id, text: tell.text, kind: tell.kind, at: tell.at, fresh: isFresh(), from: tell.from }].sort((a, b) => a.at - b.at);
@@ -207,7 +213,13 @@ function reduce(s: State, tell: Tell): State {
   }
 }
 
+let behindTimer = 0;
+
 export function dispatch(tell: Tell) {
+  if (tell.type === "behind") {
+    window.clearTimeout(behindTimer);
+    behindTimer = window.setTimeout(() => patch({ behind: false }), 10_000);
+  }
   const next = reduce(state, tell);
   if (next !== state) {
     state = next;
@@ -220,15 +232,17 @@ export function setHost(host: Host) {
   const was = state.host.status;
   if (host.status === "on" || host.status === was) return patch({ host });
   const start = host.status === "off" ? { view: "e1" as View, wave: null, lit: false } : host.status === "failed" ? { lit: false } : {};
-  patch({ ...start, host, ready: false, fire: "off", needs: "", heard: { firm: "", loose: "", done: false }, said: [], acts: [], answers: [], fuse: null, notes: [], checks: {}, everHeard: false, study: { phase: "idle", lines: [], before: 0 } });
+  patch({ ...start, host, ready: false, fire: "off", needs: "", heard: { firm: "", loose: "", done: false }, behind: false, said: [], acts: [], answers: [], fuse: null, notes: [], checks: {}, everHeard: false, study: { phase: "idle", lines: [], before: 0 } });
 }
 
 /** Listens to the parent, then asks it for the host and the past talk. Only its own window is believed. */
 export function connect() {
-  window.addEventListener("message", (e: MessageEvent<{ type?: string; tell?: Tell; host?: Host }>) => {
+  window.addEventListener("message", (e: MessageEvent<{ type?: string; tell?: Tell; host?: Host; text?: string }>) => {
     if (e.source !== window.parent || e.origin !== location.origin) return;
     if (e.data?.type === "tell" && e.data.tell) dispatch(e.data.tell);
     else if (e.data?.type === "host" && e.data.host) setHost(e.data.host);
+    // Flecten did not take these words: they go back into the field, unless something new is written there.
+    else if (e.data?.type === "refused" && e.data.text && !state.draft) patch({ draft: e.data.text });
   });
   send({ type: "ready" });
 }
@@ -269,9 +283,12 @@ export function pressAt(x: number) {
   live.pressAt = performance.now();
 }
 
+/** The longest message the engine takes, see `FlamewakeAskSchema`. */
+export const SAY_LIMIT = 8000;
+
 export function say(text: string) {
   const t = text.trim();
-  if (!t) return false;
+  if (!t || t.length > SAY_LIMIT) return false;
   send({ type: "say", text: t });
   patch({ draft: "" });
   if (state.view !== "talk" && !state.view.startsWith("e")) goto("talk");

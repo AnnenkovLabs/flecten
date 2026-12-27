@@ -159,10 +159,10 @@
   const voiceTitle = $derived(
     !voiceSupported
       ? t("Audio recording is unavailable. Check microphone access.")
-      : running
-        ? t("Voice input is unavailable while the agent is working")
-        : voiceActive
-          ? t("{0}{1}. Escape cancels", [voiceStatus, voiceProvider ? ` · ${voiceProvider}` : ""])
+      : voiceActive
+        ? t("{0}{1}. Escape cancels", [voiceStatus, voiceProvider ? ` · ${voiceProvider}` : ""])
+        : running
+          ? t("Voice input is unavailable while the agent is working")
           : t("Voice input"),
   );
 </script>
@@ -221,7 +221,7 @@
       aria-label={voiceListening ? t("Stop voice input") : t("Voice input")}
       aria-pressed={voiceListening}
       data-tooltip={voiceTitle}
-      disabled={!voiceSupported || running || voicePending || editPending}
+      disabled={!voiceSupported || (running && !voiceActive) || voicePending || editPending}
       onclick={voiceListening ? onVoiceStop : onVoiceStart}
     >
       {@render glow("voice")}<MorphIcon name={voiceListening ? "stop" : "mic"} size={flexure ? 17 : 14} />

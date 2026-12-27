@@ -33,12 +33,15 @@ fn first_quote(finding: &ReviewFinding) -> String {
     squash(finding.evidence.split('\n').next().unwrap_or_default())
 }
 
+fn same_place(left: &ReviewFinding, right: &ReviewFinding) -> bool {
+    left.file == right.file
+        && left.start_line <= right.end_line + NEAR_LINES
+        && right.start_line <= left.end_line + NEAR_LINES
+}
+
 /// Same place and same root cause. Two different defects on one line stay separate.
 fn same_cause(left: &ReviewFinding, right: &ReviewFinding) -> bool {
-    if left.file != right.file
-        || left.start_line > right.end_line + NEAR_LINES
-        || right.start_line > left.end_line + NEAR_LINES
-    {
+    if !same_place(left, right) {
         return false;
     }
     let words = similarity(
@@ -55,7 +58,31 @@ fn same_cause(left: &ReviewFinding, right: &ReviewFinding) -> bool {
         }
 }
 
-fn absorb(survivor: &mut ReviewFinding, other: &ReviewFinding) {
+/// Pairs that code could not tell apart from one defect told in other words: the same place, raised
+/// by different reviewers. The places in `findings`, the stronger one first.
+pub(super) fn doubtful_pairs(findings: &[ReviewFinding]) -> Vec<(usize, usize)> {
+    let is_live = |finding: &ReviewFinding| finding.verification != ReviewVerification::Refuted;
+    // One reviewer that raises two findings at one place means two defects.
+    let shares_reviewer = |left: &ReviewFinding, right: &ReviewFinding| {
+        let mut names = left.sources.iter().map(|source| &source.reviewer);
+        names.any(|name| right.sources.iter().any(|source| source.reviewer == *name))
+    };
+    let mut pairs = Vec::new();
+    for (at, left) in findings.iter().enumerate() {
+        for (after, right) in findings.iter().enumerate().skip(at + 1) {
+            if is_live(left)
+                && is_live(right)
+                && same_place(left, right)
+                && !shares_reviewer(left, right)
+            {
+                pairs.push((at, after));
+            }
+        }
+    }
+    pairs
+}
+
+pub(super) fn absorb(survivor: &mut ReviewFinding, other: &ReviewFinding) {
     for source in &other.sources {
         if !survivor.sources.contains(source) {
             survivor.sources.push(source.clone());

@@ -1,7 +1,8 @@
 import { z } from "zod";
 import type { EditorContext } from "./composer/context-types";
-import { requestAgent } from "./desktop";
+import { getDesktop, requestAgent } from "./desktop";
 import { t } from "./i18n.svelte";
+import { IdeDrafts } from "./ide/drafts";
 import { IdeGit } from "./ide/git.svelte";
 import { IdeLayout } from "./ide/layout.svelte";
 import { IdeSearch } from "./ide/search.svelte";
@@ -12,14 +13,17 @@ import {
   parseIdeFile,
   refreshDocument,
   replaceFromDisk,
+  restoreDraft,
 } from "./ide-document";
-import type { AgentEvent } from "./types";
+import { toast } from "./toast.svelte";
+import type { AgentEvent, AgentFilePreview } from "./types";
 
 type Response = Extract<AgentEvent, { type: "response" }>;
 type Pending = { path: string; action: "close" | "reload" };
 
 const READ_ONLY_IDE_TOOLS = new Set([
   "read",
+  "media_read",
   "grep",
   "glob",
   "lsp",
@@ -42,6 +46,9 @@ export class IdeWorkspace {
   readonly search = new IdeSearch();
   readonly git = new IdeGit();
   readonly correction = new IdeTwinCorrection();
+  readonly drafts = new IdeDrafts();
+  /** Whether the drafts of this folder were already brought back. */
+  #restored = false;
   directories = $state<string[]>([]);
   location = $state<{
     path: string;
@@ -135,7 +142,9 @@ export class IdeWorkspace {
 
   update(path: string, text: string): void {
     const document = this.tabs.find((entry) => entry.path === path);
-    if (document?.file?.hash && !document.loading) document.text = text;
+    if (!document?.file?.hash || document.loading) return;
+    document.text = text;
+    this.drafts.track(document);
   }
 
   async save(path = this.activePath): Promise<boolean> {
@@ -163,7 +172,9 @@ export class IdeWorkspace {
       document.file = file;
       document.savedText = text;
       document.changedOnDisk = false;
+      this.drafts.track(document);
       this.correction.capture(document.path, before, text);
+      void this.git.reload();
       return true;
     } catch (error) {
       if (generation === this.#generation && this.tabs.includes(document)) {
@@ -187,6 +198,78 @@ export class IdeWorkspace {
     if (!document || document.saving) return;
     if (isDirty(document)) this.pending = { path: document.path, action: "reload" };
     else await this.#read(document.path, true);
+  }
+
+  /** The file as it is on disk now, beside the unsaved text. */
+  async disk(path: string): Promise<AgentFilePreview> {
+    const response = await requestAgent<Response>({ type: "files.read", path }, 15_000);
+    return parseIdeFile(response.file);
+  }
+
+  /** The person saw `file` and keeps their own text: saving now replaces that version. */
+  rebase(path: string, file: AgentFilePreview): void {
+    const document = this.tabs.find((entry) => entry.path === path);
+    if (!document) return;
+    document.file = file;
+    document.savedText = file.text;
+    document.changedOnDisk = false;
+    document.error = null;
+    this.drafts.track(document);
+  }
+
+  /** Opens what was unsaved when the window last left this folder without a decision. */
+  async restoreDrafts(): Promise<void> {
+    if (this.#restored) return;
+    this.#restored = true;
+    const generation = this.#generation;
+    let restored = 0;
+    try {
+      for (const draft of await this.drafts.list()) {
+        if (generation !== this.#generation) return;
+        await this.load(draft.path);
+        if (generation !== this.#generation) return;
+        const document = this.tabs.find((entry) => entry.path === draft.path);
+        if (!document || isDirty(document)) continue;
+        if (!restoreDraft(document, draft)) this.drafts.drop(draft.path);
+        else {
+          restored += 1;
+          this.activePath ??= draft.path;
+        }
+      }
+    } catch {
+      // The next status of the core asks again.
+      if (generation === this.#generation) this.#restored = false;
+    }
+    if (restored) toast.show(t("Unsaved changes restored: {0}", [restored]));
+  }
+
+  /**
+   * Holds the window back while files are unsaved, and tells the shell, which would otherwise move
+   * the window to another folder.
+   */
+  guard(): () => void {
+    if (typeof window === "undefined") return () => {};
+    const ask = (event: BeforeUnloadEvent): void => {
+      if (!this.dirty) return;
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    // In the app an unload gets this far only after the person gave the changes up. A phone
+    // browser asks nothing, so there the drafts stay.
+    const leave = (): void => {
+      if (window.desktop)
+        this.drafts.discard(this.tabs.filter(isDirty).map((document) => document.path));
+    };
+    window.addEventListener("beforeunload", ask);
+    window.addEventListener("pagehide", leave);
+    const stop = $effect.root(() => {
+      $effect(() => getDesktop()?.setUnsaved?.(this.dirty));
+    });
+    return () => {
+      window.removeEventListener("beforeunload", ask);
+      window.removeEventListener("pagehide", leave);
+      stop();
+    };
   }
 
   async resolvePending(choice: "save" | "discard" | "cancel"): Promise<void> {
@@ -307,6 +390,8 @@ export class IdeWorkspace {
 
   reset(): void {
     this.correction.reset();
+    this.drafts.reset();
+    this.#restored = false;
     this.git.reset();
     this.search.reset();
     this.context = {};
@@ -339,6 +424,7 @@ export class IdeWorkspace {
       this.files = z.array(z.string()).parse(response.files);
       this.directories = z.array(z.string()).parse(response.directories ?? []);
       this.filesLimited = z.boolean().default(false).parse(response.limited);
+      void this.git.reload();
       await Promise.all(
         this.tabs
           .filter((document) => !document.loading && !document.saving)
@@ -368,6 +454,8 @@ export class IdeWorkspace {
       const file = parseIdeFile(response.file);
       if (replace || !document.file) replaceFromDisk(document, file);
       else refreshDocument(document, file);
+      // Only a reload gives changes up; a first read may still be about to get its draft.
+      if (replace) this.drafts.drop(path);
     } catch (error) {
       if (valid()) document.error = t("Could not open. {0}", [errorMessage(error)]);
     } finally {
@@ -382,6 +470,7 @@ export class IdeWorkspace {
       this.activePath = this.tabs[Math.min(index, this.tabs.length - 1)]?.path ?? null;
     }
     this.#reads.delete(path);
+    this.drafts.drop(path);
     this.#closed = [...this.#closed.filter((entry) => entry !== path), path].slice(-20);
   }
 }

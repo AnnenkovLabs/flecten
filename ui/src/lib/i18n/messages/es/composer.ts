@@ -30,6 +30,8 @@ export default {
   "Couldn't load voice input settings.": "No se pudieron cargar los ajustes de entrada de voz.",
   "The service returned invalid text.": "El servicio devolvió un texto no válido.",
   "Speech wasn't recognized. Try again.": "No se reconoció la voz. Inténtalo de nuevo.",
+  "The microphone is silent. Check that it isn't muted in the system.":
+    "El micrófono no capta nada. Comprueba que no esté silenciado en el sistema.",
   "Microphone access is blocked. Allow it in system settings.":
     "No hay acceso al micrófono. Permítelo en los ajustes del sistema.",
   "Couldn't record speech.": "No se pudo grabar la voz.",
@@ -86,8 +88,7 @@ export default {
   "Compact now": "Resumir ahora",
   "Message the agent": "Mensaje al agente",
   "Message the agent…": "Mensaje al agente…",
-  "Some files could not be read. Attach them using the paperclip.":
-    "No se pudieron leer los archivos arrastrados. Usa Adjuntar archivos.",
+  "Already attached": "Ya está adjunto",
   "Drop files to attach": "Suelta los archivos para adjuntarlos",
   auto: "auto",
   "Force stop": "Forzar detención",

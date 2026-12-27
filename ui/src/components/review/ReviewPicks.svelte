@@ -65,7 +65,7 @@
   {#if generating}
     <!-- Places for what the agent is still writing: the shared surface shader under skeletons. -->
     <div class="review-generating" aria-busy="true">
-      <LiveGlow variant="surface" activity={0.85} />
+      <LiveGlow activity={0.85} />
       {#each SLOTS as slot (slot)}
         <div class="review-skeleton" aria-hidden="true">
           <span class="review-skeleton-line is-title"></span>
@@ -133,7 +133,14 @@
     <span class="review-tile-meta">{countLabel(review.overview?.projectFiles ?? 0, "file")}</span>
   </button>
 
-  {#if !generating}
+  {#if generating}
+    <div class="review-row">
+      <button type="button" class="review-more" onclick={() => void review.stopSuggesting()}>
+        <Icon name="stop" size={12} />
+        {t("Stop")}
+      </button>
+    </div>
+  {:else}
     <div class="review-row">
       {#if failed}
         <span class="st-hint" data-tooltip={suggestions?.error}>{t("Could not suggest scopes")}</span>

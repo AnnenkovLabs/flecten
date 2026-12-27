@@ -69,10 +69,10 @@ pub struct Pen {
 }
 
 impl Pen {
-    /// Starts the drawing thread.
-    pub fn new(glass: Glass, lang: Lang, calm: bool) -> Self {
+    /// Starts the drawing thread. `blind` is called when this computer cannot draw over the desktop.
+    pub fn new(glass: Glass, lang: Lang, calm: bool, blind: impl FnOnce() + Send + 'static) -> Self {
         let (tx, rx) = channel();
-        let thread = std::thread::Builder::new().name("pen".into()).spawn(move || run(glass, lang, calm, rx)).expect("pen thread");
+        let thread = std::thread::Builder::new().name("pen".into()).spawn(move || run(glass, lang, calm, rx, blind)).expect("pen thread");
         Self { tx, thread: Rc::new(Cell::new(Some(thread))) }
     }
     /// Stops drawing and waits until the graphics driver is let go.
@@ -132,6 +132,15 @@ impl Pen {
     /// A mark or answer. Text without points is an answer card.
     pub fn show(&self, id: &str, kind: ShowKind, points: &[(f64, f64)], text: &str) {
         self.send(Msg::Show(id.to_string(), kind, points.to_vec(), text.to_string()));
+    }
+    /// Text at the pointer that goes away by itself, after the time it takes to read.
+    pub fn brief(&self, id: &'static str, text: &str) {
+        self.show(id, ShowKind::Text, &[], text);
+        let (pen, ms) = (self.clone(), 4000 + 60 * text.chars().count() as u64);
+        compio::runtime::spawn(async move {
+            compio::time::sleep(std::time::Duration::from_millis(ms)).await;
+            pen.erase(id);
+        }).detach();
     }
     pub fn erase(&self, id: &str) {
         self.send(Msg::Erase(id.to_string()));
@@ -236,7 +245,7 @@ impl Drawer {
     }
 }
 
-fn run(glass: Glass, lang: Lang, calm: bool, rx: Receiver<Msg>) {
+fn run(glass: Glass, lang: Lang, calm: bool, rx: Receiver<Msg>, blind: impl FnOnce()) {
     let scale = glass.scale as f32;
     let size = v2(glass.w as f32 / scale, glass.h as f32 / scale);
     // OpenGL is left out: its driver objects outlive the display when the program ends.
@@ -246,10 +255,12 @@ fn run(glass: Glass, lang: Lang, calm: bool, rx: Receiver<Msg>) {
     options.vulkan.swapchain_kind = wgpu::VulkanSwapchainKind::DxgiFromVisual;
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor { backends: wgpu::Backends::PRIMARY, backend_options: options, ..wgpu::InstanceDescriptor::new_without_display_handle() });
     let surface = instance.create_surface(glass.pane.clone()).expect("surface");
-    let mut gpu = Gpu::new(&instance, Some(&surface), None);
-    let Some(config) = gpu.surface_config(&surface, glass.w, glass.h) else {
+    let ready = Gpu::new(&instance, Some(&surface), None)
+        .and_then(|gpu| gpu.surface_config(&surface, glass.w, glass.h).map(|config| (gpu, config)));
+    let Some((mut gpu, config)) = ready else {
         // The window stays hidden but alive: on Windows the keyboard is heard through it.
         eprintln!("The overlay cannot be transparent on this computer, so it is not drawn.");
+        blind();
         while !matches!(rx.recv(), Ok(Msg::End) | Err(_)) {}
         return;
     };

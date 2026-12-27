@@ -67,7 +67,7 @@ async function validateContents(directory, files, version, publicKey) {
   // Fixed native targets, taken from electron-builder.yml. macOS is there as a whole or not at all.
   const hasMac = files.some((file) => file.name.includes("-mac"));
   for (const name of [
-    `Flecten-${version}-linux-x86_64.AppImage`,
+    "Flecten-linux-x86_64.AppImage",
     `Flecten-${version}-win-x64.exe`,
     ...(hasMac ? ["arm64", "x64"] : []).flatMap((arch) => [
       `Flecten-${version}-mac-${arch}.dmg`,

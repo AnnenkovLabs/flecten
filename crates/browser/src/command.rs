@@ -24,12 +24,13 @@ const OPEN: Duration = Duration::from_secs(30 * 60);
 const PAGE: Duration = Duration::from_secs(90);
 
 /// The commands that act on the page of an open browser.
-const PAGE_ACTIONS: [&str; 12] = [
+const PAGE_ACTIONS: [&str; 13] = [
     "watch",
     "unwatch",
     "navigate",
     "tab",
     "input",
+    "files",
     "control",
     "decline",
     "pause",

@@ -12,8 +12,11 @@ use tokio::task::JoinHandle;
 use crate::checkers::run_fast_native_check;
 use crate::delta::compute_diagnostic_delta;
 use crate::lsp::LspClient;
-use crate::lsp_spec::resolve_lsp_spec;
+use crate::lsp_spec::{TS_MANIFESTS, project_root, resolve_lsp_spec};
 use crate::tsserver::TsServerClient;
+
+/// Whether language servers may run now.
+pub type ServersAllowed = Arc<dyn Fn() -> bool + Send + Sync>;
 
 pub(crate) const MAX_FILE_BYTES: u64 = 512 * 1024;
 const MAX_CACHE_ENTRIES: usize = 128;
@@ -53,9 +56,11 @@ type Checked = (PathBuf, [u8; 32], Vec<DiagnosticItem>);
 
 pub(crate) struct Inner {
     pub(crate) cwd: PathBuf,
-    pub(crate) enable_servers: bool,
-    pub(crate) tsserver: Arc<TsServerClient>,
-    pub(crate) servers: Mutex<HashMap<&'static str, Arc<LspClient>>>,
+    pub(crate) servers_allowed: ServersAllowed,
+    /// One `tsserver` for each project folder.
+    pub(crate) tsservers: Mutex<HashMap<PathBuf, Arc<TsServerClient>>>,
+    /// Language servers by their id and project folder.
+    pub(crate) servers: Mutex<HashMap<(&'static str, PathBuf), Arc<LspClient>>>,
     /// Results of the fast check by file, oldest first, with the hash of the text.
     pub(crate) cache: Mutex<VecDeque<Checked>>,
     /// What a server last said of a file: new messages are told against it.
@@ -77,23 +82,36 @@ impl Inner {
         }
         let language = spec.language_id;
         let client = servers
-            .entry(spec.id)
-            .or_insert_with(|| LspClient::new(&self.cwd, spec));
+            .entry((spec.id, spec.root.clone()))
+            .or_insert_with(|| LspClient::new(&spec.root.clone(), spec));
         Some((client.clone(), language))
+    }
+
+    /// The `tsserver` of the project of a JavaScript or TypeScript file, when it can run.
+    pub(crate) fn tsserver_for(&self, file: &Path) -> Option<Arc<TsServerClient>> {
+        if !is_js_ts(file) || self.closed.is_aborted() {
+            return None;
+        }
+        let root = project_root(&self.cwd, file, &TS_MANIFESTS)?;
+        let server = locked(&self.tsservers)
+            .entry(root.clone())
+            .or_insert_with(|| TsServerClient::new(&root, &self.cwd))
+            .clone();
+        server.is_available().then_some(server)
     }
 
     pub(crate) async fn inspect_server(
         &self,
         file: &Path,
         content: &str,
+        saved: bool,
         signal: &Abort,
     ) -> Option<Vec<DiagnosticItem>> {
-        if !self.enable_servers || self.closed.is_aborted() {
+        if !(self.servers_allowed)() || self.closed.is_aborted() {
             return None;
         }
         let signal = Abort::any(&[signal.clone(), self.closed.clone()]);
-        if is_js_ts(file) && self.tsserver.is_available() {
-            let server = self.tsserver.clone();
+        if let Some(server) = self.tsserver_for(file) {
             let found = server
                 .check(file.to_owned(), content.to_owned(), signal.clone())
                 .await;
@@ -103,7 +121,9 @@ impl Inner {
         }
         let (server, language) = self.server_for(file)?;
         let document = (language, content.to_owned());
-        server.check(file.to_owned(), document, false, signal).await
+        server
+            .check(file.to_owned(), document, false, saved, signal)
+            .await
     }
 
     pub(crate) async fn inspect_fast(
@@ -160,7 +180,7 @@ impl Inner {
 
     /// Asks a server about the text before the change, so that old errors are not told as new.
     pub(crate) fn queue_baseline(self: &Arc<Self>, file: &Path, content: Option<String>) {
-        if !self.enable_servers
+        if !(self.servers_allowed)()
             || self.closed.is_aborted()
             || locked(&self.baseline).contains_key(file)
         {
@@ -175,7 +195,10 @@ impl Inner {
         self.queue(
             file,
             Box::pin(async move {
-                let found = inner.inspect_server(&path, &content, &Abort::new()).await;
+                // The text before the change: the disk may already hold the new one.
+                let found = inner
+                    .inspect_server(&path, &content, false, &Abort::new())
+                    .await;
                 if let Some(items) = found {
                     locked(&inner.baseline).entry(path).or_insert(items);
                 }
@@ -184,7 +207,7 @@ impl Inner {
     }
 
     pub(crate) fn queue_check(self: &Arc<Self>, file: &Path) {
-        if !self.enable_servers || self.closed.is_aborted() {
+        if !(self.servers_allowed)() || self.closed.is_aborted() {
             return;
         }
         let inner = self.clone();
@@ -195,7 +218,9 @@ impl Inner {
                 let Some(content) = read(&path).await else {
                     return;
                 };
-                let found = inner.inspect_server(&path, &content, &Abort::new()).await;
+                let found = inner
+                    .inspect_server(&path, &content, true, &Abort::new())
+                    .await;
                 let Some(after) = found else {
                     return;
                 };

@@ -1,5 +1,6 @@
 //! The tools of a line and of its background runs.
 
+mod ask;
 mod atlas;
 mod scout;
 mod tasks;
@@ -26,7 +27,14 @@ use crate::lock;
 use crate::notes::Notes;
 
 /// Tools of an ordinary chat that every run of a line has.
-const SHARED: [&str; 5] = ["read", "grep", "glob", "web_fetch", "web_search"];
+const SHARED: [&str; 6] = [
+    "read",
+    "media_read",
+    "grep",
+    "glob",
+    "web_fetch",
+    "web_search",
+];
 /// Those only its chat has.
 const CHAT: [&str; 2] = ["ask", "module"];
 
@@ -172,6 +180,8 @@ pub(crate) async fn line_tools(
                 Some(_) => atlas::reading(tool)?,
                 None => atlas::watched(line.clone(), tool),
             });
+        } else if name == "ask" && notes.is_none() {
+            tools.push(ask::unhurried(line.clone(), tool));
         } else if SHARED.contains(&name) || (notes.is_none() && CHAT.contains(&name)) {
             tools.push(tool);
         }

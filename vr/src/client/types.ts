@@ -14,7 +14,8 @@ export type Wire = { type: string } & Record<string, unknown>;
 
 /** One open workspace stream. */
 export interface Link {
-  send(command: Record<string, unknown>): void;
+  /** A command still waiting for the connection when `signal` aborts is never sent. */
+  send(command: Record<string, unknown>, signal?: AbortSignal): void;
   /** Same-origin URL of an image attached to a chat. */
   picture(sessionId: string, attachmentId: string): string;
   close(): void;

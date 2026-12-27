@@ -1,5 +1,6 @@
 //! Background commands that end when the test says so.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -7,8 +8,9 @@ use fl_base::json::JsonObject;
 use fl_base::{BoxFuture, Error, Result};
 use fl_events::job::JobStatus;
 use fl_ports::{
-    Job, JobFinalizer, JobOptions, JobSnapshot, JobWait, Subscription, TerminalLimits,
-    TerminalSession, TerminalSettings, TerminalStart, Terminals, TerminalsEvent,
+    Job, JobFinalizer, JobOptions, JobSnapshot, JobWait, KillSignal, Subscription, TerminalEvent,
+    TerminalLimits, TerminalSession, TerminalSettings, TerminalSnapshot, TerminalStart, Terminals,
+    TerminalsEvent,
 };
 
 use super::lock;
@@ -20,6 +22,8 @@ pub struct Jobs {
     listeners: Arc<Mutex<Vec<Listener>>>,
     running: Mutex<Vec<JobSnapshot>>,
     closed: Mutex<bool>,
+    /// A terminal is open.
+    pub terminal: AtomicBool,
 }
 
 struct FakeJob(JobSnapshot);
@@ -49,6 +53,57 @@ impl Job for FakeJob {
 
     fn on_finished(&self, _: Box<dyn FnOnce(JobSnapshot) + Send + Sync>) -> Subscription {
         Subscription::none()
+    }
+}
+
+/// An open terminal that nobody uses.
+struct FakeTerminal;
+
+impl TerminalSession for FakeTerminal {
+    fn id(&self) -> &str {
+        "server"
+    }
+
+    fn pid(&self) -> Option<u32> {
+        None
+    }
+
+    fn shell_path(&self) -> &str {
+        "/bin/sh"
+    }
+
+    fn write(&self, _: &str) -> Result<()> {
+        Ok(())
+    }
+
+    fn resize(&self, _: u16, _: u16) -> Result<()> {
+        Ok(())
+    }
+
+    fn kill(&self, _: KillSignal) {}
+
+    fn on_event(&self, _: Arc<dyn Fn(&TerminalEvent) + Send + Sync>) -> Subscription {
+        Subscription::none()
+    }
+
+    fn output_cursor(&self) -> u64 {
+        0
+    }
+
+    fn output_since(&self, _: u64) -> String {
+        String::new()
+    }
+
+    fn snapshot(&self) -> TerminalSnapshot {
+        unimplemented!("nobody looks at it")
+    }
+
+    fn waits_for_input(&self) -> BoxFuture<'static, bool> {
+        Box::pin(async { false })
+    }
+
+    fn dispose(&self) -> BoxFuture<'static, ()> {
+        Box::pin(async {})
     }
 }
 
@@ -139,7 +194,10 @@ impl Terminals for Jobs {
     }
 
     fn list(&self) -> Vec<Arc<dyn TerminalSession>> {
-        Vec::new()
+        let open = self.terminal.load(Ordering::SeqCst);
+        open.then(|| Arc::new(FakeTerminal) as _)
+            .into_iter()
+            .collect()
     }
 
     fn close<'a>(&'a self, _: &'a str) -> BoxFuture<'a, ()> {

@@ -1,6 +1,7 @@
 <script module lang="ts">
   import type { Snippet } from "svelte";
   import type { Attachment } from "svelte/attachments";
+  import type { IconName } from "../lib/types";
 
   /** How a theme with its own sidebar shows a row. */
   export interface TaskRowLook {
@@ -12,6 +13,8 @@
     note?: string;
     tone?: "need" | "error" | undefined;
     attach?: Attachment<HTMLElement>;
+    /** One more button of the row, next to its menu. */
+    action?: { label: string; icon: IconName; run: () => void };
   }
 </script>
 
@@ -215,6 +218,10 @@
     {/if}
   </button>
   {#if !editing}{@render trailing?.()}{/if}
+  {#if look?.action && !editing}
+    <button class="task-action" type="button" aria-label={`${look.action.label}: ${task.title}`} data-tooltip={look.action.label}
+      onclick={look.action.run}><Icon name={look.action.icon} size={16} /></button>
+  {/if}
   {#if actions}
     <TaskMenu bind:this={menu} bind:open={menuOpen} {editing} {task} onRename={startRename} {onDelete} onBeside={beside} />
   {/if}
@@ -298,7 +305,7 @@
   }
 
   .task-row:hover {
-    background: rgba(240, 239, 237, 0.04);
+    background: color-mix(in srgb, var(--text) 4%, transparent);
     color: var(--text);
   }
 

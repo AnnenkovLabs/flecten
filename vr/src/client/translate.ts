@@ -1,4 +1,4 @@
-import type { AgentEvent } from "../contracts";
+import type { AgentEvent, CardChoice } from "../contracts";
 import { t } from "../text";
 import { type Asking, answerQuestion, approvalCard, cardId, questionCard } from "./cards";
 import { addChanges } from "./changes";
@@ -7,6 +7,11 @@ import { describe, isCheck } from "./labels";
 import { addPicture, createWork, rememberTurn, type Work } from "./materials";
 import { createSentences, speakable } from "./sentences";
 
+export interface Answer {
+  command: Record<string, unknown>;
+  failed(): void;
+}
+
 export interface Translator {
   /** A live protocol message. Replayed history must never be passed here. */
   event(message: unknown): void;
@@ -14,7 +19,8 @@ export interface Translator {
   restore(state: State): void;
   /** Another chat is now current. */
   focus(sessionId: string): void;
-  answer(card: string, choice: { id?: string; text?: string }): Record<string, unknown> | undefined;
+  /** The card leaves at once; `failed` brings it back when the computer did not take the answer. */
+  answer(card: string, choice: CardChoice): Answer | undefined;
   readonly running: boolean;
   readonly work: Work;
 }
@@ -24,7 +30,7 @@ export function createTranslator(
   picture: (sessionId: string, id: string) => string,
 ): Translator {
   const sentences = createSentences();
-  const approvals = new Set<string>();
+  const approvals = new Map<string, Parameters<typeof approvalCard>[0]>();
   const questions = new Map<string, Asking>();
   const tools = new Map<string, { label: string; file?: string }>();
   const subagents = new Map<string, { id: string; name: string }>();
@@ -79,7 +85,7 @@ export function createTranslator(
 
   function approval(one: Parameters<typeof approvalCard>[0]): void {
     if (approvals.has(one.id)) return;
-    approvals.add(one.id);
+    approvals.set(one.id, one);
     emit({ type: "card", card: approvalCard(one) });
   }
 
@@ -164,7 +170,7 @@ export function createTranslator(
         streaming = false;
         if (event.toolCalls.length === 0 && said) {
           rememberTurn(turnId(), work);
-          emit({ type: "answer", turn: turnId(), question, text: said });
+          emit({ type: "answer", chat: session, turn: turnId(), question, text: said });
         }
         break;
       }
@@ -246,13 +252,14 @@ export function createTranslator(
         ...state.approvals.map((one) => one.id),
         ...(state.questions ?? []).map((one) => one.id),
       ]);
-      for (const id of [...approvals, ...questions.keys()]) if (!pending.has(id)) closeCard(id);
+      for (const id of [...approvals.keys(), ...questions.keys()])
+        if (!pending.has(id)) closeCard(id);
       for (const one of state.approvals) approval(one);
       for (const one of state.questions ?? []) ask(one);
       settle();
     },
     focus(next) {
-      for (const id of [...approvals, ...questions.keys()]) closeCard(id);
+      for (const id of [...approvals.keys(), ...questions.keys()]) closeCard(id);
       session = next;
       work = createWork();
       question = "";
@@ -264,23 +271,40 @@ export function createTranslator(
       settle();
     },
     answer(card, choice) {
-      if (approvals.has(card)) {
-        closeCard(card);
+      const approving = approvals.get(card);
+      if (approving) {
+        emit({ type: "card.closed", id: card });
         const decision = choice.id === "allow" ? "allow_once" : "deny";
         return {
-          type: "approval.respond",
-          id: card,
-          decision: choice.id === "allow_session" ? choice.id : decision,
-          ...(choice.text ? { feedback: choice.text } : {}),
+          command: {
+            type: "approval.respond",
+            id: card,
+            decision: choice.id === "allow_session" ? choice.id : decision,
+            ...(choice.text ? { feedback: choice.text } : {}),
+          },
+          // Still in the map: the computer has not said that it is settled.
+          failed() {
+            if (approvals.has(card)) emit({ type: "card", card: approvalCard(approving) });
+          },
         };
       }
       const asking = [...questions.values()].find((one) => cardId(one) === card);
       if (!asking) return undefined;
       emit({ type: "card.closed", id: card });
+      const given = asking.answers.length;
       const command = answerQuestion(asking, choice);
-      if (command) questions.delete(asking.question.id);
-      else emit({ type: "card", card: questionCard(asking) });
-      return command;
+      if (!command) {
+        emit({ type: "card", card: questionCard(asking) });
+        return undefined;
+      }
+      return {
+        command,
+        failed() {
+          if (questions.get(asking.question.id) !== asking) return;
+          asking.answers.length = given;
+          emit({ type: "card", card: questionCard(asking) });
+        },
+      };
     },
     get running() {
       return top;

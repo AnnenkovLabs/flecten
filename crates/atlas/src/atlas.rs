@@ -173,8 +173,8 @@ impl Atlas {
                 for catalog in self.catalogs(None, signal).await? {
                     let mut left = indexmap::IndexSet::new();
                     for name in names {
-                        match catalog.names.get(name) {
-                            Some(path) => {
+                        match catalog.resolve(name) {
+                            Some((path, _)) => {
                                 let root = Path::new(&catalog.root);
                                 files.insert(checked_path(root, Some(path))?);
                             }

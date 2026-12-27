@@ -18,8 +18,26 @@ const MAX_OBJECTS: usize = 500;
 const MAX_ROWS: f64 = 500.0;
 const MAX_CELL_CHARS: usize = 4096;
 const MAX_BLOB_PREVIEW_BYTES: usize = 24;
+/// The window stops waiting after 15 seconds; the work must end before that.
+const QUERY_TIME: Duration = Duration::from_secs(10);
 /// Larger integers lose digits in the window, so they go as text.
 const MAX_SAFE_INTEGER: u64 = (1 << 53) - 1;
+
+/// Stops whatever `db` runs once `limit` is over, until the returned value is dropped.
+fn stop_after(db: &Connection, limit: Duration) -> std::sync::mpsc::Sender<()> {
+    use std::sync::mpsc::RecvTimeoutError::Timeout;
+    let handle = db.get_interrupt_handle();
+    let (done, waiting) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut wait = limit;
+        // Again and again: one interrupt ends only the statement that runs right then.
+        while waiting.recv_timeout(wait) == Err(Timeout) {
+            handle.interrupt();
+            wait = Duration::from_millis(50);
+        }
+    });
+    done
+}
 
 fn database(error: rusqlite::Error) -> Error {
     // Without the statement and the place in it: the viewer shows the message below the statement.
@@ -306,6 +324,7 @@ fn run(cwd: &Path, command: FilesSqliteCommand) -> Result<SqliteResult> {
     let db = Connection::open_with_flags(&target, flags)
         .map_err(|error| Error::invalid(format!("Could not open SQLite database: {error}")))?;
     db.busy_timeout(Duration::from_secs(1)).map_err(database)?;
+    let _limit = stop_after(&db, QUERY_TIME);
     match command {
         FilesSqliteCommand::Inspect { .. } => inspect(&db, shown, info.len()),
         FilesSqliteCommand::Table {
@@ -345,4 +364,20 @@ fn run(cwd: &Path, command: FilesSqliteCommand) -> Result<SqliteResult> {
 /// Runs `{action: "inspect" | "table" | "query", path, ..}` on a database opened read-only.
 pub fn inspect_sqlite_file(cwd: PathBuf, input: Value) -> BoxFuture<'static, Result<SqliteResult>> {
     crate::on_disk(move || run(&cwd, crate::command(input, "database command")?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_statement_without_an_end_is_stopped() {
+        let db = Connection::open_in_memory().unwrap();
+        let _limit = stop_after(&db, Duration::from_millis(50));
+        let endless =
+            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n) SELECT count(*) FROM n";
+        for _ in 0..2 {
+            assert!(count(&db, endless, &[]).is_err());
+        }
+    }
 }

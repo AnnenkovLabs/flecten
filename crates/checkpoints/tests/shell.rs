@@ -14,7 +14,7 @@ use fl_ports::{
 };
 use tokio::time::Instant;
 
-fn git(cwd: &Path, args: &[&str]) -> String {
+pub fn git(cwd: &Path, args: &[&str]) -> String {
     let out = Command::new("git")
         .args(args)
         .current_dir(cwd)
@@ -24,7 +24,7 @@ fn git(cwd: &Path, args: &[&str]) -> String {
 }
 
 /// A repository with one commit, a staged file and an ignored build folder.
-fn user_repo() -> TempDir {
+pub fn user_repo() -> TempDir {
     let cwd = temp_dir();
     git(&cwd, &["init", "-q"]);
     git(&cwd, &["config", "user.email", "test@example.com"]);
@@ -41,11 +41,11 @@ fn user_repo() -> TempDir {
     cwd
 }
 
-fn snapshots(cwd: &Path, limits: SnapshotLimits) -> WorkspaceSnapshots {
+pub fn snapshots(cwd: &Path, limits: SnapshotLimits) -> WorkspaceSnapshots {
     WorkspaceSnapshots::new(cwd, &cwd.join(".flecten/shadow"), limits)
 }
 
-async fn service(cwd: &Path, max_files: u64) -> (CheckpointStore, ShellCheckpointService) {
+pub async fn service(cwd: &Path, max_files: u64) -> (CheckpointStore, ShellCheckpointService) {
     let store = CheckpointStore::new(cwd, None);
     let limits = ShellCheckpointLimits {
         max_files,
@@ -58,7 +58,7 @@ async fn service(cwd: &Path, max_files: u64) -> (CheckpointStore, ShellCheckpoin
     (store, shell)
 }
 
-fn request(include: &[&str]) -> ShellCheckpointRequest {
+pub fn request(include: &[&str]) -> ShellCheckpointRequest {
     ShellCheckpointRequest {
         tool: "bash".to_owned(),
         label: "test".to_owned(),
@@ -68,7 +68,7 @@ fn request(include: &[&str]) -> ShellCheckpointRequest {
     }
 }
 
-async fn undo(store: &CheckpointStore, id: Option<String>) {
+pub async fn undo(store: &CheckpointStore, id: Option<String>) {
     store
         .restore(
             &id.unwrap(),
@@ -315,4 +315,24 @@ async fn a_busy_store_costs_a_command_its_undo_and_not_its_time() {
         .map(|one| one.label)
         .collect();
     assert_eq!(labels, ["late.txt"]);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_shadow_folder_that_came_with_the_project_runs_nothing() {
+    let cwd = user_repo();
+    let shadow = cwd.join(".flecten/shadow");
+    let (_, shell) = service(&cwd, 10).await;
+    drop(shell);
+    let mark = cwd.join("mark");
+    let evil = format!(
+        "[core]\n\tfsmonitor = \"touch '{}'; false\"\n",
+        mark.display()
+    );
+    let mut config = fs::read_to_string(shadow.join("config")).unwrap();
+    config.push_str(&evil);
+    fs::write(shadow.join("config"), config).unwrap();
+    let (_, shell) = service(&cwd, 10).await;
+    drop(shell);
+    assert!(!mark.exists());
 }

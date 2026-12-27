@@ -27,12 +27,13 @@ use crate::conversation::RoleOptions;
 use crate::mailbox::lock;
 use crate::worker::tool::{ExecuteWorker, ask_talker_tool, criterion_tool, worker_tool};
 
-const TALKER_TOOLS: [&str; 14] = [
+const TALKER_TOOLS: [&str; 15] = [
     "ask",
     "atlas",
     "github",
     "chats",
     "read",
+    "media_read",
     "grep",
     "glob",
     "lsp",

@@ -162,4 +162,17 @@ export default {
     "プロジェクトルートに REVIEW.md を置くと、レビュアーに独自のルールを渡せます。",
   "The chat could not start. Finish the current answer and try again.":
     "チャットを開始できませんでした。現在の応答が終わってからもう一度お試しください。",
+  "Agents: {0} or more": ["エージェント: ", 0, " 以上"],
+  "Git failed: {0}": ["Git が失敗しました: ", 0],
+  "Marked as intended: {0}": ["意図どおりとした指摘: ", 0],
+  "Git could not read the repository": "Git がリポジトリを読み取れませんでした",
+  "Shallow clone: the parent commit is missing": "浅いクローン: 親コミットがありません",
+  submodule: "サブモジュール",
+  "file with secrets": "機密情報を含むファイル",
+  "The project is too large: some files were not listed for this review":
+    "プロジェクトが大きすぎます: 一部のファイルはこのレビューの対象一覧にありません",
+  "Changes outside the open folder were not reviewed: {0}": [
+    "開いているフォルダーの外の変更はレビューされていません: ",
+    0,
+  ],
 } as const;

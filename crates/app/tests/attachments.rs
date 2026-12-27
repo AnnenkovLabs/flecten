@@ -18,7 +18,7 @@ fn home(provider: &Provider) -> Home {
         let model = json!({ "context": 128_000, "output": 1024,
             "modalities": { "input": ["text", "image", "pdf", "audio"] } });
         config["providers"]["test"]["models"] = json!({ "m": model, "next": model });
-        config["providers"]["legacy"] = json!({ "protocol": "openai-responses", "baseUrl": provider.url,
+        config["providers"]["legacy"] = json!({ "protocol": "anthropic-messages", "baseUrl": provider.url,
             "models": { "m": model } });
     });
     let image = STANDARD.decode(PNG).unwrap();

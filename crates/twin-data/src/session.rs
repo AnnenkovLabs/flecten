@@ -7,8 +7,8 @@ use serde_json::Value;
 
 use crate::episodes::{recorded_steps, work_summary};
 use crate::files::{file_name, has_extension};
-use crate::formats::{assistant_words, is_auxiliary, json_documents, user_words};
-use crate::sources::{FILE_LIMIT, SourceDiscovery, SourceFile, SourceMessage, safe};
+use crate::formats::{assistant_words, is_auxiliary, json_documents, recorded_at, user_words};
+use crate::sources::{FILE_LIMIT, SourceDiscovery, SourceFile, SourceMessage, clip_words, safe};
 
 /// Decompressed sessions larger than this are refused.
 const MAX_UNPACKED: u64 = 256 * 1024 * 1024;
@@ -116,11 +116,13 @@ pub fn read_session(
     };
     let mut result: Vec<SourceMessage> = Vec::new();
     let mut stretch = Stretch::default();
+    let (mut has_lines, mut is_known) = (false, false);
     for (index, document) in documents.into_iter().enumerate() {
         abort.check()?;
         if trim(document).is_empty() {
             continue;
         }
+        has_lines = true;
         let Ok(value) = serde_json::from_str::<Value>(document) else {
             continue;
         };
@@ -133,18 +135,20 @@ pub fn read_session(
                 stretch.reply = safe(utf16::tail(&assistant, 4000), secrets);
                 stretch.spoke = true;
             }
-            stretch.steps.extend(recorded_steps(id, record));
+            let steps = recorded_steps(id, record);
             let mut words = user_words(id, record);
+            is_known |= !assistant.is_empty() || !steps.is_empty() || !words.is_empty();
+            stretch.steps.extend(steps);
             words.retain(|text| !trim(text).is_empty());
             if words.is_empty() {
                 continue;
             }
             let before = stretch.work(secrets);
             stretch.settle(before.clone(), &mut result);
+            let said_at = recorded_at(record).unwrap_or(file.modified as i64);
             for text in words {
-                if utf16::len(&text) > 16_000 || safe(&text, secrets) != text {
-                    continue;
-                }
+                // Trimmed as a live lesson trims them, so both give the same fingerprint.
+                let text = clip_words(trim(&safe(&text, secrets)));
                 // The same short words about different work are different cases.
                 let identity = match &before {
                     Some(before) => format!("{text}\n{before}"),
@@ -160,11 +164,18 @@ pub fn read_session(
                 message.preceding_assistant =
                     Some(stretch.reply.clone()).filter(|reply| !reply.is_empty());
                 message.before = before.clone();
+                message.said_at = Some(said_at);
                 result.push(message);
             }
         }
     }
     let work = stretch.work(secrets);
     stretch.settle(work, &mut result);
+    // A new format of another program would otherwise read as a session with nothing new.
+    if has_lines && !is_known {
+        return Err(Error::invalid(
+            "Some session files hold no message in a known format",
+        ));
+    }
     Ok(result)
 }

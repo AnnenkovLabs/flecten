@@ -17,10 +17,13 @@ pub type Generate =
 
 const STAT_LIMIT: usize = 6000;
 const DIFF_LIMIT: usize = 40_000;
-const TEMPLATES: [&str; 3] = [
+const TEMPLATES: [&str; 6] = [
     ".github/pull_request_template.md",
     ".github/PULL_REQUEST_TEMPLATE.md",
+    "pull_request_template.md",
+    "PULL_REQUEST_TEMPLATE.md",
     "docs/pull_request_template.md",
+    "docs/PULL_REQUEST_TEMPLATE.md",
 ];
 
 /// A commit message, and whether the model wrote it.

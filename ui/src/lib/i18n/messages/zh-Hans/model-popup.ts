@@ -5,28 +5,14 @@ export default {
   Switch: "切换",
   "Keep {0}": ["保留 ", 0, ""],
   "Compacting. Switch again when it finishes.": "正在压缩，完成后请再次切换。",
-  "The new model will read the whole chat again: about {0} tokens.": [
-    "新模型将重新读取整个对话：约 ",
-    0,
-    " 个令牌。",
-  ],
-  "The new model will read the whole chat again: about {0} tokens, about {1}.": [
-    "新模型将重新读取整个对话：约 ",
-    0,
-    " 个令牌，约 ",
-    1,
-    "。",
-  ],
-  "The whole chat will be read again: about {0} tokens.": [
-    "整个对话将被重新读取：约 ",
-    0,
-    " 个令牌。",
-  ],
-  "The whole chat will be read again: about {0} tokens, about {1}.": [
-    "整个对话将被重新读取：约 ",
-    0,
-    " 个令牌，约 ",
-    1,
-    "。",
-  ],
+  "The cache will be reset, so your next message will cost more: the whole chat, about {0} tokens, is charged at full price.":
+    ["缓存将被重置，下一条消息的费用会更高：整个对话（约 ", 0, " 个令牌）将按全价重新计费。"],
+  "The cache will be reset, so your next message will cost more: the whole chat, about {0} tokens, is charged at full price, about {1}.":
+    [
+      "缓存将被重置，下一条消息的费用会更高：整个对话（约 ",
+      0,
+      " 个令牌）将按全价重新计费，约 ",
+      1,
+      "。",
+    ],
 };

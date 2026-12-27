@@ -40,6 +40,8 @@ export default {
   Disconnect: "切断",
   "No devices yet.": "まだデバイスがありません。",
   "Keep this computer awake while agents work": "エージェントの作業中はパソコンをスリープさせない",
+  "A laptop can still go to sleep when its lid is closed.":
+    "ノートパソコンはふたを閉じるとスリープすることがあります。",
   "Keep Flecten running after closing the window": "ウィンドウを閉じても Flecten を実行し続ける",
   "Remote access stops when you close Flecten.": "Flecten を閉じるとリモートアクセスも停止します。",
   "Send a test notification": "テスト通知を送信",

@@ -128,7 +128,7 @@ impl Line {
                 due
             }
         };
-        self.save_snoozes().await?;
+        // Each turn writes its row before the snoozes lose the item, so no crash drops a reminder.
         for item in due {
             let sent = time::parse_iso(&item.sent).unwrap_or(now);
             let prompt = render(
@@ -142,6 +142,6 @@ impl Line {
             let turn = self.internal(LinesJournalKind::Snooze, "reminder", prompt, None);
             self.background(Box::pin(async move { turn.await.map(|_| ()) }));
         }
-        Ok(())
+        self.save_snoozes().await
     }
 }

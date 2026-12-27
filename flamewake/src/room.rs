@@ -19,6 +19,8 @@ pub enum Tell {
     State { state: &'static str, text: String },
     Level { value: f32 },
     Heard { firm: String, loose: String, done: bool },
+    /// Recognition cannot keep up, the microphone was closed.
+    Behind,
     Said { id: u64, text: String, kind: &'static str, at: u64,
         #[serde(skip_serializing_if = "Option::is_none")] from: Option<String> },
     Act { said: u64, id: String, text: String, state: &'static str, why: String },
@@ -50,6 +52,7 @@ pub enum Ask {
     Set { name: String, value: serde_json::Value },
     Check { what: String },
     Fix { what: String },
+    CancelDownload,
     Study,
     Home { on: bool },
     Flecten { lines: Vec<String>, projects: Vec<String> },

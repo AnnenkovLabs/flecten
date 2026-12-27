@@ -5,6 +5,7 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use fl_base::process::{Liveness, liveness};
 use fl_base::{Error, Result, hash, json, paths, strings};
 use fl_ports::ModuleCopy;
 use indexmap::IndexMap;
@@ -167,6 +168,27 @@ fn same_file(before: &Metadata, opened: &Metadata) -> bool {
     before.len() == opened.len() && before.created().ok() == opened.created().ok()
 }
 
+/// The folder of this process below `cwd/.flecten/module-runtime`, for what it works on. What
+/// processes that are gone left there is deleted.
+// shortcut: a process is known by its id alone, so one in another PID namespace that shares the
+// folder counts as gone; lock the folders if containers come to share a project.
+pub(crate) fn runtime_dir(cwd: &Path) -> Result<PathBuf> {
+    let root = cwd.join(".flecten").join("module-runtime");
+    let own = root.join(std::process::id().to_string());
+    fs::create_dir_all(&own).map_err(|error| Error::file("create", &own, error))?;
+    let entries = fs::read_dir(&root).map_err(|error| Error::file("read", &root, error))?;
+    for entry in entries.flatten() {
+        let pid = entry
+            .file_name()
+            .to_str()
+            .and_then(|name| name.parse().ok());
+        if pid.is_none_or(|pid| liveness(pid, None) == Liveness::Dead) {
+            let _ = fs::remove_dir_all(entry.path());
+        }
+    }
+    Ok(own)
+}
+
 /// Writes the files of a module below `root`, readable by the user alone.
 pub(crate) fn write_files(root: &Path, module: &ModulePackage) -> Result<()> {
     // The manifest goes last: discovery cannot take a package that is only partly copied.
@@ -210,11 +232,10 @@ struct CopyRoot(PathBuf);
 impl ModuleFiles {
     /// Copies `module` below `cwd/.flecten/module-runtime`.
     pub fn copy(cwd: &Path, module: &ModulePackage) -> Result<Self> {
-        let parent = cwd.join(".flecten").join("module-runtime");
+        let parent = runtime_dir(cwd)?;
         let id = hash::uuid();
         let root = parent.join(format!("{}-{}", module.manifest.name, &id[..8]));
         let failed = |error| Error::file("create", &root, error);
-        fs::create_dir_all(&parent).map_err(failed)?;
         create_private(&root, false).map_err(failed)?;
         let copy = Self(Arc::new(CopyRoot(root.clone())));
         write_files(&root, module)?;

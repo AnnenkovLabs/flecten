@@ -20,6 +20,8 @@ export default {
   "Changes restored": "変更をやり直しました",
   "Nothing to undo": "取り消す操作がありません",
   "Nothing to retry": "再試行するものがありません",
+  "A newer step has no ready snapshot and was left as it is.":
+    "より新しい操作にはスナップショットがないため、そのまま残しました。",
   "Model: {0}": ["モデル: ", 0],
   "Resuming the task after the core restarted": "エージェント再起動後にタスクを再開しています",
   "History, plan, and files are intact; the model checks the current state before acting":
@@ -63,6 +65,11 @@ export default {
   "Could not read file": "ファイルを読み取れませんでした",
   "Read {0}": [0, "を読み取りました"],
   "Read file": "ファイルを読む",
+  "Watched a recording": "記録を視聴",
+  Frames: "フレーム",
+  Sound: "音",
+  "Frames in words": "フレームを文章で",
+  "Sound not heard": "音声なし",
   "Could not write {0}": [0, "に書き込めませんでした"],
   "Could not write file": "ファイルに書き込めませんでした",
   Created: "作成しました",

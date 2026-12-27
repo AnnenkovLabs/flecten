@@ -259,6 +259,13 @@ impl SessionHandle for Session {
 
     fn dispose(&self) -> BoxFuture<'static, ()> {
         let runtime = self.0.clone();
-        Box::pin(async move { dispose(&runtime).await })
+        Box::pin(async move {
+            dispose(&runtime, false).await;
+        })
+    }
+
+    fn release(&self) -> BoxFuture<'static, bool> {
+        let runtime = self.0.clone();
+        Box::pin(async move { dispose(&runtime, true).await })
     }
 }

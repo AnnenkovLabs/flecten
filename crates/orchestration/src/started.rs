@@ -1,6 +1,7 @@
 //! Runs that matter to others from the moment they really start.
 
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use fl_base::{BoxFuture, Error, Result, task};
 use fl_events::command::{QueueAdd, RunCommand};
@@ -10,6 +11,9 @@ use fl_events::{Command, EventKind, RoutedCommand};
 use fl_ports::{SessionPool, Subscription};
 use fl_proto::actor::Actor;
 use tokio::sync::oneshot;
+
+/// A session tells its end before it decides whether a queued message or notice starts it again.
+pub(crate) const SETTLE: Duration = Duration::from_millis(20);
 
 type Tell = Arc<Mutex<Option<oneshot::Sender<()>>>>;
 

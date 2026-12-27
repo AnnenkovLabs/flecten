@@ -1,6 +1,7 @@
 //! Roles come from each producer's stored schema; tool results and assistant prose are excluded
 //! from the words of the user.
 
+use fl_base::time::parse_iso;
 use fl_proto_services::twin::TwinSourceId;
 use serde_json::Value;
 
@@ -15,6 +16,69 @@ fn plain(content: Content, types: &str) -> Vec<String> {
             .filter_map(|block| block.text.filter(|text| !text.is_empty()))
             .collect(),
     }
+}
+
+/// Elements a program puts into the text of a user record on its own, as it writes them.
+const CLAUDE_ELEMENTS: [&str; 9] = [
+    "system-reminder",
+    "command-name",
+    "command-message",
+    "command-args",
+    "local-command-caveat",
+    "local-command-stdout",
+    "bash-input",
+    "bash-stdout",
+    "task-notification",
+];
+const CODEX_ELEMENTS: [&str; 8] = [
+    "environment_context",
+    "user_instructions",
+    "turn_aborted",
+    "user_shell_command",
+    "subagent_notification",
+    "goal_context",
+    "collaboration_mode",
+    "skill",
+];
+
+/// What is left of `text` after the elements of the program at its start.
+fn after_elements(text: String, elements: &[&str]) -> String {
+    let mut rest = text.as_str();
+    loop {
+        let trimmed = rest.trim_start();
+        let name = elements.iter().find(|name| {
+            trimmed
+                .strip_prefix('<')
+                .and_then(|after| after.strip_prefix(**name))
+                .is_some_and(|after| after.starts_with('>') || after.starts_with(' '))
+        });
+        let Some(name) = name else {
+            break;
+        };
+        let close = format!("</{name}>");
+        let Some((_, after)) = trimmed.split_once(&close) else {
+            break;
+        };
+        rest = after;
+    }
+    if rest.len() == text.len() {
+        return text;
+    }
+    rest.trim_start().to_owned()
+}
+
+/// The moment a record was written, from the time field of its producer.
+pub(crate) fn recorded_at(value: &Value) -> Option<i64> {
+    let fields = [&value["timestamp"], &value["ts"], &value["time"]["created"]];
+    fields.into_iter().find_map(|at| match at {
+        Value::String(text) => parse_iso(text),
+        // Seconds are smaller than any moment in milliseconds after 1973.
+        Value::Number(number) => number.as_f64().map(|at| {
+            let scale = if at < 1e11 { 1000.0 } else { 1.0 };
+            (at * scale) as i64
+        }),
+        _ => None,
+    })
 }
 
 fn chat(value: &Value, kind: &str) -> Option<Chat> {
@@ -62,6 +126,11 @@ fn codex_words(value: &Value) -> Vec<String> {
         }
     }
     plain(Content::Blocks(payload.content), "input_text")
+        .into_iter()
+        // Old sessions carry no marks, only the wrapping that Codex itself writes.
+        .filter(|text| !text.starts_with("# AGENTS.md instructions"))
+        .map(|text| after_elements(text, &CODEX_ELEMENTS))
+        .collect()
 }
 
 fn claude_words(record: Chat) -> Option<Content> {
@@ -73,6 +142,12 @@ fn claude_words(record: Chat) -> Option<Content> {
             .user_type
             .as_deref()
             .is_none_or(|kind| kind == "external")
+        && record.is_compact_summary != Some(true)
+        && record.is_visible_in_transcript_only != Some(true)
+        && record
+            .origin
+            .as_ref()
+            .is_none_or(|origin| origin["kind"] == "human")
         && !record.message.machine()
         && record.message.role == "user";
     ok.then_some(record.message.content)
@@ -118,7 +193,17 @@ pub fn user_words(id: TwinSourceId, value: &Value) -> Vec<String> {
     use TwinSourceId::*;
     match id {
         Codex => codex_words(value),
-        Claude => words(chat(value, "user").and_then(claude_words)),
+        Claude => words(chat(value, "user").and_then(claude_words))
+            .into_iter()
+            // The mark Claude Code leaves where the person stopped it.
+            .filter(|text| {
+                !matches!(
+                    text.as_str(),
+                    "[Request interrupted by user]" | "[Request interrupted by user for tool use]"
+                )
+            })
+            .map(|text| after_elements(text, &CLAUDE_ELEMENTS))
+            .collect(),
         Omp => words(chat(value, "message").and_then(pi_words)),
         Commandcode => words(chat(value, "message").and_then(command_code_words)),
         Flecten => records::own_words(value).into_iter().collect(),

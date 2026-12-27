@@ -38,7 +38,7 @@
     height: 26px;
     padding: 0 9px 0 7px;
     border-radius: calc(7px * var(--round));
-    background: rgba(240, 239, 237, 0.02);
+    background: color-mix(in srgb, var(--text) 2%, transparent);
     box-shadow:
       0 0 0 1px rgba(255, 255, 255, 0.07),
       inset 0 1px 0 rgba(255, 255, 255, 0.055);
@@ -54,7 +54,7 @@
   .add, .del { flex: none; }
 
   button.file-change:hover {
-    background: rgba(240, 239, 237, 0.045);
+    background: color-mix(in srgb, var(--text) 4.5%, transparent);
     box-shadow:
       0 0 0 1px rgba(255, 255, 255, 0.12),
       inset 0 1px 0 rgba(255, 255, 255, 0.07);

@@ -12,6 +12,13 @@ export default {
   "Widget from {0}: {1}": ["Віджет ", 0, ": ", 1],
   Expand: "Розгорнути",
   "Saved copy, the service is not connected": "Збережена копія, сервіс не підключено",
+  "The result is too large for the widget, so it got only the text":
+    "Результат завеликий для віджета, тому він отримав лише текст",
+  "Port {0} is taken on this computer, so the sign-in cannot come back": [
+    "Порт ",
+    0,
+    " зайнятий на цьому компʼютері, тому вхід не зможе повернутися",
+  ],
   "The widget did not open": "Віджет не відкрився",
   "{0} asks you to open a page": [0, " просить відкрити сторінку"],
   "{0} needs you to sign in to continue": [0, ": щоб продовжити, увійдіть в обліковий запис"],

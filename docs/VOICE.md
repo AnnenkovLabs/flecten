@@ -1,6 +1,8 @@
 # Voice Input
 
-Clicking the microphone button in the composer records up to 90 seconds of speech. Clicking again stops capture and inserts the transcribed text into the composer draft without auto-sending. Pressing `Escape` or **Cancel** aborts capture and transcription immediately.
+Clicking the microphone button in the composer records up to 90 seconds of speech. Clicking again stops capture and inserts the transcribed text into the composer draft without auto-sending. Pressing `Escape` or **Cancel** aborts capture and transcription immediately. A recording goes on when the chat starts working by itself. Its words reach the draft as usual. A recording with no sound above -50 dBFS is not sent for recognition.
+
+Both modes send 16 kHz mono WAV, so a provider needs no WebM support.
 
 ## Recognition Modes
 

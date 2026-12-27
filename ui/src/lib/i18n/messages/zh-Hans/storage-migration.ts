@@ -26,4 +26,9 @@ export default {
   "Migration in progress": "正在迁移",
   "Retry migration": "重试迁移",
   "Open another project": "打开其他项目",
+  "The record of this update is damaged, for example after a power cut. Your chats are in place. Flecten will set the record aside and check the chats again.":
+    "此次更新的记录已损坏，例如因断电所致。您的聊天仍在原处。Flecten 会将该记录移到一旁，并重新检查聊天。",
+  "The record of this update is damaged while your chats were being moved. All copies are still in its folder. Keep a copy of the project folder and write to us.":
+    "在移动聊天的过程中，此次更新的记录损坏了。所有副本仍在该记录的文件夹中。请保留一份项目文件夹的副本并联系我们。",
+  "Repair and continue": "修复并继续",
 } as const;

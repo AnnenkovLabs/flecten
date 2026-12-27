@@ -61,7 +61,7 @@ async fn an_unversioned_file_gets_every_later_default() {
         (
             "/terminal",
             json!({ "scrollback": 1000, "commandTimeoutMs": 120_000, "jobWaitMs": 30_000, "ansi": true,
-            "notifyOnExit": true, "maxProcesses": 64, "maxMemoryMb": 4096 }),
+            "notifyOnExit": true, "maxProcesses": 512, "maxMemoryMb": 4096 }),
         ),
         (
             "/sessions",
@@ -234,6 +234,7 @@ async fn the_former_name_of_the_file_is_kept_until_a_new_one_appears() {
         "FLECTEN_MODEL" => Some(" gpt-current ".to_owned()),
         "LIQUID_MODEL" => Some("gpt-legacy".to_owned()),
         "FLECTEN_BASE_URL" => Some(" ".to_owned()),
+        "OPENAI_API_KEY" => Some("key".to_owned()),
         _ => None,
     };
     let config = load_config_with(&directory, None, LoadEnv::read(&variables))

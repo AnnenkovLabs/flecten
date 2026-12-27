@@ -35,7 +35,7 @@ fn is_ephemeral(message: &Message) -> bool {
 
 /// Marks the last lasting message and the user message or group of results before it. `converted`
 /// holds the same messages as the endpoint reads them.
-pub(super) fn mark_messages(converted: &mut [Value], messages: &[Message], control: &Value) {
+pub(super) fn mark_messages(converted: &mut [Value], messages: &[&Message], control: &Value) {
     let mut left = MESSAGE_BREAKPOINTS;
     let mut in_marked_group = false;
     let lasting = messages

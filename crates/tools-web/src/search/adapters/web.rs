@@ -1,12 +1,13 @@
 //! Classic web search engines, a SearXNG instance and an endpoint of one's own.
 
+use fl_base::{Error, Result};
 use fl_proto::web_search::{HttpMethod, WebSearchSafeSearch as Safe};
 use serde_json::{Value, json};
 
-use super::{Link, fresh, hits, plain, put, text};
+use super::{Link, fresh, hits, listed, plain, put, text};
 use crate::client::USER_AGENT;
-use crate::results::parse_search_results;
-use crate::search::http::{Call, with_query};
+use crate::results::{html_to_text, read_results_page};
+use crate::search::http::{Call, unrecognized, with_query};
 use crate::search::provider::{Output, Request};
 
 const TBS: [&str; 4] = ["qdr:d", "qdr:w", "qdr:m", "qdr:y"];
@@ -19,7 +20,7 @@ fn linked(list: &Value) -> Vec<fl_proto::web_search::WebSearchHit> {
     hits(list, &["link"], &["title"], |item| text(item, &["snippet"]))
 }
 
-pub(super) async fn brave(link: &Link<'_>, request: &Request) -> Result<Output, String> {
+pub(super) async fn brave(link: &Link<'_>, request: &Request) -> Result<Output> {
     let key = link.provider.require_key()?;
     let mut pairs = vec![
         ("q", request.query.clone()),
@@ -51,10 +52,23 @@ pub(super) async fn brave(link: &Link<'_>, request: &Request) -> Result<Output, 
     )?;
     let call = Call::get(url).header("x-subscription-token", key.clone());
     let data = link.json(call, Some(&key)).await?;
-    Ok(plain(&data["web"]["results"], &["description"]).into())
+    let list = listed(&data, &["/web/results"], Some("/query"))?;
+    let mut results = hits(list, &["url"], &["title"], |item| {
+        let extra = item["extra_snippets"].as_array().into_iter().flatten();
+        let mut parts = vec![text(item, &["description"])];
+        parts.extend(extra.filter_map(Value::as_str).map(str::to_owned));
+        parts.retain(|part| !part.is_empty());
+        parts.join(" ... ")
+    });
+    // Brave marks the words of the query with tags.
+    for hit in &mut results {
+        hit.title = html_to_text(&hit.title).1;
+        hit.snippet = html_to_text(&hit.snippet).1;
+    }
+    Ok(results.into())
 }
 
-pub(super) async fn serper(link: &Link<'_>, request: &Request) -> Result<Output, String> {
+pub(super) async fn serper(link: &Link<'_>, request: &Request) -> Result<Output> {
     let key = link.provider.require_key()?;
     let mut body = json!({ "q": request.query, "num": request.max_results });
     put(
@@ -71,13 +85,14 @@ pub(super) async fn serper(link: &Link<'_>, request: &Request) -> Result<Output,
         .include_answer
         .then(|| answer_box(&data["answerBox"]))
         .flatten();
+    let list = listed(&data, &["/organic"], Some("/searchParameters"))?;
     Ok(Output {
-        results: linked(&data["organic"]),
+        results: linked(list),
         answer,
     })
 }
 
-pub(super) async fn serpapi(link: &Link<'_>, request: &Request) -> Result<Output, String> {
+pub(super) async fn serpapi(link: &Link<'_>, request: &Request) -> Result<Output> {
     let key = link.provider.require_key()?;
     let engine = link.provider.entry.engine.as_deref().map(str::trim);
     let mut pairs = vec![
@@ -111,16 +126,17 @@ pub(super) async fn serpapi(link: &Link<'_>, request: &Request) -> Result<Output
         .include_answer
         .then(|| answer_box(&data["answer_box"]))
         .flatten();
+    let list = listed(&data, &["/organic_results"], Some("/search_metadata"))?;
     Ok(Output {
-        results: linked(&data["organic_results"]),
+        results: linked(list),
         answer,
     })
 }
 
-pub(super) async fn google_cse(link: &Link<'_>, request: &Request) -> Result<Output, String> {
+pub(super) async fn google_cse(link: &Link<'_>, request: &Request) -> Result<Output> {
     let key = link.provider.require_key()?;
     let cx = link.provider.engine_id();
-    let cx = cx.ok_or("Google Custom Search requires an Engine ID (cx)")?;
+    let cx = cx.ok_or_else(|| Error::invalid("Google Custom Search requires an Engine ID (cx)"))?;
     let mut pairs = vec![
         ("key", key.clone()),
         ("cx", cx),
@@ -151,10 +167,11 @@ pub(super) async fn google_cse(link: &Link<'_>, request: &Request) -> Result<Out
         &pairs,
     )?;
     let data = link.json(Call::get(url), Some(&key)).await?;
-    Ok(linked(&data["items"]).into())
+    let list = listed(&data, &["/items"], Some("/searchInformation"))?;
+    Ok(linked(list).into())
 }
 
-pub(super) async fn bing(link: &Link<'_>, request: &Request) -> Result<Output, String> {
+pub(super) async fn bing(link: &Link<'_>, request: &Request) -> Result<Output> {
     let key = link.provider.require_key()?;
     let safe = match request.safe_search {
         Safe::Strict => "Strict",
@@ -172,22 +189,24 @@ pub(super) async fn bing(link: &Link<'_>, request: &Request) -> Result<Output, S
         [Some("Day"), Some("Week"), Some("Month"), None],
     );
     pairs.extend(age.flatten().map(|age| ("freshness", age.into())));
-    if let (Some(language), Some(region)) = (&request.language, &request.region) {
-        pairs.push((
+    match (&request.language, &request.region) {
+        (Some(language), Some(region)) => pairs.push((
             "mkt",
             format!("{}-{}", language.to_lowercase(), region.to_uppercase()),
-        ));
+        )),
+        (Some(language), None) => pairs.push(("setLang", language.to_lowercase())),
+        (None, Some(region)) => pairs.push(("cc", region.to_uppercase())),
+        (None, None) => {}
     }
     let url = with_query(&format!("{}/v7.0/search", link.provider.base_url()), &pairs)?;
     let call = Call::get(url).header("ocp-apim-subscription-key", key.clone());
     let data = link.json(call, Some(&key)).await?;
-    let results = hits(&data["webPages"]["value"], &["url"], &["name"], |item| {
-        text(item, &["snippet"])
-    });
+    let list = listed(&data, &["/webPages/value"], Some("/queryContext"))?;
+    let results = hits(list, &["url"], &["name"], |item| text(item, &["snippet"]));
     Ok(results.into())
 }
 
-pub(super) async fn mojeek(link: &Link<'_>, request: &Request) -> Result<Output, String> {
+pub(super) async fn mojeek(link: &Link<'_>, request: &Request) -> Result<Output> {
     let key = link.provider.require_key()?;
     let mut pairs = vec![
         ("fmt", "json".to_owned()),
@@ -213,13 +232,14 @@ pub(super) async fn mojeek(link: &Link<'_>, request: &Request) -> Result<Output,
     );
     let url = with_query(&format!("{}/search", link.provider.base_url()), &pairs)?;
     let data = link.json(Call::get(url), Some(&key)).await?;
-    Ok(plain(&data["response"]["results"], &["desc"]).into())
+    let list = listed(&data, &["/response/results"], None)?;
+    Ok(plain(list, &["desc"]).into())
 }
 
-pub(super) async fn searxng(link: &Link<'_>, request: &Request) -> Result<Output, String> {
+pub(super) async fn searxng(link: &Link<'_>, request: &Request) -> Result<Output> {
     let base = link.provider.base_url();
     if base.is_empty() {
-        return Err("SearXNG requires a Base URL".into());
+        return Err(Error::invalid("SearXNG requires a Base URL"));
     }
     let key = link.provider.key();
     let safe = match request.safe_search {
@@ -252,13 +272,14 @@ pub(super) async fn searxng(link: &Link<'_>, request: &Request) -> Result<Output
         call = call.header("authorization", format!("Bearer {key}"));
     }
     let data = link.json(call, key.as_deref()).await?;
-    Ok(plain(&data["results"], &["content"]).into())
+    let list = listed(&data, &["/results"], None)?;
+    Ok(plain(list, &["content"]).into())
 }
 
-pub(super) async fn custom(link: &Link<'_>, request: &Request) -> Result<Output, String> {
+pub(super) async fn custom(link: &Link<'_>, request: &Request) -> Result<Output> {
     let base = link.provider.base_url();
     if base.is_empty() {
-        return Err("Custom Endpoint requires a Base URL".into());
+        return Err(Error::invalid("Custom Endpoint requires a Base URL"));
     }
     let key = link.provider.key();
     let entry = &link.provider.entry;
@@ -287,14 +308,16 @@ pub(super) async fn custom(link: &Link<'_>, request: &Request) -> Result<Output,
         call = call.header("authorization", format!("Bearer {key}"));
     }
     let data = link.json(call, key.as_deref()).await?;
-    let list = if data.is_array() {
-        &data
-    } else {
-        ["results", "data", "items", "organic", "organic_results"]
-            .iter()
-            .find_map(|key| data.get(key).filter(|list| list.is_array()))
-            .unwrap_or(&Value::Null)
-    };
+    // The whole answer as the list, or one of these fields of it.
+    let paths = [
+        "",
+        "/results",
+        "/data",
+        "/items",
+        "/organic",
+        "/organic_results",
+    ];
+    let list = listed(&data, &paths, None)?;
     let results = hits(
         list,
         &["url", "link", "href"],
@@ -309,16 +332,13 @@ pub(super) async fn custom(link: &Link<'_>, request: &Request) -> Result<Output,
     Ok(results.into())
 }
 
-pub(super) async fn duckduckgo(link: &Link<'_>, request: &Request) -> Result<Output, String> {
+pub(super) async fn duckduckgo(link: &Link<'_>, request: &Request) -> Result<Output> {
     let mut pairs = vec![("q", request.query.clone())];
     let age = fresh(request.freshness, ["d", "w", "m", "y"]);
     pairs.extend(age.map(|age| ("df", age.into())));
-    if let (Some(region), Some(language)) = (&request.region, &request.language) {
-        pairs.push((
-            "kl",
-            format!("{}-{}", region.to_lowercase(), language.to_lowercase()),
-        ));
-    }
+    let region = request.region.as_deref().map(str::to_lowercase);
+    let language = request.language.as_deref().map(str::to_lowercase);
+    pairs.extend(duckduckgo_market(region, language).map(|market| ("kl", market)));
     let safe = match request.safe_search {
         Safe::Strict => "1",
         Safe::Off => "-2",
@@ -332,5 +352,51 @@ pub(super) async fn duckduckgo(link: &Link<'_>, request: &Request) -> Result<Out
         ("accept", "text/html,*/*;q=0.5".into()),
     ];
     let page = link.text(call, None).await?;
-    Ok(parse_search_results(&page, request.max_results.max(16) as usize).into())
+    let max = request.max_results.max(16) as usize;
+    let results = read_results_page(&page, max)
+        .ok_or_else(|| unrecognized("a page without a list of results, such as a bot check,"))?;
+    Ok(results.into())
+}
+
+/// The regions of DuckDuckGo with their main language, in its own codes.
+const MARKETS: [(&str, &str); 16] = [
+    ("us", "en"),
+    ("uk", "en"),
+    ("ru", "ru"),
+    ("ua", "uk"),
+    ("de", "de"),
+    ("fr", "fr"),
+    ("es", "es"),
+    ("it", "it"),
+    ("br", "pt"),
+    ("pt", "pt"),
+    ("pl", "pl"),
+    ("nl", "nl"),
+    ("tr", "tr"),
+    ("jp", "jp"),
+    ("kr", "kr"),
+    ("cn", "zh"),
+];
+
+/// DuckDuckGo takes region and language only as a pair, so one gets its usual other half.
+fn duckduckgo_market(region: Option<String>, language: Option<String>) -> Option<String> {
+    let pair = |region: &str, language: &str| format!("{region}-{language}");
+    match (region, language) {
+        (Some(region), Some(language)) => Some(pair(&region, &language)),
+        (Some(region), None) => {
+            let found = MARKETS.iter().find(|market| market.0 == region);
+            found.map(|market| pair(market.0, market.1))
+        }
+        (None, Some(language)) => {
+            // Tags of a language that DuckDuckGo writes otherwise.
+            let language = match language.as_str() {
+                "ja" => "jp",
+                "ko" => "kr",
+                other => other,
+            };
+            let found = MARKETS.iter().find(|market| market.1 == language);
+            found.map(|market| pair(market.0, market.1))
+        }
+        (None, None) => None,
+    }
 }

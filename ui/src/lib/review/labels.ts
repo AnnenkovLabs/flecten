@@ -45,6 +45,8 @@ const PRESET_ISSUES: Record<ReviewPresetIssue, Key> = {
   "on-default-branch": "You are on the default branch",
   "no-release-tag": "No release tags",
   empty: "No changes to review",
+  "git-failed": "Git could not read the repository",
+  shallow: "Shallow clone: the parent commit is missing",
 };
 
 const LENSES: Record<BuiltinLensId, Key> = {
@@ -123,6 +125,8 @@ const SKIPS: Record<ReviewSkipReason, Key> = {
   deleted: "deleted file",
   missing: "missing on disk",
   declared: "left unread by a reviewer",
+  submodule: "submodule",
+  secret: "file with secrets",
 };
 
 const STANDINGS: Record<FindingStanding, Key> = {
@@ -153,6 +157,8 @@ const NOTES: Record<ReviewNote["code"], Key> = {
   "verify-capped": "Findings left unverified: {0}",
   interrupted: "The review was interrupted before it finished",
   "reviewer-note": "Reviewer note: {0}",
+  "list-limited": "The project is too large: some files were not listed for this review",
+  "outside-folder": "Changes outside the open folder were not reviewed: {0}",
 };
 
 const START_ISSUES: Record<StartIssue, Key> = {

@@ -179,9 +179,17 @@ impl GitHubApp {
             return Ok(());
         }
         let jwt = self.jwt()?;
-        let path = "/app/installations?per_page=100";
-        let reply = self.api.send("GET", path, &jwt, Call::default()).await?;
-        let list: Vec<Installation> = reply.json()?.unwrap_or_default();
+        let mut list: Vec<Installation> = Vec::new();
+        for page in 1.. {
+            let path = format!("/app/installations?per_page=100&page={page}");
+            let reply = self.api.send("GET", &path, &jwt, Call::default()).await?;
+            let batch: Vec<Installation> = reply.json()?.unwrap_or_default();
+            let size = batch.len();
+            list.extend(batch);
+            if size < 100 {
+                break;
+            }
+        }
         let reply = self.api.send("GET", "/app", &jwt, Call::default()).await?;
         if let Some(Info {
             permissions: Some(permissions),

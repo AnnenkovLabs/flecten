@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { phone } from "../lib/phone.svelte";
+  import { phone, touch } from "../lib/phone.svelte";
   import { fileViewer } from "../lib/file-viewer.svelte";
   import { remote } from "../lib/remote/state.svelte";
   import { serviceRecovery } from "../lib/run/service-recovery.svelte";
@@ -11,17 +11,19 @@
   import ComposerThemeChrome from "./themes/ComposerThemeChrome.svelte";
   import { resolveCommand } from "../lib/composer/commands";
   import { trackSlashCommand } from "../lib/telemetry";
-  import type { Attachment, CommandItem, MentionItem, QueuedMessage, SendMode, SkillCommand } from "../lib/composer/types";
+  import type { Attachment, CommandItem, EditQueued, MentionItem, QueuedMessage, SendMode, SkillCommand } from "../lib/composer/types";
   import { attachDraftFiles } from "../lib/composer/attachment-draft";
   import { pastedFiles } from "../lib/composer/paste";
   import { inlineImageMentions, imageTargetFromAttachment, imageTargetFromMention, replaceImageAttachment } from "../lib/composer/images";
   import type { ImageTarget } from "../lib/image-editor/types";
   import { messageOrigin,useLines } from "../lib/lines/store.svelte";
-  import { VoiceInput } from "../lib/composer/voice-input.svelte";
+  import { draftVoice, showVoice } from "../lib/composer/draft-voice";
+  import VoiceRetry from "./composer/VoiceRetry.svelte";
   import type { ContextView } from "../lib/context-meter.svelte";
-  import { describeDroppedFiles } from "../lib/desktop";
+  import { type DropPoint, fileDrop, takeDrops } from "../lib/composer/file-drop.svelte";
+  import { IncomingFiles, mentionedImages, repeatedPaths } from "../lib/composer/incoming.svelte";
   import { rejectInvalidPrompt } from "../lib/prompt-limit";
-  import { clearComposerDraft, composerDrafts, composerProject, writeComposerAttachments, writeComposerDraft } from "../lib/composer/drafts.svelte";
+  import { clearComposerDraft, composerDrafts, composerProject, followDraft, handOver, writeComposerAttachments, writeComposerDraft } from "../lib/composer/drafts.svelte";
   import { mergePromptHistory, PromptHistoryNavigator, readPromptHistory, recordPromptHistory } from "../lib/composer/prompt-history.svelte";
   import { toast } from "../lib/toast.svelte";
   import type { Difficulty } from "../../../shared/difficulty";
@@ -30,6 +32,7 @@
   import { useChat } from "../lib/run/chat-scope";
   import { listenComposerWindow } from "../lib/composer/window-events";
   import ComposerBar from "./ComposerBar.svelte";
+  import { settings } from "../lib/settings.svelte";
   import PromptEditor from "./composer/PromptEditor.svelte";
   import { type MentionSpan, sentDoc } from "../lib/composer/prompt-document";
   import { rememberFormatted, withoutChip } from "../lib/composer/formatted";
@@ -37,6 +40,7 @@
   import { pullRequestMention, resolveMention } from "../lib/composer/context-mentions";
   import { findMentionTrigger } from "../lib/composer/mention-query";
   import type { TwinView } from "../lib/run/twin-view.svelte";
+  import DropVeil from "./composer/DropVeil.svelte";
   import AttachmentStrip from "./composer/AttachmentStrip.svelte";
   import ImageEditorModal from "./composer/ImageEditorModal.svelte";
   import WikiMenu from "./atlas/WikiMenu.svelte";
@@ -85,7 +89,7 @@
     onVariantChange: (value: string | undefined) => void;
     onSend: (text: string, mode: SendMode, attachments: string[], contexts: ContextReference[], images: ReturnType<typeof inlineImageMentions>, origin?: import("../../../shared/lines").LinesMessageOrigin, voiceShare?: number) => boolean | void;
     onQueueSend: (id: string) => void;
-    onQueueEdit: (id: string, text: string) => void;
+    onQueueEdit: EditQueued;
     onQueueRemove: (id: string) => void;
     onSendModeChange: (mode: SendMode) => void;
     onStop: () => void;
@@ -124,7 +128,8 @@
   let slashOpen = $state(false);
   let attachments = $state<Attachment[]>([]);
   let viewingImage = $state<ImageTarget | null>(null);
-  let dropActive = $state(false);
+  let repeated = $state.raw<string[]>([]);
+  const incoming = new IncomingFiles();
   let draftTask = $state("");
   let insertedContext = 0;
   let savingEdit = $state(false);
@@ -138,47 +143,46 @@
     void draftTask;
     return mergePromptHistory(readPromptHistory(composerProject()), historyPrompts);
   });
-  const voice = $derived(new VoiceInput({ insert: (transcript) => editor?.insertDictation(transcript) }));
-  const canSend = $derived(!serviceRecovery.blocked && !offline && providers.length > 0 && (text.trim().length > 0 || attachments.length > 0));
-  const showTwinPerch = $derived(Boolean(!phone.current && twin && layout === "dock" && (twin.latest || twinEnabled) && !mentionOpen && !slashOpen && !dropActive));
+  const dictation = $derived(draftVoice(activeDraft));
+  const voice = $derived(dictation.voice);
+  $effect(() => showVoice(dictation, (transcript) => editor?.insertDictation(transcript)));
+  const arriving = $derived(incoming.of(activeDraft));
+  const cards = $derived([...mentionedImages(mentions), ...attachments, ...arriving]);
+  const taker = { chat: side?.id, box: () => form, take: dropFiles };
+  const canSend = $derived(!serviceRecovery.blocked && arriving.length === 0 && !offline && providers.length > 0 && (text.trim().length > 0 || attachments.length > 0));
+  const showTwinPerch = $derived(Boolean(!phone.current && twin && layout === "dock" && (twin.latest || twinEnabled) && !mentionOpen && !slashOpen));
   // Sending to a line acts on the main chat, so a side chat does not offer it.
   const mentionItems = $derived([...(lineChat || editing || side?[]:lines?.mentions(mentions)??[]),...pullRequestMention(mentionQuery), ...contexts, ...mentionEntries(files)]);
   const knownPaths = $derived(new Set(files));
   async function pickFiles(): Promise<void> {
-    const task = activeDraft;
-    attachFiles(task, await onPickAttachments());
+    const end = followDraft(activeDraft);
+    const picked = await onPickAttachments().finally(end);
+    attachFiles(end(), picked);
   }
   function attachFiles(task: string, files: PickedFile[]): void {
     editor?.flush();
     const current = task === draftTask && task === activeDraft;
+    if (current) repeated = repeatedPaths(files, attachments, mentions);
     const next = attachDraftFiles(task, files, current ? { text, mentions, attachments, insertImages: (images) => editor?.insertImages(images) } : undefined);
     if (current) attachments = next;
   }
-  function onDragOver(event: DragEvent): void {
-    if (!event.dataTransfer?.types.includes("Files")) return;
-    event.preventDefault();
-    dropActive = true;
-  }
-  async function onDrop(event: DragEvent): Promise<void> {
-    dropActive = false;
-    const dropped = [...(event.dataTransfer?.files ?? [])];
-    // Text drops belong to the editor.
-    if (dropped.length === 0) return;
-    event.preventDefault();
+  function dropFiles(dropped: File[], at: DropPoint): void {
+    editor?.caretAt(at);
     const task = activeDraft;
-    const { accepted, missing } = await describeDroppedFiles(dropped);
-    attachFiles(task, accepted);
-    if (missing > 0) toast.error(t("Some files could not be read. Attach them using the paperclip."));
+    void incoming.receive(task, dropped, attachFiles);
+  }
+  function removeAttachment({ id, path }: Attachment): void {
+    if (path && mentions.some((entry) => entry.kind === "image" && entry.path === path)) editor?.removeImage(path);
+    else attachments = attachments.filter((entry) => entry.id !== id);
   }
   async function onPaste(event: ClipboardEvent): Promise<void> {
-    const task = activeDraft;
-    const files = await pastedFiles(event, onPasteImage);
-    if (files?.length) attachFiles(task, files);
+    const end = followDraft(activeDraft);
+    const files = await pastedFiles(event, onPasteImage).finally(end);
+    if (files?.length) attachFiles(end(), files);
   }
   $effect(() => {
     const task = activeDraft;
     if (task === draftTask) return;
-    voice.cancel();
     // Typing the editor has not published yet belongs to the draft being left.
     if (editor?.settle()) writeComposerDraft(text, mentions, draftTask, rich);
     draftTask = task;
@@ -187,7 +191,6 @@
     mentions = saved?.text === text ? saved.mentions : [];
     rich = saved?.text === text ? saved.doc : undefined;
     attachments = composerDrafts.attachments[task] ?? [];
-    dropActive = false;
     closeMention();
     slashOpen = false;
     editError = false;
@@ -199,8 +202,10 @@
     const insertion = composerDrafts.insertion;
     if (insertion === insertedContext) return;
     insertedContext = insertion;
+    if (activeDraft !== draftTask) return;
+    attachments = composerDrafts.attachments[activeDraft] ?? [];
     const saved = composerDrafts.documents[activeDraft];
-    if (saved && saved.text !== text && activeDraft === draftTask) {
+    if (saved && saved.text !== text) {
       text = saved.text;
       mentions = saved.mentions;
       rich = saved.doc;
@@ -224,9 +229,9 @@
       else return false;
       return true;
     });
-    return () => { off(); voice.dispose(); };
+    const endDrops = takeDrops(taker);
+    return () => { off(); endDrops(); };
   });
-  $effect(() => { if (running) voice.cancel(); });
   function submit(event: SubmitEvent): void {
     event.preventDefault();
     editor?.flush();
@@ -239,8 +244,9 @@
   async function sendDraft(mode: SendMode, selection?: CommandItem) {
     if (editing) { void saveEdit(); return; }
     editor?.flush();
-    if (voice.active || (!text.trim() && !attachments.length)) return;
+    if (voice.active || arriving.length || (!text.trim() && !attachments.length)) return;
     const share = editor?.voiceShare() ?? 0;
+    const outgoing = { document: { text, mentions, ...(rich ? { doc: rich } : {}) }, attachments };
     const chip = mentions.find(m => m.kind === "line");
     // A line tag carried into a side chat must not go to the agent as plain words.
     if (chip && side) { toast.show(t("Send to Lines from the main chat.")); return; }
@@ -276,7 +282,7 @@
       const source = pending;
       if (source) references.push(source.reference);
       rememberFormatted(text, sentDoc({ text, mentions, doc: rich }));
-      if (onSend(text, mode, paths, references, images, lineChat ? messageOrigin(share) : undefined, share) === false) return;
+      if (handOver(outgoing, () => onSend(text, mode, paths, references, images, lineChat ? messageOrigin(share) : undefined, share)) === false) return;
       if (source) atlas.chat.link(source.doc);
       if (text.trim().length > 0) { recordPromptHistory(composerProject(), { text, mentions, doc: rich }); historyVersion += 1; }
       if (running && !isTalker) onSendModeChange(mode);
@@ -400,9 +406,10 @@
     if (event.key !== "Enter" || event.shiftKey || event.altKey) return;
     if (providers.length === 0) {
       event.preventDefault();
+      settings.connectProvider();
       return;
     }
-    if (preferences.sendShortcut === "modifier-enter" && !isModifier(event)) {
+    if ((touch.current || preferences.sendShortcut === "modifier-enter") && !isModifier(event)) {
       event.preventDefault();
       editor?.insertNewline();
       return;
@@ -416,10 +423,10 @@
     <QueueTray items={queued} onSend={onQueueSend} onEdit={onQueueEdit} onRemove={onQueueRemove} />
   <div class="composer-anchor">
     {#if !phone.current && twin && layout === "dock"}
-      <TwinWork view={twin} enabled={twinEnabled} hidden={mentionOpen || slashOpen || dropActive} {onOpenTwin} {onOpenModels} />
+      <TwinWork view={twin} enabled={twinEnabled} hidden={mentionOpen || slashOpen} {onOpenTwin} {onOpenModels} />
     {/if}
-    <ComposerThemeChrome placement="above" {running} hideCompanions={showTwinPerch || mentionOpen || slashOpen || dropActive} />
-  <form class="composer" class:is-dropping={dropActive} class:is-editing={Boolean(editing)} aria-busy={savingEdit} inert={savingEdit || remote.phase === "offline"} bind:this={form} onsubmit={submit}>
+    <ComposerThemeChrome placement="above" {running} hideCompanions={showTwinPerch || mentionOpen || slashOpen} />
+  <form class="composer" class:is-editing={Boolean(editing)} aria-busy={savingEdit} inert={savingEdit || remote.phase === "offline"} bind:this={form} onsubmit={submit}>
     <ComposerThemeChrome placement="inside" {running} />
     {#if editing}
       <div class="composer-edit-header"><span><Icon name="edit" size={14} />{t("Editing message")}</span><button class="composer-edit-cancel" type="button" disabled={savingEdit} onclick={cancelEdit}>{t("Cancel")}</button></div>
@@ -430,11 +437,10 @@
     {#if voice.active}
       <VoiceGlow stream={voice.stream} processing={voice.state === "processing"} />
     {/if}
-    {#if dropActive}
-      <span class="drop-hint">{t("Drop files to attach")}</span>
-    {/if}
-    {#if attachments.length > 0}
-      <AttachmentStrip {attachments} disabled={savingEdit} onOpenImage={(entry) => phone.current && entry.path ? void fileViewer.open(entry.path) : (viewingImage = imageTargetFromAttachment(entry))} onRemove={(id) => (attachments = attachments.filter((entry) => entry.id !== id))} />
+    <VoiceRetry {voice} />
+    {#if fileDrop.target === taker}<DropVeil box={form} />{/if}
+    {#if cards.length > 0}
+      <AttachmentStrip attachments={cards} {repeated} disabled={savingEdit} onOpenImage={(entry) => phone.current && entry.path ? void fileViewer.open(entry.path) : (viewingImage = imageTargetFromAttachment(entry))} onRemove={removeAttachment} />
     {/if}
     {#if pending}<button class="st-btn" type="button" data-tooltip={pending.reference.text} onclick={()=>atlas.chat.pending=undefined}><Icon name="book" size={14}/>{pending.reference.label}<Icon name="x" size={14}/></button>{/if}
     {#if wiki && atlas}
@@ -461,7 +467,6 @@
         oninteract={() => historyNav.unpin()}
         onkeydown={onKeydown}
         onpaste={(event) => void onPaste(event).catch((error) => toast.error(error instanceof Error ? error.message : String(error)))}
-        ondragover={onDragOver} ondragleave={() => (dropActive = false)} ondrop={(event) => void onDrop(event)}
         onImageClick={({ path, label }) => phone.current ? void fileViewer.open(path) : (viewingImage = imageTargetFromMention(path, label))}
       />
     {/key}

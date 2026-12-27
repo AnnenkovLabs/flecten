@@ -20,6 +20,7 @@ use crate::workspace::TwinWorkspace;
 pub struct TwinToolSet {
     pub bash: Arc<dyn Tool>,
     pub read: Arc<dyn Tool>,
+    pub media_read: Arc<dyn Tool>,
     pub grep: Arc<dyn Tool>,
     pub glob: Arc<dyn Tool>,
 }
@@ -40,6 +41,7 @@ impl TwinToolSet {
             })
         };
         let read = file(&self.read, spec(&fl_base::schema!("tools/read.twin.json")));
+        let recording = file(&self.media_read, self.media_read.spec().clone());
         match &workspace.sandbox {
             Some(sandbox) => {
                 let shell = Shell {
@@ -48,10 +50,11 @@ impl TwinToolSet {
                     workspace: workspace.clone(),
                     sandbox: sandbox.clone(),
                 };
-                vec![Arc::new(shell), read]
+                vec![Arc::new(shell), read, recording]
             }
             None => vec![
                 read,
+                recording,
                 file(&self.grep, self.grep.spec().clone()),
                 file(&self.glob, self.glob.spec().clone()),
             ],

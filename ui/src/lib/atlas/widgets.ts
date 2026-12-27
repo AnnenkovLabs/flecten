@@ -6,7 +6,7 @@ import { workspaceMediaUrl } from "../ide/media-url";
 import { renderMermaid } from "../markdown/mermaid";
 import { around, treeOf } from "./editor-blocks";
 import { glyph } from "./editor-icons";
-import type { PageLink } from "./links";
+import { type PageLink, wikiLabel } from "./links";
 
 /** A button inside the text: it never takes the caret away. */
 export function control(label: string, className: string, run: () => void) {
@@ -103,7 +103,7 @@ export function pageChip(
   if (milestone) icon.classList.add("at-page-milestone");
   if (page?.icon) icon.textContent = page.icon;
   else icon.append(glyph(milestone ? "star" : "page", 16));
-  node.append(icon, page?.title ?? target);
+  node.append(icon, wikiLabel(target, page));
   node.onmousedown = (event) => {
     event.preventDefault();
     event.stopPropagation();
@@ -133,12 +133,32 @@ export class Rule extends WidgetType {
   }
 }
 
-export function mediaImage(value: string, file: string) {
-  const image = document.createElement("img");
-  image.alt = value;
+/** A path as the file system names it: an address may write a space as `%20`. */
+function decoded(value: string) {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    // A literal percent sign is part of the name.
+    return value;
+  }
+}
+
+export function mediaImage(value: string, file: string): HTMLElement {
   const url = URL.canParse(value) ? new URL(value) : null;
-  if (url?.protocol === "https:" || url?.protocol === "http:") image.src = url.href;
-  else if (!url) image.src = workspaceMediaUrl(file.slice(0, file.lastIndexOf("/") + 1) + value);
+  // The window loads no picture from the network, so the address is offered as a link.
+  if (url?.protocol === "https:" || url?.protocol === "http:") {
+    const link = control(t("Open image"), "at-link", () => openLink(url.href));
+    link.textContent = value;
+    return link;
+  }
+  const image = document.createElement("img");
+  if (url?.protocol === "data:") {
+    if (url.pathname.startsWith("image/")) image.src = value;
+  } else {
+    image.alt = value;
+    const folder = file.slice(0, file.lastIndexOf("/") + 1);
+    if (!url) image.src = workspaceMediaUrl(folder + decoded(value));
+  }
   return image;
 }
 
@@ -222,50 +242,6 @@ export class CodeHeader extends WidgetType {
   }
 }
 
-// Mermaid variable -> Flecten token. Values are read from the live document so Atlas remaps apply.
-const diagramTokens = {
-  background: "--bg",
-  primaryColor: "--surface",
-  primaryTextColor: "--text",
-  primaryBorderColor: "--line-strong",
-  secondaryColor: "--surface",
-  tertiaryColor: "--surface",
-  textColor: "--text",
-  mainBkg: "--surface",
-  nodeBorder: "--line-strong",
-  clusterBkg: "--surface",
-  clusterBorder: "--line-strong",
-  edgeLabelBackground: "--bg",
-  lineColor: "--text-2",
-  actorBkg: "--surface",
-  actorBorder: "--line-strong",
-  actorTextColor: "--text",
-  signalColor: "--text-2",
-  signalTextColor: "--text",
-  labelBoxBkgColor: "--surface",
-  labelBoxBorderColor: "--line-strong",
-  labelTextColor: "--text",
-  loopTextColor: "--text",
-  noteBkgColor: "--raised",
-  noteBorderColor: "--line-strong",
-  noteTextColor: "--text",
-  activationBkgColor: "--raised",
-  activationBorderColor: "--text-2",
-  fontFamily: "--font",
-};
-function diagramSource(source: string, element: Element) {
-  const style = getComputedStyle(element);
-  const themeVariables = {
-    ...Object.fromEntries(
-      Object.entries(diagramTokens).map(([key, name]) => [
-        key,
-        style.getPropertyValue(name).trim(),
-      ]),
-    ),
-    dropShadow: "none",
-  };
-  return `${source}\n%%{init: ${JSON.stringify({ themeVariables })}}%%`;
-}
 export class Diagram extends WidgetType {
   constructor(readonly source: string) {
     super();
@@ -289,7 +265,7 @@ export class Diagram extends WidgetType {
     });
     edit.append(glyph("edit", 15));
     node.append(picture, edit);
-    void renderMermaid(diagramSource(this.source, view.dom), `atlas-${crypto.randomUUID()}`)
+    void renderMermaid(this.source, `atlas-${crypto.randomUUID()}`)
       .then((svg) => {
         if (!svg) throw new Error("unsafe svg");
         picture.innerHTML = svg;

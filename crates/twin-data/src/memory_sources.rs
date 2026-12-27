@@ -10,7 +10,7 @@ use serde::Deserialize;
 
 use crate::files::{file_name, has_extension, matching_files, regular_text};
 use crate::memory_databases;
-use crate::sources::SourceMessage;
+use crate::sources::{SourceMessage, program_dir};
 use crate::taste::{collect_command_code_taste, memory_message, split_markdown};
 
 #[derive(Deserialize)]
@@ -106,32 +106,35 @@ pub fn collect_harness_memories(
         Commandcode => return Ok(collect_command_code_taste(cwd, home, secrets, abort)?.0),
         Flecten => return Ok(own_memory(cwd, secrets)),
         Opencode => {
-            let db = home.join(".local/share/opencode/opencode.db");
+            let db =
+                program_dir(home, "XDG_DATA_HOME", ".local/share").join("opencode/opencode.db");
             memory_databases::opencode(&db, secrets, &mut md.found);
         }
         Omp => {
-            let banks = home.join(".omp/agent/memories/mnemopi/banks");
+            let agent = program_dir(home, "PI_CODING_AGENT_DIR", ".omp/agent");
+            let banks = agent.join("memories/mnemopi/banks");
             let is_bank = |path: &Path| file_name(path) == "mnemopi.db";
             for db in matching_files(&banks, abort, &is_bank, 2)? {
                 abort.check()?;
                 memory_databases::mnemopi(&db, secrets, &mut md.found);
             }
-            let mut files = md.under(home.join(".omp/agent/memories"), &["md"], 4)?;
-            files.push(home.join(".omp/agent/AGENTS.md"));
+            let mut files = md.under(agent.join("memories"), &["md"], 4)?;
+            files.push(agent.join("AGENTS.md"));
             md.add(files, &fixed("OMP Memory"));
         }
         Codex => {
-            let files = md.under(home.join(".codex/memories"), &["md"], 2)?;
+            let codex = program_dir(home, "CODEX_HOME", ".codex");
+            let files = md.under(codex.join("memories"), &["md"], 2)?;
             md.add(files, &|file| format!("Codex {}", file_name(file)));
             let is_memory_db = |path: &Path| {
                 let name = file_name(path).to_lowercase();
                 name.starts_with("memories") && name.ends_with(".sqlite")
             };
-            for db in matching_files(&home.join(".codex"), abort, &is_memory_db, 1)? {
+            for db in matching_files(&codex, abort, &is_memory_db, 1)? {
                 abort.check()?;
                 memory_databases::codex(&db, secrets, &mut md.found);
             }
-            let files = vec![home.join(".codex/AGENTS.md"), cwd.join("AGENTS.md")];
+            let files = vec![codex.join("AGENTS.md"), cwd.join("AGENTS.md")];
             md.add(files, &fixed("Codex Instructions"));
         }
         Claude => {
@@ -139,16 +142,18 @@ pub fn collect_harness_memories(
                 has_extension(path, &["md"])
                     && path.components().any(|part| part.as_os_str() == "memory")
             };
-            let mut files = matching_files(&home.join(".claude/projects"), abort, &in_memory, 4)?;
+            let claude = program_dir(home, "CLAUDE_CONFIG_DIR", ".claude");
+            let mut files = matching_files(&claude.join("projects"), abort, &in_memory, 4)?;
             files.extend([
-                home.join(".claude/CLAUDE.md"),
+                claude.join("CLAUDE.md"),
                 cwd.join("CLAUDE.md"),
                 cwd.join(".claude/CLAUDE.md"),
             ]);
             md.add(files, &fixed("Claude Memory"));
         }
         Hermes => {
-            let files = md.under(home.join(".hermes/memories"), &["md", "txt"], 3)?;
+            let hermes = program_dir(home, "HERMES_HOME", ".hermes");
+            let files = md.under(hermes.join("memories"), &["md", "txt"], 3)?;
             md.add(files, &fixed("Hermes Memory"));
         }
         Kilo => {

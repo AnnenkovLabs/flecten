@@ -194,7 +194,12 @@ fn protected(root: &Path, target: &Path) -> bool {
 }
 
 /// Answers `flecten-media://session` and `flecten-media://workspace` for the folder `cwd`.
-pub(crate) async fn workspace_media(cwd: &str, request: MediaRequest<'_>) -> Response {
+/// `personal` is the person's Atlas: it lies outside every workspace, and only its pictures go out.
+pub(crate) async fn workspace_media(
+    cwd: &str,
+    personal: &Path,
+    request: MediaRequest<'_>,
+) -> Response {
     match request.host {
         "session" => return session_media(cwd, &request).await,
         "workspace" => {}
@@ -210,7 +215,12 @@ pub(crate) async fn workspace_media(cwd: &str, request: MediaRequest<'_>) -> Res
     let Ok(target) = tokio::fs::canonicalize(resolve_from(&root, Path::new(&asked))).await else {
         return text_response(404, "Not found");
     };
-    if !target.starts_with(&root) || protected(&root, &target) {
+    let own = !target.starts_with(&root) || protected(&root, &target);
+    if own
+        && !tokio::fs::canonicalize(personal)
+            .await
+            .is_ok_and(|personal| target.starts_with(personal))
+    {
         return text_response(403, "Forbidden");
     }
     let size = match tokio::fs::metadata(&target).await {
@@ -224,6 +234,9 @@ pub(crate) async fn workspace_media(cwd: &str, request: MediaRequest<'_>) -> Res
             None => return text_response(415, "Unsupported media type"),
         },
     };
+    if own && !mime.starts_with("image/") {
+        return text_response(415, "Unsupported media type");
+    }
     let range = request
         .range
         .as_deref()

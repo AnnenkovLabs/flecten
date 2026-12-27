@@ -39,6 +39,8 @@ pub(crate) fn walker(root: &Path, options: &WalkOptions<'_>) -> Result<WalkBuild
     builder
         .hidden(!options.hidden)
         .require_git(false)
+        // Outside a repository, rules above the folder belong to something else.
+        .parents(root.ancestors().any(|folder| folder.join(".git").exists()))
         .overrides(overrides.build().map_err(invalid)?);
     if let Some(file_type) = options.file_type {
         let mut types = TypesBuilder::new();

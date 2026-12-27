@@ -49,6 +49,21 @@ async fn a_lost_connection_is_tried_again_and_the_draft_is_thrown_away() {
 }
 
 #[tokio::test]
+async fn what_was_on_screen_when_a_run_fails_stays_in_the_chat() {
+    let mut turn = vec![text("half an ans")];
+    turn.extend(breaks(lost()));
+    let chat = chat(vec![turn], vec![]);
+    chat.go().await.unwrap_err();
+    let kept = chat.events().into_iter().find_map(|event| match event {
+        EventKind::MessageFinished(message) => Some(message.text),
+        _ => None,
+    });
+    assert_eq!(kept.as_deref(), Some("half an ans"));
+    let history = chat.run.options.history.messages();
+    assert_eq!(history.last().unwrap().content(), "half an ans");
+}
+
+#[tokio::test]
 async fn an_error_that_cannot_pass_ends_the_run_at_once() {
     let error = ProviderError {
         status: Some(401),

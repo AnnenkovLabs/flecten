@@ -67,7 +67,6 @@ cleanup() {
   rm -rf "$stage" "$backup"
 }
 
-replaced=0
 if [ -z "$agent" ] || {
   [ "$install" = 1 ] && [ "$agent" = "$own/flecten-agent" ] &&
     [ "$(cat "$own/version" 2>/dev/null)" != "$wanted" ]
@@ -102,14 +101,19 @@ if [ -z "$agent" ] || {
   tar -xzf "$stage/$archive" --no-same-owner -C "$stage" || fail ssh_install
   rm -f "$stage/$archive" "$stage/SHA256SUMS.txt" "$stage/wget.log" || fail ssh_install
   [ -x "$stage/flecten-agent" ] && printf '%s\n' "$wanted" >"$stage/version" || fail ssh_install
-  if [ -e "$own" ]; then mv "$own" "$backup" || fail ssh_install; replaced=1; fi
+  if [ -e "$own" ]; then mv "$own" "$backup" || fail ssh_install; fi
   mv "$stage" "$own" || fail ssh_install
   agent=$own/flecten-agent
 fi
 
 step starting
-if "$agent" host status --profile "$profile" >/dev/null; then
-  if [ "$replaced" = 1 ]; then "$agent" host restart --profile "$profile" || fail ssh_start; fi
+if status=$("$agent" host status --profile "$profile"); then
+  # The version that runs, not the one of the files: a busy daemon refuses and is asked again on the
+  # next connect. It goes on serving until then, and the pairing below fails if nothing does.
+  if [ "$install" = 1 ] && [ "$agent" = "$own/flecten-agent" ] &&
+    [ "$(printf '%s\n' "$status" | awk 'NR == 1 { print $2 }')" != "$wanted" ]; then
+    "$agent" host restart --profile "$profile" || :
+  fi
 else
   set --
   if command -v setsid >/dev/null 2>&1; then set -- setsid; fi

@@ -3,7 +3,7 @@
 use fl_events::Usage;
 use fl_proto::vision::can_describe_images;
 
-use crate::schema::{ContextConfig, HarnessConfig, ModelConfig};
+use crate::schema::{ContextConfig, HarnessConfig, ModelConfig, PromptCacheTtl};
 
 pub(crate) fn can_describe(model: &ModelConfig) -> bool {
     let modalities = model.modalities.as_ref();
@@ -77,6 +77,7 @@ pub fn input_modalities(config: &HarnessConfig) -> Option<Vec<String>> {
         ("image", model.vision),
         ("pdf", model.pdf),
         ("audio", model.audio),
+        ("video", model.video),
     ];
     for (modality, enabled) in flags {
         match enabled {
@@ -93,15 +94,70 @@ pub fn input_modalities(config: &HarnessConfig) -> Option<Vec<String>> {
 pub fn cost_of(usage: &Usage, model: Option<&ModelConfig>, variant: Option<&str>) -> Option<f64> {
     let model = model?;
     let variant = variant.and_then(|id| model.variants.as_ref()?.get(id));
-    let cost = variant.and_then(|v| v.cost).or(model.cost)?;
+    let cost = variant
+        .and_then(|v| v.cost.as_ref())
+        .or(model.cost.as_ref())?;
+    // The dearest tier the request reaches prices all of it.
+    let reached = cost.tiers.iter().filter(|tier| usage.input > tier.above);
+    let (input_rate, output_rate, cache_read, cache_write_rate) =
+        match reached.max_by_key(|tier| tier.above) {
+            Some(tier) => (tier.input, tier.output, tier.cache_read, tier.cache_write),
+            None => (cost.input, cost.output, cost.cache_read, cost.cache_write),
+        };
     let cached = usage.cached.min(usage.input);
     let cache_write = usage.cache_write.unwrap_or(0).min(usage.input - cached);
     let input = usage.input - cached - cache_write;
     let price = |tokens: u64, rate: f64| tokens as f64 / 1_000_000.0 * rate;
     Some(
-        price(input, cost.input)
-            + price(cached, cost.cache_read.unwrap_or(cost.input))
-            + price(cache_write, cost.cache_write.unwrap_or(cost.input))
-            + price(usage.output, cost.output),
+        price(input, input_rate)
+            + price(cached, cache_read.unwrap_or(input_rate))
+            + price(cache_write, cache_write_rate.unwrap_or(input_rate))
+            + price(usage.output, output_rate),
     )
+}
+
+/// The model with the prices its requests really pay: Claude bills a cache write that lives an
+/// hour at twice the input price, and catalogs list the five minute one.
+pub fn priced_model(config: &HarnessConfig, provider: &str, model: &str) -> Option<ModelConfig> {
+    let mut priced = model_of(config, provider, model)?.clone();
+    let settings = config.providers.get(provider)?;
+    let compat = priced.compat.as_ref();
+    let ttl = compat
+        .and_then(|compat| compat.prompt_cache_ttl)
+        .or(settings.prompt_cache_ttl);
+    if ttl != Some(PromptCacheTtl::OneHour)
+        || priced.protocol.unwrap_or(settings.protocol) != crate::Protocol::AnthropicMessages
+    {
+        return Some(priced);
+    }
+    let variants = priced.variants.iter_mut().flat_map(|all| all.values_mut());
+    let costs = variants.filter_map(|variant| variant.cost.as_mut());
+    for cost in costs.chain(priced.cost.as_mut()) {
+        cost.cache_write = Some(2.0 * cost.input);
+        for tier in &mut cost.tiers {
+            tier.cache_write = Some(2.0 * tier.input);
+        }
+    }
+    Some(priced)
+}
+
+/// None means that the protocol accepts every recording format.
+pub fn audio_types(config: &HarnessConfig) -> Option<Vec<String>> {
+    use crate::Protocol;
+    let types: &[&str] = match active(config)
+        .and_then(|model| model.protocol)
+        .unwrap_or(config.providers.get(&config.provider)?.protocol)
+    {
+        Protocol::OpenaiChat => &["audio/wav", "audio/mpeg"],
+        Protocol::OpenaiResponses => &[
+            "audio/wav",
+            "audio/mpeg",
+            "audio/mp4",
+            "audio/webm",
+            "audio/ogg",
+        ],
+        Protocol::Gemini => return None,
+        Protocol::AnthropicMessages => &[],
+    };
+    Some(types.iter().map(|name| (*name).into()).collect())
 }

@@ -42,4 +42,6 @@ export default {
   "Fresh look": "Fresh look",
   "A fresh look found the result unfinished": "A fresh look found the result unfinished",
   "The fresh look did not take place": "The fresh look did not take place",
+  "The recording is kept.": "The recording is kept.",
+  "Discard recording": "Discard recording",
 } as const;

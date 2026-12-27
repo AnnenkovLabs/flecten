@@ -8,8 +8,10 @@
   import {resolvePage} from "../../lib/atlas/links";
   import {wikiTarget,wikiToLinks} from "../../lib/atlas/wiki-markdown";
   import {phone} from "../../lib/phone.svelte";
-  import {openExternal} from "../../lib/desktop";
+  import {onAgentEvent,openExternal} from "../../lib/desktop";
+  import {AtlasChangedSchema} from "../../../../shared/atlas";
   import {t} from "../../lib/i18n.svelte";
+  import {matchesShortcutKey} from "../../lib/thread-shortcuts";
   import Icon from "../Icon.svelte";
   import Markdown from "../Markdown.svelte";
   import KindIcon from "./KindIcon.svelte";
@@ -28,14 +30,37 @@
       if(node.type==="file")atlas.link(node.file);
       if(node.type==="link" && URL.canParse(node.url) && ["https:","http:"].includes(new URL(node.url).protocol))void openExternal(node.url).catch(atlas.fail);
     });
+    // A trackpad pinch arrives as a wheel with Ctrl; two fingers and the plain wheel move the view.
     function wheel(event:WheelEvent){
       event.preventDefault();
-      if(model)model.scale(Math.exp(-event.deltaY*.002),model.local(event));
+      if(!model)return;
+      if(event.ctrlKey||event.metaKey){
+        model.scale(Math.exp(-Math.max(-25,Math.min(25,event.deltaY))*.008),model.local(event));
+        return;
+      }
+      const sideways=event.shiftKey&&!event.deltaX;
+      model.x-=sideways?event.deltaY:event.deltaX;
+      model.y-=sideways?0:event.deltaY;
     }
     host.addEventListener("wheel",wheel,{passive:false});
-    const resize = new ResizeObserver(()=>model?.fit());
+    // Fitted once, when the canvas first has a size: later the view belongs to the person.
+    let sized=host.clientWidth>0;
+    const resize = new ResizeObserver(()=>{
+      if(sized||!host.clientWidth)return;
+      sized=true;
+      model?.fit();
+    });
     resize.observe(host);
-    return ()=>{resize.disconnect();host.removeEventListener("wheel",wheel);};
+    // A program that edits a page need not touch its `updated`, so what changed is read again.
+    const unwatch=onAgentEvent(event=>{
+      if(event.type!=="atlas.changed")return;
+      const {space,paths}=AtlasChangedSchema.parse(event);
+      for(const file of read.keys()){
+        const page=resolvePage(atlas.pages,file);
+        if(page?.space===space && (!paths.length||paths.includes(page.path)))read.delete(file);
+      }
+    });
+    return ()=>{unwatch();resize.disconnect();host.removeEventListener("wheel",wheel);};
   });
   $effect(()=>model?.load(doc.text));
   // What each card was last read as: a new tree rereads only cards whose page changed.
@@ -56,7 +81,15 @@
     model?.add({x:host.clientWidth/2-125*model.zoom,y:host.clientHeight/2-69*model.zoom});
   }
   function keydown(event:KeyboardEvent){
-    if(event.key==="Delete")model?.remove();
+    // A field keeps its own keys, among them its own undo.
+    const typing=event.target instanceof HTMLInputElement||event.target instanceof HTMLTextAreaElement;
+    if(!typing&&(event.ctrlKey||event.metaKey)&&!event.altKey){
+      const z=matchesShortcutKey(event,"z","KeyZ");
+      const redo=z?event.shiftKey:matchesShortcutKey(event,"y","KeyY");
+      if(z||redo){event.preventDefault();model?.step(redo);return;}
+    }
+    // The delete key of a Mac sends Backspace.
+    if(event.key==="Delete"||event.key==="Backspace")model?.remove();
     if(event.key==="Escape")host.focus();
     // Only from the canvas itself: Enter on a button or in a field keeps its own meaning.
     if(event.key!=="Enter"||event.target!==host||phone.current||!model||model.selected.length!==1)return;
@@ -107,7 +140,7 @@
         {#if path && (edge.label || board.editing===edge.id)}
           <div class="edge" data-edge={edge.id} style:left={path.x+"px"} style:top={path.y+"px"}>
             {#if board.editing===edge.id}
-              <input use:focus aria-label={t("Label")} bind:value={edge.label} oninput={e=>{edge.label=e.currentTarget.value;board.save();}} onblur={finish} onkeydown={e=>{if(e.key==="Enter")host.focus();}} />
+              <input use:focus aria-label={t("Label")} bind:value={edge.label} oninput={e=>{edge.label=e.currentTarget.value;board.save();}} onblur={finish} onkeydown={e=>{if(e.key==="Enter"&&!e.isComposing)host.focus();}} />
             {:else}{edge.label}{/if}
           </div>
         {/if}

@@ -3,15 +3,15 @@
 
 use std::collections::{HashMap, VecDeque};
 
+use fl_base::redact::redact;
 use fl_base::strings::trim;
 use fl_base::utf16;
 use fl_proto::question::{PendingQuestion, QuestionResolution, QuestionStatus};
 use fl_proto_services::twin::TwinEpisode;
-use fl_twin_data::{describe_step, work_summary};
+use fl_twin_data::{clip_words, finished_step, work_summary};
 use serde_json::Value;
 
 const STEPS: usize = 200;
-const TEXT_LIMIT: usize = 16_000;
 const FIELD_LIMIT: usize = 4000;
 const REPLY_LIMIT: usize = 1200;
 
@@ -73,7 +73,8 @@ impl Recorder {
         if !trim(text).is_empty() {
             self.open.push(TwinEpisode {
                 session_id: session_id.to_owned(),
-                text: utf16::head(text, TEXT_LIMIT).to_owned(),
+                // Masked before the cut, which could leave half of a key unknown.
+                text: clip_words(&redact(text)),
                 before: present(&before),
                 after: None,
                 preceding_assistant: present(utf16::tail(&self.reply, FIELD_LIMIT)),
@@ -85,11 +86,11 @@ impl Recorder {
         closed
     }
 
-    pub fn step(&mut self, name: &str, args: &Value) {
+    pub fn step(&mut self, name: &str, args: &Value, is_ok: bool) {
         if self.steps.len() == STEPS {
             self.steps.pop_front();
         }
-        self.steps.push_back(describe_step(name, args));
+        self.steps.push_back(finished_step(name, args, is_ok));
     }
 
     pub fn reply(&mut self, text: &str) {

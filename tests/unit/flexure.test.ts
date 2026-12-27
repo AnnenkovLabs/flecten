@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { PickerGroup } from "../../ui/src/lib/models/picker-list";
 import { visitPlace } from "../../ui/src/lib/themes/flexure/places";
 import { SCALE_FROM, scaleStops, stopAt } from "../../ui/src/lib/themes/flexure/scale";
-import { RECENT_LIMIT, type Seat, seatChats } from "../../ui/src/lib/themes/flexure/seats";
+import { type Mark, type Seat, seatChats } from "../../ui/src/lib/themes/flexure/seats";
 import { stringOffset } from "../../ui/src/lib/themes/flexure/string-paint";
 import { tileHue } from "../../ui/src/lib/themes/flexure/tile";
 import type { Project, Task } from "../../ui/src/lib/types";
@@ -16,6 +16,7 @@ const chat = (id: string, status: Task["status"], minute: number): Task =>
   }) as Task;
 const project = (...tasks: Task[]): Project =>
   ({ id: "p", name: "p", tasks }) as unknown as Project;
+const NOW = Date.parse("2026-12-25T11:00:00Z");
 const ids = (rows: { family: { task: Task } }[]): string[] => rows.map((row) => row.family.task.id);
 
 describe("flexure sidebar", () => {
@@ -32,6 +33,8 @@ describe("flexure sidebar", () => {
       new Map(),
       "",
       false,
+      {},
+      NOW,
     );
     expect(ids(plan.list)).toEqual(["asks", "new", "old"]);
     expect(ids(plan.work)).toEqual(["busy"]);
@@ -39,25 +42,48 @@ describe("flexure sidebar", () => {
 
   test("a chat finished unseen is fresh until it is opened, and an update does not move it", () => {
     const seats = new Map<string, Seat>();
-    seatChats([project(chat("a", "working", 1), chat("b", "done", 3))], seats, "", false);
-    const done = seatChats([project(chat("a", "done", 2), chat("b", "done", 3))], seats, "", false);
+    seatChats([project(chat("a", "working", 1), chat("b", "done", 3))], seats, "", false, {}, NOW);
+    const done = seatChats(
+      [project(chat("a", "done", 2), chat("b", "done", 3))],
+      seats,
+      "",
+      false,
+      {},
+      NOW,
+    );
     expect(done.list.map((row) => row.sign)).toEqual(["rest", "fresh"]);
     const opened = seatChats(
       [project(chat("a", "done", 9), chat("b", "done", 3))],
       seats,
       "p/a",
       false,
+      {},
+      NOW,
     );
     expect(ids(opened.list)).toEqual(["b", "a"]);
     expect(opened.list.map((row) => row.sign)).toEqual(["rest", "rest"]);
   });
 
-  test("older chats fold away, a search shows them all", () => {
-    const many = project(
-      ...Array.from({ length: RECENT_LIMIT + 3 }, (_, i) => chat(`c${i}`, "done", i)),
+  test("a chat is settled after a quiet week or by hand, and new work in it brings it back", () => {
+    const later = Date.parse("2027-01-01T10:03:00Z");
+    const chats = project(
+      chat("quiet", "done", 1),
+      chat("recent", "done", 5),
+      chat("busy", "working", 1),
     );
-    expect(seatChats([many], new Map(), "", false).old).toHaveLength(3);
-    expect(seatChats([many], new Map(), "", true).old).toHaveLength(0);
+    const settled = (marks: Record<string, Mark>, searching = false): string[] =>
+      ids(seatChats([chats], new Map(), "", searching, marks, later).settled);
+    expect(settled({})).toEqual(["quiet"]);
+    expect(settled({}, true)).toEqual([]);
+    expect(settled({ "p/quiet": { settled: false, at: "2026-12-30T00:00:00Z" } })).toEqual([]);
+    expect(settled({ "p/recent": { settled: true, at: "2026-12-25T10:06:00Z" } })).toEqual([
+      "recent",
+      "quiet",
+    ]);
+    expect(settled({ "p/recent": { settled: true, at: "2026-12-25T10:04:00Z" } })).toEqual([
+      "quiet",
+    ]);
+    expect(settled({ "p/busy": { settled: true, at: "2026-12-30T00:00:00Z" } })).toEqual(["quiet"]);
   });
 
   test("the last three places stay at hand and keep their order", () => {

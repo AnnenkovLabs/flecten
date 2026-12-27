@@ -99,4 +99,14 @@ pub trait SessionHandle: Send + Sync {
 
     /// Stops everything and frees what the session holds.
     fn dispose(&self) -> BoxFuture<'static, ()>;
+
+    /// The same, but open terminals go on and belong to the next handle of this session. Tells
+    /// whether there are any, and so whether that handle has to be made.
+    fn release(&self) -> BoxFuture<'static, bool> {
+        let end = self.dispose();
+        Box::pin(async move {
+            end.await;
+            false
+        })
+    }
 }

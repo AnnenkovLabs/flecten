@@ -20,12 +20,14 @@ str_enum!(ReviewJobStatus {
 str_enum!(ReviewSkipReason {
     Binary = "binary", Generated = "generated", Lock = "lock", Vendored = "vendored",
     Large = "large", Deleted = "deleted", Missing = "missing", Declared = "declared",
+    Submodule = "submodule", Secret = "secret",
 });
 str_enum!(ReviewNoteCode {
     DiffTruncated = "diff-truncated", FilesCapped = "files-capped", DirtyOverlap = "dirty-overlap",
     Rules = "rules", ReviewerFailed = "reviewer-failed", VerifierFailed = "verifier-failed",
     JudgeFailed = "judge-failed", Dropped = "dropped", VerifyCapped = "verify-capped",
-    Interrupted = "interrupted", ReviewerNote = "reviewer-note",
+    Interrupted = "interrupted", ReviewerNote = "reviewer-note", ListLimited = "list-limited",
+    OutsideFolder = "outside-folder",
 });
 str_enum!(
     /// Ordered from clean to blocking.
@@ -39,7 +41,8 @@ str_enum!(ReviewStage {
 str_enum!(ReviewPresetIssue {
     NoGit = "no-git", NoCommits = "no-commits", NoUpstream = "no-upstream",
     NoDefaultBranch = "no-default-branch", OnDefaultBranch = "on-default-branch",
-    NoReleaseTag = "no-release-tag", Empty = "empty",
+    NoReleaseTag = "no-release-tag", Empty = "empty", GitFailed = "git-failed",
+    Shallow = "shallow",
 });
 str_enum!(ReviewSuggestStatus { Running = "running", Ready = "ready", Failed = "failed" });
 
@@ -235,6 +238,12 @@ pub struct ReviewSessionRef {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ReviewDismissal {
+    pub file: String,
+    pub title: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReviewOverview {
     pub git: bool,
@@ -245,6 +254,12 @@ pub struct ReviewOverview {
     pub project_files: u64,
     /// The project has a root REVIEW.md that reviewers follow.
     pub rules: bool,
+    /// Git's own words when it refused this repository or failed on it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub git_error: Option<String>,
+    /// Findings the user marked as intended; reviews of this project do not raise them.
+    #[serde(default)]
+    pub dismissals: Vec<ReviewDismissal>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub active_run_id: Option<String>,
 }

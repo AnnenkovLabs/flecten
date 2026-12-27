@@ -30,6 +30,8 @@ export default {
   "Couldn't load voice input settings.": "Не удалось загрузить настройки голосового ввода.",
   "The service returned invalid text.": "Сервис вернул некорректный текст.",
   "Speech wasn't recognized. Try again.": "Речь не распознана. Попробуйте ещё раз.",
+  "The microphone is silent. Check that it isn't muted in the system.":
+    "Микрофон молчит. Проверьте, не выключен ли он в системе.",
   "Microphone access is blocked. Allow it in system settings.":
     "Нет доступа к микрофону. Разрешите доступ в системных настройках.",
   "Couldn't record speech.": "Не удалось записать речь.",
@@ -84,8 +86,7 @@ export default {
   "Compact now": "Сжать сейчас",
   "Message the agent": "Сообщение агенту",
   "Message the agent…": "Сообщение агенту…",
-  "Some files could not be read. Attach them using the paperclip.":
-    "Не удалось прочитать перетащенные файлы. Прикрепите их кнопкой вложений.",
+  "Already attached": "Уже приложено",
   "Drop files to attach": "Отпустите файлы, чтобы прикрепить",
   auto: "авто",
   "Force stop": "Остановить принудительно",

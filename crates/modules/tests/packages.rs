@@ -32,17 +32,19 @@ fn installing_copies_the_reviewed_bytes_and_refuses_links_and_paths_that_escape(
         &[("instructions.md", "reviewed")],
     );
     let reviewed = read_module(&source).unwrap().revision;
-    let installed = install_module(&cwd, &source).unwrap();
+    let installed = install_module(&cwd, &source).unwrap().folder;
     assert_eq!(installed, cwd.join(".flecten/modules/example"));
     assert_eq!(read_module(&installed).unwrap().revision, reviewed);
 
-    write(&source.join("instructions.md"), "new and not reviewed");
-    let error = install_module(&cwd, &source).unwrap_err();
-    assert_eq!(
-        error.message,
-        "Module \"example\" is already installed. Remove it first to reinstall."
-    );
-    assert_eq!(read_module(&installed).unwrap().revision, reviewed);
+    write(&installed.join("instructions.md"), "changed here");
+    write(&source.join("instructions.md"), "a new version");
+    install_module(&cwd, &source).unwrap();
+    let text = |folder: &str| {
+        let folder = cwd.join(".flecten").join(folder);
+        std::fs::read_to_string(folder.join("example/instructions.md")).unwrap()
+    };
+    assert_eq!(text("modules"), "a new version");
+    assert_eq!(text("modules-removed"), "changed here");
 
     let escape = json!([{ "id": "escape", "path": "../secret", "description": "Escape" }]);
     pack(&source, "example", json!({ "resources": escape }), &[]);
@@ -92,12 +94,14 @@ fn a_module_is_found_through_its_manifest_and_the_folder_an_archive_unpacks_to()
     let nested = source.join("unpacked");
     pack(&nested, "nested", json!({}), &[]);
     write(&source.join(".DS_Store"), "");
-    assert!(install_module(&cwd, &source).unwrap().ends_with("nested"));
+    let installed = install_module(&cwd, &source).unwrap().folder;
+    assert!(installed.ends_with("nested"));
     pack(&nested, "by-manifest", json!({}), &[]);
     let manifest = nested.join(".flecten-module/module.json");
     assert!(
         install_module(&cwd, &manifest)
             .unwrap()
+            .folder
             .ends_with("by-manifest")
     );
     let error = install_module(&cwd, &source.join(".DS_Store")).unwrap_err();
@@ -226,4 +230,20 @@ fn a_manifest_with_a_byte_order_mark_is_read() {
     let text = std::fs::read_to_string(&manifest).unwrap();
     write(&manifest, &format!("\u{feff}{text}"));
     assert_eq!(read_module(&source).unwrap().manifest.name, "marked");
+}
+
+#[test]
+fn what_a_killed_process_left_does_not_stay_or_block_an_installation() {
+    let (cwd, source) = (temp_dir(), temp_dir());
+    pack(&source, "example", json!({}), &[]);
+    let runtime = cwd.join(".flecten/module-runtime");
+    // No process has an id that large.
+    let gone = runtime.join(u32::MAX.to_string()).join("install-1/half");
+    let unmarked = runtime.join("example-1234abcd/copy");
+    write(&gone, "half");
+    write(&unmarked, "old");
+    install_module(&cwd, &source).unwrap();
+    assert!(!gone.exists() && !unmarked.exists());
+    let own = runtime.join(std::process::id().to_string());
+    assert_eq!(std::fs::read_dir(own).unwrap().count(), 0);
 }

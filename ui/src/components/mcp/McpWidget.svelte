@@ -254,6 +254,9 @@
       {/if}
     </header>
     {#if app?.saved}<p class="note">{t("Saved copy, the service is not connected")}</p>{/if}
+    {#if data?.app && !data.app.result && action.state === "succeeded"}
+      <p class="note">{t("The result is too large for the widget, so it got only the text")}</p>
+    {/if}
     {#if failed}
       <div class="failed">
         <p role="status">{t("The widget did not open")}</p>

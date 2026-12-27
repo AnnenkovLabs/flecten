@@ -26,12 +26,14 @@ pub(crate) fn install_tls() {
 /// Follows no redirect.
 static STRICT: LazyLock<Option<Client>> = LazyLock::new(|| {
     install_tls();
-    Client::builder()
-        .redirect(reqwest::redirect::Policy::custom(|attempt| {
-            attempt.error("redirects are refused")
-        }))
-        .build()
-        .ok()
+    let mut client = Client::builder().redirect(reqwest::redirect::Policy::custom(|attempt| {
+        attempt.error("redirects are refused")
+    }));
+    // A server may be on the local network.
+    if let Some(choose) = fl_config::system_proxy() {
+        client = client.proxy(reqwest::Proxy::custom(move |url| choose(url.as_str())));
+    }
+    client.build().ok()
 });
 
 /// Follows redirects, for downloads.

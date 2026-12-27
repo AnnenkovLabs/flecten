@@ -129,6 +129,17 @@ export const THEME_COLOR_PRESETS: readonly ThemeColorPreset[] = [
     preview: ["#161616", "#1d1d1d", "#e6e6e6"],
   },
   {
+    id: "dark",
+    colors: {
+      primary: "#346bf1",
+      bg: "#000000",
+      surface: "#111111",
+      sidebar: "#000000",
+      text: "#f5f5f5",
+    },
+    preview: ["#000000", "#111111", "#346bf1"],
+  },
+  {
     id: "daylight",
     colors: {
       primary: "#6355d9",

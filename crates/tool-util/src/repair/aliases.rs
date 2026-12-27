@@ -23,7 +23,7 @@ fn name_alias(name: &str) -> Option<&'static str> {
 /// The field a bare string stands for.
 pub(super) fn primary_field(tool: &str) -> Option<&'static str> {
     Some(match tool {
-        "read" | "write" | "edit" => "path",
+        "read" | "media_read" | "write" | "edit" => "path",
         "apply_patch" => "patch",
         "grep" | "glob" => "pattern",
         "bash" => "command",
@@ -54,6 +54,7 @@ const FILE_PATH: &[&str] = &[
 /// text as `message`, any other call of `worker` as `task`.
 pub(super) fn field_aliases_for(tool: &str, value: &JsonObject) -> FieldAliases {
     match tool {
+        "media_read" => &[("path", FILE_PATH)],
         "read" => &[
             ("path", FILE_PATH),
             ("offset", &["start_line", "startLine", "line", "from_line"]),

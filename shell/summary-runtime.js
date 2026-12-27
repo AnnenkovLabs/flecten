@@ -23,6 +23,7 @@
   let reportRaf = 0;
   let reportTimer = 0;
   let finished = false;
+  let touched = false;
   const scriptTypes = new WeakMap();
   const interactions = createSummaryInteractions(root);
 
@@ -211,6 +212,7 @@
     stack = [{ el: root, name: "#root" }];
     svgDepth = 0;
     contentSent = false;
+    touched = false;
     lastHeight = -1;
     finished = false;
     interactions.reset();
@@ -299,6 +301,11 @@
     globalThis.summaryKit?.prepare(root);
     runScripts();
     initTabs();
+    // A card drawn only from attributes has no streamed words, and it would stay a placeholder.
+    if (!contentSent && root.childNodes.length > 0) {
+      contentSent = true;
+      post({ kind: "content" });
+    }
     report();
   };
   const applyFind = (query, matchCase, activeOccurrence) => {
@@ -394,6 +401,14 @@
     if (data.kind === "finish") finish(data.generation);
   });
 
+  // Once touched, the card holds state that drawing it again would lose.
+  for (const name of ["pointerdown", "keydown"]) {
+    root.addEventListener(name, (event) => {
+      if (touched || !event.isTrusted) return;
+      touched = true;
+      post({ kind: "touched" });
+    });
+  }
   root.addEventListener("click", onClick);
   root.addEventListener("keydown", onKeydown);
   root.addEventListener("input", (event) => {

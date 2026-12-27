@@ -90,6 +90,16 @@ impl Inner {
     }
 
     pub(super) fn close(self: &Arc<Self>, session_id: &str) -> BoxFuture<'static, Result<()>> {
+        let ended = self.end(session_id, false);
+        Box::pin(async move { ended.await.map(drop) })
+    }
+
+    /// Closes a session. With `hands_over` its open terminals go on; tells whether there are any.
+    pub(super) fn end(
+        self: &Arc<Self>,
+        session_id: &str,
+        hands_over: bool,
+    ) -> BoxFuture<'static, Result<bool>> {
         let hosted = {
             let mut sessions = self.lock();
             sessions.touch(session_id);
@@ -98,13 +108,16 @@ impl Inner {
         self.summaries.clear(session_id);
         self.stream.forget(session_id);
         let Some(hosted) = hosted else {
-            return Box::pin(std::future::ready(Ok(())));
+            return Box::pin(std::future::ready(Ok(false)));
         };
         task::detached(
             "session end",
             Box::pin(async move {
+                if hands_over {
+                    return Ok(hosted.handle.release().await);
+                }
                 hosted.handle.dispose().await;
-                Ok(())
+                Ok(false)
             }),
         )
     }

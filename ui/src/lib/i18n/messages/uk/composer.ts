@@ -30,6 +30,8 @@ export default {
   "Couldn't load voice input settings.": "Не вдалося завантажити налаштування голосового введення.",
   "The service returned invalid text.": "Сервіс повернув некоректний текст.",
   "Speech wasn't recognized. Try again.": "Мовлення не розпізнано. Спробуйте ще раз.",
+  "The microphone is silent. Check that it isn't muted in the system.":
+    "Мікрофон мовчить. Перевірте, чи не вимкнений він у системі.",
   "Microphone access is blocked. Allow it in system settings.":
     "Немає доступу до мікрофона. Дозвольте його в системних налаштуваннях.",
   "Couldn't record speech.": "Не вдалося записати мовлення.",
@@ -83,8 +85,7 @@ export default {
   "Compact now": "Стиснути зараз",
   "Message the agent": "Повідомлення агенту",
   "Message the agent…": "Повідомлення агенту…",
-  "Some files could not be read. Attach them using the paperclip.":
-    "Не вдалося прочитати перетягнуті файли. Додайте їх кнопкою вкладень.",
+  "Already attached": "Уже додано",
   "Drop files to attach": "Відпустіть файли, щоб прикріпити",
   auto: "авто",
   "Force stop": "Зупинити примусово",

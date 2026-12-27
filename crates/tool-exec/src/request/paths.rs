@@ -3,10 +3,10 @@
 use std::path::{Path, PathBuf};
 
 use fl_base::json::JsonObject;
-use fl_base::paths::{canonical_path, resolve};
+use fl_base::paths::{canonical_path, home_dir, resolve};
 use fl_base::{Error, Result};
 use fl_events::approval::PermissionAction;
-use fl_policy::shell_paths;
+use fl_policy::{implied_paths, shell_paths};
 use fl_ports::ToolContext;
 use serde_json::Value;
 
@@ -138,6 +138,17 @@ pub(super) fn resources(paths: &[NamedPath]) -> Result<Vec<PathBuf>> {
     Ok(resources)
 }
 
+/// Whether commands of this chat do not see the closed places, so that a program that stands on one
+/// has to ask for it. macOS opens only named folders, and Lines have rules of their own.
+fn hides_closed_places(context: &ToolContext) -> bool {
+    let sandbox = context.boundary.os_sandbox.as_ref();
+    let owner = Some(context.owner_session());
+    let engine = context.permissions.as_ref();
+    cfg!(target_os = "linux")
+        && sandbox.is_some_and(|sandbox| sandbox.enabled && !sandbox.closed_paths.is_empty())
+        && engine.is_none_or(|engine| engine.lines_policy(owner).is_none())
+}
+
 /// The paths a call of this action names.
 pub(super) fn call_paths(
     action: PermissionAction,
@@ -148,7 +159,13 @@ pub(super) fn call_paths(
     context: &ToolContext,
 ) -> Result<Vec<NamedPath>> {
     match action {
-        PermissionAction::Shell => Ok(shell_call_paths(tool, args, command, folder)),
+        PermissionAction::Shell => {
+            let mut paths = shell_call_paths(tool, args, command, folder);
+            let implied = command.filter(|_| hides_closed_places(context));
+            let implied = implied.map(|command| implied_paths(command, &home_dir()));
+            paths.extend(implied.into_iter().flatten().map(NamedPath::found));
+            Ok(paths)
+        }
         _ => file_call_paths(tool, args, context),
     }
 }

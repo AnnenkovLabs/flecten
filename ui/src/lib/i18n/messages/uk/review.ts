@@ -165,4 +165,17 @@ export default {
     "Покладіть REVIEW.md у корінь проєкту, щоб дати рев'юерам власні правила.",
   "The chat could not start. Finish the current answer and try again.":
     "Не вдалося почати чат. Дочекайтеся завершення поточної відповіді й повторіть.",
+  "Agents: {0} or more": ["Агентів: ", 0, " або більше"],
+  "Git failed: {0}": ["Помилка Git: ", 0],
+  "Marked as intended: {0}": ["Позначено «так задумано»: ", 0],
+  "Git could not read the repository": "Git не зміг прочитати репозиторій",
+  "Shallow clone: the parent commit is missing": "Неповний клон: батьківського коміту немає",
+  submodule: "підмодуль",
+  "file with secrets": "файл із секретами",
+  "The project is too large: some files were not listed for this review":
+    "Проєкт завеликий: частина файлів не потрапила до списку для цього ревʼю",
+  "Changes outside the open folder were not reviewed: {0}": [
+    "Зміни поза відкритою текою не перевірялися: ",
+    0,
+  ],
 } as const;

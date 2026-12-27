@@ -6,7 +6,7 @@ use std::sync::Arc;
 use fl_agent_context::{ChatHistory, CompactionOptions, LoopOptions};
 use fl_base::{BoxFuture, Result};
 use fl_conversation::{ChatParts, QuestionTurn};
-use fl_diagnostics::DiagnosticsService;
+use fl_diagnostics::{DiagnosticsService, ServersAllowed};
 use fl_events::EventKind;
 use fl_events::provider::StopReason;
 use fl_exec::{TerminalManager, default_terminal_settings};
@@ -18,11 +18,11 @@ use fl_tool_exec::{ToolExecution, execute_calls};
 use fl_tool_util::ReadTracker;
 
 /// Everything a chat is built from beside its options.
-pub(crate) fn chat_parts(origins: Arc<LineOrigins>) -> ChatParts {
+pub(crate) fn chat_parts(origins: Arc<LineOrigins>, trusted: ServersAllowed) -> ChatParts {
     let open: OpenModelStream = Arc::new(fl_hooks::service_model_stream);
     let nested = fl_tools_session::registry_maker();
     ChatParts {
-        session: session_parts(open.clone(), nested.clone()),
+        session: session_parts(open.clone(), nested.clone(), trusted),
         mark_delegation: Arc::new(move |event| origins.mark(event)),
         open_model_stream: Arc::new(|provider, request, signal, services| {
             fl_hooks::service_model_stream(provider, request, signal, services, None)
@@ -31,7 +31,11 @@ pub(crate) fn chat_parts(origins: Arc<LineOrigins>) -> ChatParts {
     }
 }
 
-fn session_parts(open: OpenModelStream, nested: RegistryMaker) -> SessionParts {
+fn session_parts(
+    open: OpenModelStream,
+    nested: RegistryMaker,
+    trusted: ServersAllowed,
+) -> SessionParts {
     let parts = LoopParts {
         model_stream: open,
         nested: nested.clone(),
@@ -53,7 +57,9 @@ fn session_parts(open: OpenModelStream, nested: RegistryMaker) -> SessionParts {
             let settings = settings.unwrap_or_else(default_terminal_settings);
             Arc::new(TerminalManager::new(settings))
         }),
-        diagnostics: Arc::new(|cwd: &Path| Arc::new(DiagnosticsService::new(cwd, true))),
+        diagnostics: Arc::new(move |cwd: &Path| {
+            Arc::new(DiagnosticsService::new(cwd, trusted.clone()))
+        }),
         reads: Arc::new(|| Arc::new(ReadTracker::new())),
     }
 }

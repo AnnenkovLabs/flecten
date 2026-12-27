@@ -68,6 +68,16 @@ impl Line {
 
     /// Keeps the inbox, the journal and the memory in step with the chat.
     fn hear(self: &Arc<Self>, event: &Event) {
+        // The line's own runs carry no id of a queued message.
+        match &event.kind {
+            EventKind::SessionStarted(started) => {
+                if let Some(queue_id) = &started.queue_id {
+                    self.adopt(queue_id);
+                }
+            }
+            EventKind::SessionFinished { result } => return self.release(result.stop_reason),
+            _ => {}
+        }
         let inbox = &self.home.inbox;
         let (queue_id, time) = match &event.kind {
             EventKind::QuestionRequested { question } => {

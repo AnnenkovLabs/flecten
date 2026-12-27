@@ -65,6 +65,7 @@ export default {
   "Repository upkeep": "Cuidado del repositorio",
   "Look after GitHub for my projects from end to end. Keep track of pull requests, issues, checks, dependency updates, security alerts and releases, and tell me what needs me and why. Do the routine work yourself by the usual GitHub standards: triage, reviews, replies, labels, fixes, dependency updates, release notes. I approve, merge and publish.":
     "Ocúpate de GitHub en mis proyectos de principio a fin. Sigue los pull requests, las incidencias, las comprobaciones, las actualizaciones de dependencias, las alertas de seguridad y las versiones, y dime qué me necesita y por qué. Haz tú el trabajo rutinario según las normas habituales de GitHub: clasificación, revisiones, respuestas, etiquetas, correcciones, actualizaciones de dependencias y notas de versión. Yo apruebo, fusiono y publico.",
+  "GitHub could not be checked: {0}": "No se pudo consultar GitHub: {0}",
   "GitHub permissions are missing": "Faltan permisos de GitHub",
   "Your lines cannot do everything on GitHub until the app has these permissions.":
     "Tus líneas no podrán hacerlo todo en GitHub hasta que la aplicación tenga estos permisos.",

@@ -52,9 +52,27 @@ fn same_name(left: &str, right: &str) -> bool {
     }
 }
 
-fn environment(own: &IndexMap<String, String>) -> Vec<(String, String)> {
+/// The folders of the login shell, then those that only this process has.
+fn joined(own: String, login: &str) -> String {
+    let mut folders: Vec<PathBuf> = std::env::split_paths(login).collect();
+    for folder in std::env::split_paths(&own) {
+        if !folders.contains(&folder) {
+            folders.push(folder);
+        }
+    }
+    let joined = std::env::join_paths(folders).ok();
+    joined
+        .and_then(|path| path.into_string().ok())
+        .unwrap_or(own)
+}
+
+/// `login` is the `PATH` of the login shell, when this process does not have it.
+fn environment(own: &IndexMap<String, String>, login: Option<&str>) -> Vec<(String, String)> {
     let inherited = INHERITED.iter().filter_map(|name| {
-        let value = std::env::var(name).ok()?;
+        let mut value = std::env::var(name).ok()?;
+        if let Some(login) = login.filter(|_| *name == "PATH") {
+            value = joined(value, login);
+        }
         // A function that a shell exported.
         let is_function = value.starts_with("()");
         let replaced = own.keys().any(|key| same_name(key, name));
@@ -82,9 +100,10 @@ fn program(command: &str, variables: &[(String, String)]) -> Result<PathBuf> {
 pub(crate) fn start(
     config: &McpStdioServerConfig,
     cwd: &Path,
+    login: Option<&str>,
     on_stderr: OnStderr,
 ) -> Result<TokioChildProcess> {
-    let variables = environment(&config.env);
+    let variables = environment(&config.env, login);
     let mut command = Command::new(program(&config.command, &variables)?);
     command
         .args(&config.args)
@@ -140,7 +159,7 @@ mod tests {
             ("HOME".to_owned(), "/own".to_owned()),
             ("KEY".to_owned(), "1".to_owned()),
         ]);
-        let variables = environment(&own);
+        let variables = environment(&own, None);
         let value = |name: &str| {
             let found: Vec<_> = variables.iter().filter(|(key, _)| key == name).collect();
             (found.len() == 1).then(|| found[0].1.as_str())
@@ -150,9 +169,20 @@ mod tests {
         assert_eq!(value("CARGO_MANIFEST_DIR"), None);
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn the_folders_of_the_login_shell_are_searched_too() {
+        let path = joined("/usr/bin:/bin".to_owned(), "/opt/brew/bin:/usr/bin");
+        assert_eq!(path, "/opt/brew/bin:/usr/bin:/bin");
+    }
+
     #[test]
     fn a_program_that_is_not_installed_is_named() {
-        let error = program("flecten-no-such-program", &environment(&IndexMap::new())).unwrap_err();
+        let error = program(
+            "flecten-no-such-program",
+            &environment(&IndexMap::new(), None),
+        )
+        .unwrap_err();
         assert_eq!(error.message, "flecten-no-such-program is not installed");
         assert_eq!(Failure::of(&error), Some(&Failure::RuntimeMissing));
         assert_eq!(program("./server", &[]).unwrap(), PathBuf::from("./server"));

@@ -237,6 +237,7 @@ impl Call {
                 revision: loaded.revision,
                 delivered: false,
                 by_harness: false,
+                call_id: context.call_id.clone(),
                 data: data.clone(),
             },
         );

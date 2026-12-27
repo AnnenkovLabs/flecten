@@ -3,6 +3,7 @@
 mod reads;
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use fl_base::{Abort, task};
@@ -12,7 +13,7 @@ use fl_events::{ToolCall, ToolResult};
 use fl_ports::{ToolContext, ToolRegistry, ToolSource};
 use tokio::sync::oneshot;
 
-use crate::execute::{ToolExecution, call_context, restore_secrets};
+use crate::execute::{ToolExecution, call_context, changes_files, restore_secrets};
 use crate::external::external_directories;
 use crate::recheck::recheck;
 use crate::request::permission_request;
@@ -44,6 +45,8 @@ pub struct SpeculativeReadDispatcher {
     execution: ToolExecution,
     /// `None` after everything was cancelled.
     entries: Mutex<Option<HashMap<String, Entry>>>,
+    /// A call of this answer changes files: what comes after it is read in its turn.
+    has_changes: AtomicBool,
 }
 
 impl SpeculativeReadDispatcher {
@@ -59,6 +62,7 @@ impl SpeculativeReadDispatcher {
         Some(Arc::new(Self {
             execution: execution.clone(),
             entries: Mutex::new(Some(HashMap::new())),
+            has_changes: AtomicBool::new(false),
         }))
     }
 
@@ -67,7 +71,15 @@ impl SpeculativeReadDispatcher {
         let execution = &self.execution;
         let tool = execution.tools.canonical_name(&call.name);
         let inbox = execution.context.child_inbox.as_ref();
-        if !matches!(tool.as_str(), "read" | "grep" | "glob")
+        if execution
+            .tools
+            .prepare(call)
+            .is_ok_and(|ready| changes_files(&ready))
+        {
+            self.has_changes.store(true, Ordering::Relaxed);
+        }
+        if self.has_changes.load(Ordering::Relaxed)
+            || !matches!(tool.as_str(), "read" | "media_read" | "grep" | "glob")
             || execution.tools.source(&tool) != ToolSource::Builtin
             || inbox.is_some_and(|inbox| inbox.paused())
             || execution.is_stopped()

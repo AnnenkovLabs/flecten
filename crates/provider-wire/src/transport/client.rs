@@ -27,11 +27,14 @@ pub enum Redirect {
     Manual,
     /// The request fails, so credentials never reach another address.
     Refuse,
+    /// Followed on the same host and port; to another one the request fails. `x-api-key` and
+    /// `x-goog-api-key` are not dropped on the way as `authorization` is.
+    SameHost,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct ClientSettings {
-    /// Without one the proxy variables of the environment apply.
+    /// Without one the proxy variables of the environment apply, then the system's.
     pub proxy: Option<String>,
     pub redirect: Redirect,
 }
@@ -60,10 +63,23 @@ fn build(settings: &ClientSettings) -> reqwest::Result<Client> {
         Redirect::Follow => Policy::limited(MAX_REDIRECTS),
         Redirect::Manual => Policy::none(),
         Redirect::Refuse => Policy::custom(|attempt| attempt.error("unexpected redirect")),
+        Redirect::SameHost => Policy::custom(|attempt| {
+            let (from, to) = (&attempt.previous()[0], attempt.url());
+            let downgrades = from.scheme() == "https" && to.scheme() != "https";
+            if from.host_str() != to.host_str() || from.port() != to.port() || downgrades {
+                attempt.error("the server redirected to another host")
+            } else if attempt.previous().len() > MAX_REDIRECTS {
+                attempt.error("too many redirects")
+            } else {
+                attempt.follow()
+            }
+        }),
     };
     let mut client = Client::builder().user_agent(USER_AGENT).redirect(policy);
     if let Some(proxy) = &settings.proxy {
         client = client.proxy(Proxy::all(proxy)?.no_proxy(NoProxy::from_env()));
+    } else if let Some(choose) = fl_config::system_proxy() {
+        client = client.proxy(Proxy::custom(move |url| choose(url.as_str())));
     }
     client.build()
 }

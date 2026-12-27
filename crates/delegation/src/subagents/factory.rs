@@ -12,7 +12,7 @@ use fl_ports::{
 };
 
 use super::builtin::builtin_specs_for;
-use super::definitions::load_subagent_definitions;
+use super::definitions::{BrokenDefinition, load_subagent_definitions};
 use super::registry::{SubagentRegistry, merge_subagent_specs};
 use super::runner::{RegistryRunner, names_or_none};
 
@@ -46,15 +46,30 @@ pub fn create_subagent_runtime(options: CreateSubagentRuntimeOptions) -> Result<
         run_child,
         tools,
     } = options;
-    definitions.extend(load_subagent_definitions(&directories)?);
+    let found = load_subagent_definitions(&directories)?;
+    let mut broken = found.broken;
     let known: Option<Vec<String>> = tools.as_ref().map(|tools| {
         let tools = tools.list();
         tools.iter().map(|tool| tool.spec().name.clone()).collect()
     });
-    let specs = specs.unwrap_or_else(|| builtin_specs_for(known.as_deref()));
+    for spec in found.specs {
+        match check_tools(std::slice::from_ref(&spec), known.as_deref()) {
+            Ok(()) => definitions.push(spec),
+            Err(error) => broken.push(BrokenDefinition {
+                path: spec.source_path.unwrap_or_default(),
+                id: spec.id,
+                message: error.message,
+            }),
+        }
+    }
+    let mut specs = specs.unwrap_or_else(|| builtin_specs_for(known.as_deref()));
+    // A broken override never falls back to the kind it replaces, which may have more rights.
+    specs.retain(|spec| !broken.iter().any(|file| file.id == spec.id));
     let specs = merge_subagent_specs(specs, definitions)?;
     check_tools(&specs, known.as_deref())?;
-    let registry = Arc::new(SubagentRegistry::new(specs)?);
+    let mut registry = SubagentRegistry::new(specs)?;
+    registry.broken = broken;
+    let registry = Arc::new(registry);
     let runner = RegistryRunner::new(registry.clone());
     let bound = Arc::new(runner.clone());
     let factory: SubagentRunnerFactory = Arc::new(move |context| {
@@ -94,7 +109,6 @@ fn with_parent_rights(
         } else {
             request.approval_session_id
         },
-        parent_reads: Some(parent.reads.clone()),
         parent_folder: Some(ParentFolder {
             cwd: parent.cwd.to_path_buf(),
             checkpoints: parent.checkpoints.clone(),

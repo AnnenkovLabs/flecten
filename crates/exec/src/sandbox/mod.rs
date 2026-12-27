@@ -13,6 +13,7 @@ mod registry;
 mod setup;
 mod status;
 mod worktree;
+mod written;
 
 pub use git::{
     GitOptions, GitResult, LocatedRepo, Repo, git, locate_repo, must_git, nul_fields, repositories,
@@ -34,7 +35,7 @@ pub use setup::{SANDBOX_WAIT, SandboxProjectConfig, SetupResult, load_sandbox_co
 pub use status::{WorktreeStatus, describe_work, worktree_status};
 pub use worktree::{
     Checkout, CreatedWorktree, NewWorktree, SANDBOX_BRANCH_PREFIX, Worktree, comparable,
-    create_worktree, ensure_excluded, list_checkouts, remove_worktree,
+    create_worktree, ensure_excluded, exclude_state, list_checkouts, remove_worktree,
 };
 
 /// Codes of sandbox operations that could not be done.

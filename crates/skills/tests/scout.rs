@@ -7,13 +7,13 @@ use std::time::Duration;
 
 use fl_base::testing::{TempDir, temp_dir};
 use fl_base::{Abort, BoxFuture, Error, Result};
-use fl_events::Event;
 use fl_events::provider::{ModelEvent, ModelRequest};
 use fl_events::usage::Usage;
-use fl_ports::testing::{ScriptedProvider, text_turn};
+use fl_events::{Event, Message, ToolMessage};
+use fl_ports::testing::{ScriptedProvider, text_turn, tool_context};
 use fl_ports::{ModelProvider, ModelStream, OnRateLimit, SkillDelivery, SkillSessionPort};
 use fl_proto::skills::SkillCard;
-use fl_skills::{ScoutDeps, Skill, SkillActivations, SkillModel, SkillScout};
+use fl_skills::{ScoutDeps, Skill, SkillActivations, SkillModel, SkillScout, create_skill_tool};
 use futures_util::{StreamExt, stream};
 use serde_json::{Value, json};
 
@@ -281,4 +281,31 @@ async fn a_chosen_skill_is_delivered_once_and_again_only_when_its_message_is_gon
     f.activations.clear("s");
     assert!(f.turn("s").await.is_none());
     f.scout.dispose().await;
+}
+
+#[tokio::test]
+async fn a_skill_the_model_loaded_is_given_again_once_compaction_removed_it() {
+    let fixture = Fixture::new(Setting::Usual, &[]).await;
+    let cwd = &fixture._dir;
+    let skills = project_skills(cwd).await;
+    let tool = create_skill_tool(skills, fixture.activations.clone(), None).expect("tool");
+    let ask = async || {
+        let mut context = tool_context(cwd);
+        context.call_id = Some("c1".into());
+        let args = tool.refine(json!({ "name": "deploy" })).expect("arguments");
+        tool.execute(args, context).await.expect("result").output
+    };
+    assert!(ask().await.contains("Deploy body."));
+    let kept = Message::Tool(ToolMessage {
+        tool_call_id: "c1".into(),
+        name: "skill".into(),
+        ..ToolMessage::default()
+    });
+    let history = [kept];
+    let turn = fixture.scout.before_turn("test", &history, 4000);
+    turn.await.expect("turn");
+    assert!(ask().await.contains("already active"));
+    let turn = fixture.scout.before_turn("test", &[], 4000);
+    turn.await.expect("turn");
+    assert!(ask().await.contains("Deploy body."));
 }

@@ -87,7 +87,7 @@
   }
 
   button:hover {
-    background: rgba(240, 239, 237, 0.07);
+    background: color-mix(in srgb, var(--text) 7%, transparent);
     color: var(--text);
   }
 </style>

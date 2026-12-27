@@ -58,5 +58,6 @@ A change is not done until all relevant checks pass. UI changes additionally req
 - Do not read files from the UI.
 - Do not mix responsibilities in a single file for speed.
 - Do not add a second token set, font, or decorative effect.
+- Mermaid diagrams are an exception: they use the font and palette of Excalidraw, see `ui/src/lib/markdown/mermaid.ts`.
 - The page in `flamewake/ui` is the exception: it keeps its own look, see `flamewake/docs/DESIGN.md`.
 - Do not call core directly from a component.

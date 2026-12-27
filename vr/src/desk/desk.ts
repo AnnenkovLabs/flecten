@@ -63,16 +63,29 @@ export function createDesk(options: DeskOptions): Desk {
   let voice: DeskVoice | undefined;
   let playing = false;
 
+  const unreachable = () => caption.show(t("Could not connect to your computer."));
+  // A card the computer did not take comes back by itself.
   const cards = createCards(
     touch,
-    (id, choice) => void agent.answer(id, { id: choice }).catch(() => {}),
+    (id, choice) => void agent.answer(id, choice).catch(unreachable),
   );
+  const stop = () =>
+    agent.stop().then(
+      () => true,
+      () => {
+        caption.show(t("I could not stop the work."));
+        return false;
+      },
+    );
   const notebook = createNotebook(touch, () => agent.changes());
   const bell = createBell(touch, () => {
     voice?.hush();
-    now.finished = "stopped";
-    now.action = undefined;
-    void agent.stop().catch(() => {});
+    void stop().then((done) => {
+      if (!done) return;
+      now.finished = "stopped";
+      now.action = undefined;
+      refresh();
+    });
     options.stopped();
     refresh();
   });
@@ -85,7 +98,7 @@ export function createDesk(options: DeskOptions): Desk {
   const caption = createCaption();
   const keyboard = createKeyboard(touch, {
     send: (text) => deliver(text, false),
-    interrupt: () => void agent.stop().catch(() => {}),
+    interrupt: () => void stop(),
     closed: () => {
       if (now.connection !== "unpaired") slip.hide();
       arrange();
@@ -179,6 +192,11 @@ export function createDesk(options: DeskOptions): Desk {
       return options.play("squats");
     },
     refresh,
+    lost(text, why) {
+      keyboard.restore(text);
+      openKeyboard();
+      caption.show(why);
+    },
   });
   const { deliver } = delivery;
 
@@ -280,7 +298,12 @@ export function createDesk(options: DeskOptions): Desk {
         if (event.type === "speech.started") now.listening = true;
         else if (event.type === "speech.ended") now.listening = false;
         else if (event.type === "heard") {
-          if (!keyboard.answer(event.text)) deliver(event.text, true);
+          if (keyboard.answer(event.text)) return refresh();
+          if (event.chat !== undefined && event.chat !== agent.current().chat) {
+            keyboard.restore(event.text);
+            openKeyboard();
+            caption.show(t("You changed chats. Your words are on the keyboard."));
+          } else deliver(event.text, true);
         } else if (event.type === "failed") caption.show(event.error);
         else return;
         refresh();

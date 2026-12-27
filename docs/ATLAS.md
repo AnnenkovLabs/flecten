@@ -27,7 +27,7 @@ The runtime sets the author and creation time on creation and the update time on
 
 **Subpages.** A page named `Auth.md` owns the `Auth/` folder if it exists. Put subpages such as `Auth/Sessions.md` there. Moving, deleting or restoring a page also moves its folder. Set `icon` in page frontmatter or board metadata to one emoji.
 
-Use `[[Auth]]` or `[[specs/auth]]` to refer to the page. A matching link in a chat prompt attaches the file, checking the project before personal notes. Backlinks list pages in the same space that mention the title or path, including Markdown links to the file. Moving a page updates wiki links in the space.
+Use `[[Auth]]` or `[[specs/auth]]` to refer to the page, `[[Auth|sign-in]]` to show other words and `[[Auth#Sessions]]` to name a section. Letter case does not matter, and a name that two pages share leads to the first one. Links inside code are left alone. A matching link in a chat prompt attaches the file, checking the project before personal notes. Backlinks list pages in the same space that mention the title or path, including Markdown links to the file. Moving a page updates wiki links, relative links and pictures, and canvas cards in the space. Renaming a milestone updates the `milestone` of its pages and tasks. A picture pasted or dropped into a page is saved beside it.
 
 Each source names a file in the project. The runtime compares its most recent Git commit time with the page's update time. Newer sources appear in `outdated` on read. Uncommitted changes do not count. Outside Git this list is empty.
 
@@ -85,9 +85,9 @@ A `.canvas` file uses JSON Canvas 1.0. For example, `login.canvas` can show a pa
 
 ## Agents and proposals
 
-Talker, Worker and single sessions use the [atlas tool](TOOLS.md) to list, read, search, write and update cards. New pages have the author `agent`. Agents can update their own pages and canvases directly. They can move user cards between columns.
+Talker, Worker and single sessions use the [atlas tool](TOOLS.md) to list, read, search, write and update cards. New pages and canvases have the author `agent`, kept in the page header or in the `author` field of the canvas. An agent writes over a file only at the version it last read: after any other change the write is refused until it reads again. Agents update their own pages and canvases directly. A canvas the person has saved, or one without an `author`, is the person's. They can move user cards between columns.
 
-An edit to a user page waits in `<state>/atlas-proposals/<id>.json` with its summary, session, original text, base revision and proposed text. Accept it as written, edit it before accepting, or reject it. Acceptance checks the base revision. A conflict leaves the page and proposal intact.
+An edit to a user page or canvas waits in `<state>/atlas-proposals/<id>.json` with its summary, session, original text, base revision and proposed text. Accept it as written, edit it before accepting, or reject it. Acceptance checks the base revision. A conflict leaves the page and proposal intact.
 
 ## Runtime commands
 

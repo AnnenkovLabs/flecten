@@ -3,6 +3,16 @@ import { editorLanguage } from "./editor";
 import { initMonaco } from "./monaco";
 
 const models = new Map<string, MonacoEditor.ITextModel>();
+/** The indent size the person chose, to tell a change of it from a repeated call. */
+let preferred = 0;
+
+/** `make` takes only tabs and `gofmt` writes them; any other file says by its own lines. */
+function indent(model: MonacoEditor.ITextModel, path: string, tabSize: number): void {
+  const language = editorLanguage(path);
+  preferred = tabSize;
+  if (language.label === "Makefile") model.updateOptions({ tabSize, insertSpaces: false });
+  else model.detectIndentation(language.id !== "go", tabSize);
+}
 
 function modelUri(path: string): ReturnType<ReturnType<typeof initMonaco>["Uri"]["parse"]> {
   const monaco = initMonaco();
@@ -18,10 +28,7 @@ function modelUri(path: string): ReturnType<ReturnType<typeof initMonaco>["Uri"]
 export function acquireModel(path: string, text: string, tabSize: number): MonacoEditor.ITextModel {
   const monaco = initMonaco();
   const existing = models.get(path);
-  if (existing && !existing.isDisposed()) {
-    existing.updateOptions({ tabSize, insertSpaces: true });
-    return existing;
-  }
+  if (existing && !existing.isDisposed()) return existing;
   const uri = modelUri(path);
   const previous = monaco.editor.getModel(uri);
   if (previous && !previous.isDisposed()) previous.dispose();
@@ -32,7 +39,7 @@ export function acquireModel(path: string, text: string, tabSize: number): Monac
       ? monaco.editor.EndOfLineSequence.CRLF
       : monaco.editor.EndOfLineSequence.LF,
   );
-  model.updateOptions({ tabSize, insertSpaces: true });
+  indent(model, path, tabSize);
   models.set(path, model);
   return model;
 }
@@ -41,12 +48,18 @@ export function acquireModel(path: string, text: string, tabSize: number): Monac
 export function syncModelText(model: MonacoEditor.ITextModel, text: string): void {
   if (model.getValue() === text) return;
   const monaco = initMonaco();
+  // `setValue` sends every caret to the top of the file.
+  const views = monaco.editor
+    .getEditors()
+    .filter((editor) => editor.getModel() === model)
+    .map((editor) => ({ editor, state: editor.saveViewState() }));
   model.setEOL(
     text.includes("\r\n")
       ? monaco.editor.EndOfLineSequence.CRLF
       : monaco.editor.EndOfLineSequence.LF,
   );
   model.setValue(text);
+  for (const { editor, state } of views) if (state) editor.restoreViewState(state);
 }
 
 /** Dispose models whose tabs were closed so undo buffers do not leak memory. */
@@ -60,7 +73,9 @@ export function releaseClosedModels(openPaths: readonly string[]): void {
 }
 
 export function updateModelTabSize(tabSize: number): void {
+  if (tabSize === preferred) return;
+  preferred = tabSize;
   for (const model of models.values()) {
-    if (!model.isDisposed()) model.updateOptions({ tabSize, insertSpaces: true });
+    if (!model.isDisposed()) model.updateOptions({ tabSize });
   }
 }

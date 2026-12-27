@@ -36,6 +36,8 @@ export default {
   "{0} of {1} files": ["Файлы: ", 0, " из ", 1],
   "Only the first {0} files are listed": ["Показаны только первые файлы: ", 0, "."],
   "Files that are not listed stay uncommitted.": "Файлы вне списка не попадут в коммит.",
+  "Partly staged. The commit takes the whole file.":
+    "Проиндексирована только часть. В коммит попадёт весь файл.",
   "Select at least one file": "Выберите хотя бы один файл",
   "New branch": "Новая ветка",
   "The new branch gets its name from the message.": "Название новой ветки берётся из сообщения.",

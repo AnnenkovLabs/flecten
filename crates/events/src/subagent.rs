@@ -16,6 +16,7 @@ pub struct SubagentBudget {
     pub max_tokens: Option<u64>,
     /// In USD.
     pub max_cost: Option<f64>,
+    pub max_wall_clock_ms: Option<u64>,
 }
 
 str_enum!(SubagentSource { Builtin = "builtin", Definition = "definition" });

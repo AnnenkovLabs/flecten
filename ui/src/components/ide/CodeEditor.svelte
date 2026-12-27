@@ -65,6 +65,13 @@
   let currentPath = "";
   let syncing = false;
   let lastLocation = 0;
+  let reportTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** Reading the whole text for the symbol is too much work for every keystroke. */
+  function reportSoon(instance: MonacoEditor.IStandaloneCodeEditor): void {
+    clearTimeout(reportTimer);
+    reportTimer = setTimeout(() => reportCursor(instance), 120);
+  }
 
   function reportCursor(instance: MonacoEditor.IStandaloneCodeEditor, force = false): void {
     if (!force && !instance.hasTextFocus()) return;
@@ -149,10 +156,10 @@
       const activeModel = instance.getModel();
       // While another file loads, the old model stays attached and another editor may type in it.
       if (!syncing && activeModel && currentPath === path) onChange(activeModel.getValue());
-      reportCursor(instance);
+      reportSoon(instance);
     });
     const cursorSub = instance.onDidChangeCursorSelection(() => {
-      reportCursor(instance);
+      reportSoon(instance);
     });
     const focusSub = instance.onDidFocusEditorText(() => {
       reportCursor(instance, true);
@@ -177,6 +184,7 @@
     reportCursor(instance, autofocus);
 
     return () => {
+      clearTimeout(reportTimer);
       motionQuery.removeEventListener("change", onMotionChange);
       observer.disconnect();
       contentSub.dispose();

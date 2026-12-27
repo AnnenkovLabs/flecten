@@ -32,6 +32,22 @@ type Key = Pick<
 
 const MODIFIERS = new Set(["Control", "Shift", "Alt", "Meta", "AltGraph", "CapsLock"]);
 
+/** The longest text of one input message. */
+const TEXT = 100_000;
+
+/** A long paste in pieces the runtime takes, none ending inside a character. */
+export function textParts(text: string, size = TEXT): string[] {
+  const parts: string[] = [];
+  for (let from = 0; from < text.length; ) {
+    let to = Math.min(text.length, from + size);
+    // The first half of a surrogate pair goes with its second one.
+    if (to < text.length && (text.codePointAt(to - 1) ?? 0) > 0xffff) to -= 1;
+    parts.push(text.slice(from, to));
+    from = to;
+  }
+  return parts;
+}
+
 /** What a key press sends to the page; null for presses that mean nothing alone. */
 export function keyInput(event: Key): BrowserInput | null {
   const { key } = event;

@@ -47,7 +47,8 @@ impl Default for TransportConfig {
     fn default() -> Self {
         TransportConfig {
             timeout_ms: 120_000,
-            idle_timeout_ms: 60_000,
+            // A long thought or a long prompt of a local model is silent for minutes.
+            idle_timeout_ms: 300_000,
             retries: 2,
         }
     }

@@ -7,6 +7,7 @@ use fl_base::strings::trim;
 use fl_config::{
     ModelCompat, ModelConfig, ModelVariant, PromptCacheTtl, ReasoningReplay, StructuredOutput,
 };
+use fl_events::message::AssistantMessage;
 use fl_events::provider::{ModelRequest, StructuredOutputFormat};
 use fl_provider_wire::{HeaderMap, ProviderRuntime, USER_AGENT, merge_headers};
 use indexmap::IndexMap;
@@ -169,6 +170,14 @@ pub(crate) fn prompt_cache(
     )
 }
 
+/// Whether another server sealed the thinking of an answer: its signatures and encrypted
+/// reasoning mean nothing here, and the request would be refused.
+pub(crate) fn from_elsewhere(message: &AssistantMessage, server: &str) -> bool {
+    let data = message.provider_data.as_ref();
+    let own = data.and_then(|data| data.get("server")?.as_str());
+    own.is_some_and(|own| own != server)
+}
+
 /// The mark that ends a cached prefix for Claude.
 pub(crate) fn cache_control(ttl: PromptCacheTtl) -> Value {
     match ttl {
@@ -184,10 +193,17 @@ pub(crate) fn replay_mode(
 ) -> ReasoningReplay {
     let configured = model_compat(model, |compat| compat.reasoning_replay)
         .unwrap_or(runtime.config.reasoning_replay);
+    let host = host_of(&runtime.base_url);
+    // By address too: the same server added under a name of the user's own is as strict.
+    let is = |id: &str, domain: &str| runtime.provider_id == id || host.as_deref() == Some(domain);
     match configured {
-        ReasoningReplay::Auto if ["groq", "cerebras"].contains(&&*runtime.provider_id) => {
+        ReasoningReplay::Auto
+            if is("groq", "api.groq.com") || is("cerebras", "api.cerebras.ai") =>
+        {
             ReasoningReplay::Alias
         }
+        // Mistral refuses either field.
+        ReasoningReplay::Auto if is("mistral", "api.mistral.ai") => ReasoningReplay::Never,
         ReasoningReplay::Auto => ReasoningReplay::Always,
         configured => configured,
     }

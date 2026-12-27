@@ -183,7 +183,7 @@ impl<'a> SentMessage<'a> {
                 ..AttachmentSnapshot::default()
             });
         snapshot.media = distinct_image_labels(&snapshot.media);
-        if let Some(entries) = snapshot.entries.take() {
+        if let Some(entries) = snapshot.entries.clone() {
             return (snapshot, entries);
         }
         // shortcut: a message from before files had entries shows its files as one, split them when
@@ -220,7 +220,19 @@ impl<'a> SentMessage<'a> {
 fn retain(from: &AttachmentSnapshot, entries: Vec<AttachmentEntry>) -> Result<AttachmentSnapshot> {
     let mut kept = AttachmentSnapshot::default();
     let mut retained = Vec::with_capacity(entries.len());
+    let videos = from
+        .entries
+        .iter()
+        .flatten()
+        .filter(|entry| entry.kind == HistoryAttachmentKind::Video)
+        .zip(from.recordings.iter().flatten())
+        .collect::<Vec<_>>();
     for mut entry in entries {
+        if let Some((_, recording)) = videos.iter().find(|(original, _)| **original == entry) {
+            kept.recordings
+                .get_or_insert_default()
+                .push((*recording).clone());
+        }
         for index in &mut entry.media_indexes {
             let media = from.media.get(*index);
             kept.media.push(
@@ -266,6 +278,14 @@ fn append(saved: AttachmentSnapshot, added: AttachmentSnapshot) -> Result<Attach
             }),
     );
     let mut all = AttachmentSnapshot {
+        recordings: Some(
+            [
+                saved.recordings.unwrap_or_default(),
+                added.recordings.unwrap_or_default(),
+            ]
+            .concat(),
+        )
+        .filter(|v| !v.is_empty()),
         media: distinct_image_labels(&[saved.media, added.media].concat()),
         blocks: [saved.blocks, added.blocks].concat(),
         entries: Some(entries),

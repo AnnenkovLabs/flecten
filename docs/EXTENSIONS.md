@@ -16,11 +16,12 @@ A skill is a directory containing `SKILL.md` with YAML frontmatter and Markdown 
 | User | `~/.claude/skills`, `~/.agents/skills`, `~/.flecten/skills` |
 | Project | `.claude/skills`, `.agents/skills`, `.flecten/skills` |
 
-Project skills override user skills, and user/project skills override built-in skills of the same name. Within each scope, `.flecten` overrides `.agents`, which overrides `.claude`; shadowed definitions are reported in diagnostics. `skills.sources` enables folder discovery roots individually (`[]` disables folder discovery), while `skills.builtin` toggles Flecten's built-in skills (`true` by default). Bundled skill reference/playbook files load on demand via `skill({ name, resource })` without entering the initial system prompt.
+A folder without `SKILL.md` may sort skills into one level of subfolders (`skills/web/probe/SKILL.md`). Project skills override user skills, and user/project skills override built-in skills of the same name. Within each scope, `.flecten` overrides `.agents`, which overrides `.claude`; shadowed definitions are reported in diagnostics. `skills.sources` enables folder discovery roots individually (`[]` disables folder discovery), while `skills.builtin` toggles Flecten's built-in skills (`true` by default). Bundled skill reference/playbook files load on demand via `skill({ name, resource })` without entering the initial system prompt.
 
 - Skill catalogs refresh before each new run and when opening the [slash menu](SLASH-COMMANDS.md); an active run keeps its snapshot until a safe boundary.
 - Project trust is verified before loading a skill body. Settings let users allow or block individual skills and inspect their source, revision, and bundled files.
-- Repeated activations are deduplicated. `allowed-tools` narrows the session tool registry (restored on reopen from durable tool events) and never expands permissions.
+- Repeated activations are deduplicated while the text is in the conversation; once compaction removed it, activating again returns it. `allowed-tools` (a line or a YAML list) narrows the session tool registry (restored on reopen from durable tool events) and never expands permissions. Names used by Claude skills (`Read`, `Edit`, `Bash(git:*)` and so on) mean the matching Flecten tools; the argument pattern in brackets is not applied.
+- `disable-model-invocation: true` leaves a skill out of the catalog and of background selection, so it is started with `/name`.
 - When a model batches `skill` activation alongside another tool call in the same turn, the activation constraint applies before subsequent calls in that batch.
 - `SKILL.md` is capped at 256 KiB and the catalog at 200 skills, and every installed, trusted skill is listed. Descriptions stay whole until together they exceed 24,000 characters; then only the longest ones are shortened, evenly.
 - The resource browser previews regular UTF-8 text files inside the skill directory after canonical-path, symlink, depth, file-count, and size checks; previewing never executes code.
@@ -56,6 +57,8 @@ Everything saves at once and only the changed server reconnects. Each server can
 
 Start-up does not wait for servers: each one adds its tools when it is ready. A run waits at most 3 seconds for servers that are still connecting (15 seconds in a headless run), then goes on, and later tools are announced to the model. When a server is off because of a problem (sign-in needed, key refused, program missing, no answer), the model is told once and again only when that changes.
 
+`timeoutMs` also limits how long a server may take to connect, a first `npx` or `uvx` download included. A connection that fails or ends within a minute of starting is retried quickly five times and then once a minute. A local server that never started is not retried on a timer. On Linux and macOS, when Flecten was not started from a terminal, a local server is also searched for on the `PATH` of the login shell.
+
 Deep link `flecten://mcp/add?url=<address>&name=<name>` or `?config=<base64url JSON>&name=<name>` opens the window with the server offered. It never adds or connects anything.
 
 ### Tools, resources and prompts
@@ -72,7 +75,7 @@ A tool can name a `ui://` page that shows its result in the chat. The page must 
 
 ### Sign-in and questions
 
-A remote server without its own `Authorization` header can be signed in to in the browser: OAuth discovery, PKCE, a callback on `http://127.0.0.1:47823/oauth/callback` (another free port when that one is taken), and token refresh in the background. Sign-in opens a browser only when the person asks. A service that does not register apps itself (GitHub, Slack) needs a client id and usually a client secret of an app the person creates there, with the address above as its redirect address.
+A remote server without its own `Authorization` header can be signed in to in the browser: OAuth discovery, PKCE, a callback on `http://127.0.0.1:47823/oauth/callback` (another free port when that one is taken), and token refresh in the background. Microsoft Entra takes only `localhost` in its portal, so there the address is `http://localhost:47823/oauth/callback`. Sign-in opens a browser only when the person asks. A service that does not register apps itself (GitHub, Slack) needs a client id and usually a client secret of an app the person creates there, with the address above as its redirect address.
 
 When a tool call needs a sign-in during a chat, the chat asks for it, waits up to 10 minutes and repeats the call once. If the person declines, the model is told to go on without the service or to ask. Runs without a window (headless, Lines) fail the call at once.
 

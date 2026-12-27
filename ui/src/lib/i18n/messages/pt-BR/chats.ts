@@ -12,4 +12,7 @@ export default {
   "Brought in a chat's work": "Trouxe o trabalho de um chat",
   "Show {0} chats": ["Mostrar chats: ", 0],
   "Hide {0} chats": ["Ocultar chats: ", 0],
+  Settled: "Resolvidos",
+  Settle: "Mover para Resolvidos",
+  "Return to the list": "Voltar para a lista",
 } as const;

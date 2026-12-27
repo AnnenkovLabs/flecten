@@ -1,5 +1,10 @@
 import { setContext } from "svelte";
-import { clearComposerDraft, composerDrafts, writeComposerDraft } from "../composer/drafts.svelte";
+import {
+  clearComposerDraft,
+  composerDrafts,
+  handOver,
+  writeComposerDraft,
+} from "../composer/drafts.svelte";
 import { showLinksInApp } from "../link-tags/open";
 import type { RunStore } from "../run.svelte";
 import { toast } from "../toast.svelte";
@@ -58,8 +63,10 @@ export function submitIsolated(
     run.ensureSession(sessionId);
     const task = composerDrafts.task;
     // Text typed while the worktree was being prepared stays for the next message.
-    if (run.submit(...args) !== false && composerDrafts.values[task] === args[0])
-      clearComposerDraft(task);
+    const document = composerDrafts.documents[task];
+    if (document?.text !== args[0]) return void run.submit(...args);
+    const sent = { document, attachments: composerDrafts.attachments[task] ?? [] };
+    if (handOver(sent, () => run.submit(...args)) !== false) clearComposerDraft(task);
   });
   return false;
 }

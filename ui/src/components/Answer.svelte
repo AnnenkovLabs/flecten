@@ -4,6 +4,7 @@
   import { formatDuration } from "../lib/agent";
   import { t } from "../lib/i18n.svelte";
   import type { SummaryDestination } from "../lib/markdown/summary-navigation";
+  import { summaryText } from "../lib/markdown/summary-text";
   import { loadOwnData, ownData } from "../lib/private-names.svelte";
   import { themeState } from "../lib/theme.svelte";
   import type { RunAction } from "../lib/types";
@@ -64,7 +65,7 @@
   {#if completedSummary !== undefined}
     <div class="answer-foot is-pinned">
       <div class="answer-actions">
-        <SendSelection/><CopyButton text={shown || completedSummary} label={t("Copy response")} />
+        <SendSelection/><CopyButton text={() => [shown, summaryText(completedSummary)].filter(Boolean).join("\n\n")} label={t("Copy response")} />
         {#if onRepeat}
           <button
             class="st-icon-btn"

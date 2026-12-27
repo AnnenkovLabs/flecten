@@ -9,6 +9,7 @@ use fl_events::message_time::Surface;
 use fl_events::queue::QueueItemMode;
 use fl_events::{Command, RoutedCommand};
 use fl_ports::CommandInput;
+use fl_proto::actor::Actor;
 use fl_proto::inline_images::{InlineImage, MAX_INLINE_IMAGES};
 use fl_proto_services::lines::{LinesDevice, LinesInput, LinesMessageOrigin, LinesTaskMode};
 use serde_json::{Value, json};
@@ -91,9 +92,12 @@ async fn leave(rt: Arc<Runtime>, input: CommandInput, mode: QueueItemMode) -> Re
         let state = json_of(rt.app.pool.send(status).await?);
         return Ok(json!({ "result": {}, "state": state }));
     }
+    // A line writes its own words; they carry nothing of the person's.
+    let by_line = input.get("origin").and_then(Value::as_str) == Some("lines");
     let command = QueueAdd {
         text: input.text("text")?.to_owned(),
         mode: Some(mode),
+        actor: by_line.then_some(Actor::Agent),
         voice_share: media.voice_share,
         surface: media.surface,
         attachments: some(media.attachments),

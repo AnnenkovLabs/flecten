@@ -12,8 +12,9 @@ use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OpenFlags, Row};
 use serde_json::Value;
 
+use crate::formats::recorded_at;
 use crate::records::{Block, read};
-use crate::sources::{SourceMessage, safe, session_key};
+use crate::sources::{SourceMessage, clip_words, safe, session_key};
 
 const MAX_DATABASE: u64 = 8 * 1024 * 1024 * 1024;
 
@@ -228,6 +229,12 @@ pub(crate) fn read_database(
     let Some(schema) = schema(&db, id)? else {
         return Err(Error::invalid("Unsupported session database schema"));
     };
+    let has_time = schema == Schema::Hermes && has(&columns(&db, "messages")?, &["timestamp"]);
+    let time = if has_time {
+        ", 'timestamp', m.timestamp"
+    } else {
+        ""
+    };
     let sql = match schema {
         Schema::OpenCodeV2 => format!(
             "SELECT message.session_id AS session, message.id AS reference, message.data AS data, message.type AS metadata FROM session_message AS message WHERE message.type IN ('user', 'assistant') AND {} ORDER BY message.rowid ASC",
@@ -238,7 +245,7 @@ pub(crate) fn read_database(
             own_sessions(&db, schema, "message")?
         ),
         Schema::Hermes => format!(
-            "SELECT m.session_id AS session, m.id AS reference, json_object('role', m.role, 'content', m.content) AS data, NULL AS metadata FROM messages AS m WHERE m.role IN ('user', 'assistant') AND {} ORDER BY m.rowid ASC",
+            "SELECT m.session_id AS session, m.id AS reference, json_object('role', m.role, 'content', m.content{time}) AS data, NULL AS metadata FROM messages AS m WHERE m.role IN ('user', 'assistant') AND {} ORDER BY m.rowid ASC",
             own_sessions(&db, schema, "m")?
         ),
     };
@@ -261,12 +268,15 @@ pub(crate) fn read_database(
             preceding.insert(row.session, safe(utf16::tail(&text, 4000), secrets));
             continue;
         }
-        if fl_base::strings::trim(&text).is_empty()
-            || utf16::len(&text) > 16_000
-            || safe(&text, secrets) != text
-        {
+        let text = clip_words(fl_base::strings::trim(&safe(&text, secrets)));
+        if text.is_empty() {
             continue;
         }
+        let said_at = [Some(&row.data), row.metadata.as_ref()]
+            .into_iter()
+            .flatten()
+            .filter_map(|json| serde_json::from_str::<Value>(json).ok())
+            .find_map(|value| recorded_at(&value));
         let identity = text.clone();
         let mut message = SourceMessage::new(
             id,
@@ -276,6 +286,7 @@ pub(crate) fn read_database(
             &identity,
         );
         message.preceding_assistant = preceding.get(&row.session).cloned();
+        message.said_at = said_at;
         found.push(message);
     }
     Ok(found)

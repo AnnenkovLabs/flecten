@@ -5,6 +5,7 @@ mod critical_paths;
 mod destructive;
 mod engine;
 mod holds;
+mod implied_paths;
 mod lines_refusal;
 mod protection;
 mod read_only;
@@ -12,7 +13,9 @@ mod sandbox;
 mod shell;
 mod temp_paths;
 
-pub use critical_paths::{CriticalPathInput, CriticalPaths, Platform, critical_paths};
+pub use critical_paths::{
+    CriticalPathInput, CriticalPaths, Platform, chat_closed_paths, critical_paths,
+};
 pub use destructive::{
     DEFAULT_DESTRUCTIVE_RULES, DestructiveMatch, DestructiveReach, DestructiveRule, Operands,
     TargetVerdict, classify_targets, find_destructive,
@@ -24,6 +27,7 @@ pub use engine::{
 pub use holds::{
     Hold, approved_plan, hold_refusal, is_held, restore_plan_hold, set_approved_plan, set_hold,
 };
+pub use implied_paths::implied_paths;
 pub use lines_refusal::{CLOSED_NOTE, LinesRefusal, PROJECT_NOTE, ProjectRoots, READ_ONLY_NOTE};
 pub use protection::{Protection, Vault};
 pub use read_only::is_read_only_command;

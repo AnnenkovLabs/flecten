@@ -4,14 +4,14 @@ use std::sync::Arc;
 
 use fl_base::js::{Answer, Request, Service, number};
 use fl_base::{BoxFuture, Error, Result, task};
-use fl_browser_vault::{History, StorageState};
+use fl_browser_vault::{History, StorageState, VAULT_LOCKED};
 use fl_proto_services::browser::VisitBy;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::logins::{Sent, params};
 use crate::reply::BrowserEvent;
-use crate::service::BrowserService;
+use crate::service::{BrowserService, locked};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -26,8 +26,9 @@ struct Engine {
     extensions: bool,
 }
 
-#[derive(Deserialize)]
-struct SignIns {
+/// The sign-ins of a browser, with what it had started with.
+#[derive(Clone, Deserialize)]
+pub(crate) struct SignIns {
     profile: String,
     seeded: StorageState,
     current: StorageState,
@@ -105,8 +106,7 @@ async fn answer(service: Arc<BrowserService>, request: Request) -> Result<Value>
         }
         "signIns.keep" => {
             let kept: SignIns = params(asked)?;
-            let kept = vault.absorb(kept.current, kept.seeded, Some(kept.profile));
-            kept.await.map(|()| Value::Null)
+            service.keep_sign_ins(kept).await.map(|()| Value::Null)
         }
         "logins.known" => service.known_logins(&params::<Site>(asked)?.site).await,
         "logins" => service.offer_logins(params(asked)?).await,
@@ -140,6 +140,31 @@ async fn answer(service: Arc<BrowserService>, request: Request) -> Result<Value>
 }
 
 impl BrowserService {
+    /// A locked vault takes them once the person opens it.
+    async fn keep_sign_ins(&self, kept: SignIns) -> Result<()> {
+        let SignIns {
+            profile,
+            seeded,
+            current,
+        } = kept.clone();
+        let done = self.vault.absorb(current, seeded, Some(profile)).await;
+        match done {
+            Err(error) if error.code == VAULT_LOCKED => {
+                locked(&self.unkept).push(kept);
+                Ok(())
+            }
+            done => done,
+        }
+    }
+
+    pub(crate) async fn keep_waiting_sign_ins(&self) -> Result<()> {
+        let waiting = std::mem::take(&mut *locked(&self.unkept));
+        for kept in waiting {
+            self.keep_sign_ins(kept).await?;
+        }
+        Ok(())
+    }
+
     /// What a browser starts with.
     fn parts(&self, kind: Kind, extensions: bool, path: &std::path::Path) -> Value {
         let mut parts = json!({ "path": path, "addons": [], "extensions": [] });

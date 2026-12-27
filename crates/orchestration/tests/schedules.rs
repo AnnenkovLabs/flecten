@@ -7,6 +7,7 @@ use fl_base::testing::TempDir;
 use fl_base::time::{iso, parse_iso};
 use fl_base::{BoxFuture, Error};
 use fl_events::job::{JobStatus, JobView};
+use fl_events::subagent::{SubagentRunResult, SubagentUsage};
 use fl_events::{EventKind, RunStopReason};
 use fl_orchestration::{ScheduleOptions, ScheduleService, schedule_commands};
 use fl_ports::{CommandInput, Job, JobSnapshot, JobWait, Monitors, Subscription, codes};
@@ -250,6 +251,33 @@ async fn a_background_command_wakes_only_an_idle_chat() {
     setup.fake.emit("s_one", done());
     setup.step(&service, 0).await;
     assert!(setup.prompts()[0].contains("Background command finished"));
+}
+
+#[tokio::test]
+async fn a_subagent_that_ends_wakes_only_an_idle_chat() {
+    let setup = setup();
+    let service = setup.open();
+    let end = |cancelled: bool| EventKind::SubagentFinished {
+        id: "sa_one".to_owned(),
+        result: Box::new(SubagentRunResult {
+            ok: true,
+            summary: "Done.".to_owned(),
+            data: None,
+            error: None,
+            usage: SubagentUsage::default(),
+        }),
+        cancelled,
+    };
+    setup.fake.emit("s_one", end(true));
+    lock(&setup.fake.0.busy).insert("s_one".to_owned());
+    setup.fake.emit("s_one", end(false));
+    lock(&setup.fake.0.busy).clear();
+    setup.step(&service, 0).await;
+    assert!(setup.prompts().is_empty());
+    setup.fake.emit("s_one", end(false));
+    setup.step(&service, 0).await;
+    let prompt = setup.prompts().remove(0);
+    assert!(prompt.contains("Subagent finished") && prompt.contains("sa_one"));
 }
 
 #[tokio::test]

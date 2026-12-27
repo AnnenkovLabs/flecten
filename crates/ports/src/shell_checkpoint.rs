@@ -51,12 +51,14 @@ pub struct ShellCheckpointSummary {
 }
 
 /// Ignored files under some paths.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct IgnoredFiles {
     pub files: u64,
     pub bytes: u64,
     /// More than a checkpoint can keep, so deleting them could not be undone.
     pub over: bool,
+    /// A file or a repository under the paths that no snapshot covers, ignored or not.
+    pub unsaved: Option<String>,
 }
 
 /// The first half of a shell checkpoint.

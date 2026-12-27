@@ -73,6 +73,7 @@ fn image(url: &str) -> Result<ImagePart> {
         path: None,
         name: None,
         estimated_tokens: None,
+        at_seconds: None,
     })
 }
 

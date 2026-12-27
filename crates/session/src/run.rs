@@ -42,18 +42,20 @@ pub(crate) async fn run_to_end(runtime: &Arc<Runtime>, run: Run) -> Result<RunRe
         hooks,
     };
     let result = match pass(runtime, &run, &links).await {
-        Ok(result) => {
-            if result.stop_reason != RunStopReason::Stopped {
-                links.end_hook(HookName::Stop, result.stop_reason).await;
-            }
-            result
-        }
+        Ok(result) => result,
         Err(error) => failed(&run, &links, error),
     };
+    // A new signal: `sessionEnd` runs after a stopped run too, until the user stops again.
+    let closing = active.closing.get_or_init(Abort::new).clone();
+    if matches!(result.stop_reason, RunStopReason::Done | RunStopReason::End) {
+        links
+            .end_hook(HookName::Stop, result.stop_reason, closing.clone())
+            .await;
+    }
     let summary_wake = run.is_summary_wake();
     drop(run.armed);
     links
-        .end_hook(HookName::SessionEnd, result.stop_reason)
+        .end_hook(HookName::SessionEnd, result.stop_reason, closing)
         .await;
     let end = runtime.step(move |runtime| {
         finish(runtime, result.clone(), active.is_ending(), summary_wake);
@@ -89,12 +91,12 @@ pub(crate) fn end_broken(runtime: &Arc<Runtime>, error: Error) -> Result<RunResu
 }
 
 impl RunLinks {
-    async fn end_hook(&self, name: HookName, reason: RunStopReason) {
+    async fn end_hook(&self, name: HookName, reason: RunStopReason, signal: Abort) {
         let input = HookInput {
             stop_reason: Some(reason.as_str().to_owned()),
             ..HookInput::default()
         };
-        self.hooks.run(name, input, Abort::new()).await;
+        self.hooks.run(name, input, signal).await;
     }
 }
 

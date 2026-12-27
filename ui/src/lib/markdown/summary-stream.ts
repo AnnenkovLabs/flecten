@@ -86,9 +86,9 @@ function findOpenBlock(source: string): { tag: BlockTag; start: number } | undef
       let tag: BlockTag | undefined;
 
       for (const candidate of BLOCK_TAGS) {
-        const index = lower.indexOf(candidate.open, cursor);
-        if (index >= 0 && (best < 0 || index < best)) {
-          best = index;
+        // A block stands on a line of its own; a tag inside a sentence is only mentioned.
+        if (cursor <= leading && lower.startsWith(candidate.open, leading)) {
+          best = leading;
           kind = "block";
           tag = candidate;
         }
@@ -119,9 +119,7 @@ function findOpenBlock(source: string): { tag: BlockTag; start: number } | undef
         cursor = best + 9;
         continue;
       }
-      if (tag && details === 0 && !insideInlineCode(lower, best)) {
-        return { tag, start: offset + best };
-      }
+      if (tag && details === 0) return { tag, start: offset + best };
       cursor = best + (tag?.open.length ?? 1);
     }
     offset += line.length + 1;
@@ -129,12 +127,24 @@ function findOpenBlock(source: string): { tag: BlockTag; start: number } | undef
   return undefined;
 }
 
+/** The next opening tag, with attributes or without: `<summary class="a">` nests as well. */
+function nextOpening(lower: string, tag: BlockTag, from: number): number {
+  const stem = tag.open.slice(0, -1);
+  let at = lower.indexOf(stem, from);
+  while (at >= 0) {
+    const after = lower.charAt(at + stem.length);
+    if (after === ">" || isSpace(after)) return at;
+    at = lower.indexOf(stem, at + stem.length);
+  }
+  return -1;
+}
+
 function findClose(source: string, bodyStart: number, tag: BlockTag): number | undefined {
   const lower = source.toLowerCase();
   let depth = 1;
   let cursor = bodyStart;
   while (cursor < lower.length) {
-    const nextOpen = lower.indexOf(tag.open, cursor);
+    const nextOpen = nextOpening(lower, tag, cursor);
     const nextClose = lower.indexOf(tag.close, cursor);
     if (nextClose < 0) return undefined;
     if (nextOpen >= 0 && nextOpen < nextClose) {
@@ -152,6 +162,7 @@ function findClose(source: string, bodyStart: number, tag: BlockTag): number | u
 function partialOpenStart(source: string): { index: number; tag: BlockTag } | undefined {
   const open = source.lastIndexOf("<");
   if (open < 0) return undefined;
+  if (source.slice(source.lastIndexOf("\n", open) + 1, open).trim() !== "") return undefined;
   const tail = source.slice(open + 1).toLowerCase();
   if (tail.length === 0) return undefined;
   if (tail.startsWith("/")) return undefined;
@@ -220,10 +231,8 @@ export function splitAnswerStream(source: string): SplitAnswer {
   summary = fenced.fenced ? stripTrailingFence(fenced.value) : fenced.value;
 
   const before = source.slice(0, block.start).trimEnd();
-  const after =
-    block.tag.name === "status" && close !== undefined
-      ? source.slice(close + block.tag.close.length).trim()
-      : "";
+  // Words after the block were not meant to be there, but they are part of the answer.
+  const after = close === undefined ? "" : source.slice(close + block.tag.close.length).trim();
   const text = before && after ? `${before}\n\n${after}` : before || after;
 
   return {

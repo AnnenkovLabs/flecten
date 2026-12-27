@@ -27,6 +27,8 @@ pub(crate) struct GitResult {
 pub(crate) struct GitOptions {
     pub signal: Abort,
     pub max_bytes: Option<usize>,
+    /// The revision whose `.gitattributes` count; without it those of the working tree do.
+    pub attributes: Option<String>,
 }
 
 fn failed(message: &str) -> GitResult {
@@ -51,7 +53,10 @@ pub(crate) async fn git(cwd: &Path, args: &[&str], options: &GitOptions) -> GitR
     }
     let mut full = vec!["--no-optional-locks", "--literal-pathspecs"];
     full.extend_from_slice(args);
-    let environment = environment();
+    let mut environment = environment();
+    if let Some(revision) = &options.attributes {
+        environment.insert("GIT_ATTR_SOURCE".to_owned(), revision.into());
+    }
     let call = GitCall {
         input: None,
         deadline: Some(Instant::now() + TIMEOUT),
@@ -66,7 +71,8 @@ pub(crate) async fn git(cwd: &Path, args: &[&str], options: &GitOptions) -> GitR
             stderr: fl_base::strings::trim(cut_head(&output.stderr, MAX_STDERR)).to_owned(),
             truncated: output.truncated,
         },
-        Ok(Err(_)) => failed("Git is not available."),
+        // It did not start, or the folder is not trusted: the reason is git's to tell.
+        Ok(Err(error)) => failed(&error.message),
         _ => failed("Git command timed out or was cancelled."),
     }
 }
@@ -76,6 +82,7 @@ pub(crate) async fn git_line(cwd: &Path, args: &[&str], signal: &Abort) -> Optio
     let options = GitOptions {
         signal: signal.clone(),
         max_bytes: None,
+        attributes: None,
     };
     let result = git(cwd, args, &options).await;
     let line = fl_base::strings::trim(&result.stdout);

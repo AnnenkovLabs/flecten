@@ -145,14 +145,26 @@ impl SubagentIsolation {
                 let _ = snapshots.ready().await;
             }
             let message = format!("flecten({}): sandbox {}", self.agent, self.id);
-            let SandboxFinish::Kept { status, .. } =
-                self.manager.finish(&self.id, &message).await?
-            else {
-                return Ok(None);
+            let status = match self.manager.finish(&self.id, &message).await {
+                Ok(SandboxFinish::Kept { status, .. }) => status,
+                Ok(_) => return Ok(None),
+                // The report of the child is worth more than this failure.
+                Err(error) => {
+                    return Ok(Some(format!(
+                        "Sandbox {} could not be finished: {}. Its work is in {}.",
+                        self.id, error.message, self.path
+                    )));
+                }
             };
             let (id, branch) = (&self.id, &self.branch);
+            let ignored = match status.ignored {
+                0 => String::new(),
+                count => format!(
+                    " {count} written file(s) are ignored by git, so they are on no branch: read them in the worktree."
+                ),
+            };
             Ok(Some(format!(
-                "Sandbox {id}: {} file(s) changed (+{} -{}), {} commit(s) on branch {branch}, worktree {}. The main checkout is untouched. Bring the work in with `git merge --squash {branch}` or a cherry-pick, and check the result there.",
+                "Sandbox {id}: {} file(s) changed (+{} -{}), {} commit(s) on branch {branch}, worktree {}. The main checkout is untouched. Bring the work in with `git merge --squash {branch}` or a cherry-pick, and check the result there.{ignored}",
                 status.files, status.insertions, status.deletions, status.commits, self.path
             )))
         })

@@ -70,8 +70,8 @@ pub(crate) struct Plugin {
     pub revision: String,
     pub daemon: ModuleDaemon,
     pub status: Mutex<LinesPluginStatus>,
-    /// Where the running process takes its messages.
-    pub write: Mutex<Option<mpsc::UnboundedSender<Outgoing>>>,
+    /// What waits to be written. It outlives the process, so a restart loses no message.
+    pub write: mpsc::UnboundedSender<Outgoing>,
     pub abort: Abort,
     jobs: Jobs,
 }
@@ -91,9 +91,8 @@ impl Plugin {
     }
 
     fn write(&self, message: Outgoing) {
-        if let Some(write) = &*lock(&self.write) {
-            let _ = write.send(message);
-        }
+        // Fails only once the plugin was ended for good.
+        let _ = self.write.send(message);
     }
 }
 
@@ -181,12 +180,13 @@ impl LinesRuntime {
             else {
                 continue;
             };
+            let (write, messages) = mpsc::unbounded_channel();
             let plugin = Arc::new(Plugin {
                 module: name.clone(),
                 revision,
                 daemon,
                 status: Mutex::new(LinesPluginStatus::Stopped),
-                write: Mutex::default(),
+                write,
                 abort: Abort::new(),
                 jobs: Jobs::new(),
             });
@@ -197,7 +197,7 @@ impl LinesRuntime {
                 }
                 plugins.insert(name, plugin.clone());
             }
-            let work = supervise(self.clone(), plugin.clone());
+            let work = supervise(self.clone(), plugin.clone(), messages);
             plugin.jobs.start("lines.plugin", Box::pin(work));
         }
         self.changed();

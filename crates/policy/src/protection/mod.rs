@@ -30,12 +30,13 @@ const REFERENCE_TOOLS: [&str; 8] = [
     "done",
 ];
 /// Tools that take every argument as data.
-const DATA_TOOLS: [&str; 7] = [
+const DATA_TOOLS: [&str; 8] = [
     "edit",
     "write",
     "apply_patch",
     "notebook_edit",
     "read",
+    "media_read",
     "glob",
     "grep",
 ];

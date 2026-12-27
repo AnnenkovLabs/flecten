@@ -8,10 +8,17 @@ use fl_base::{Abort, BoxFuture, Error, Result, abortable, task};
 use fl_proto::mcp::McpServerState as State;
 use tokio::sync::watch;
 use tokio::task::AbortHandle;
+use tokio::time::Instant;
 
 const BASE_DELAY: Duration = Duration::from_millis(250);
 const MAX_DELAY: Duration = Duration::from_secs(5);
-const MAX_ATTEMPTS: u32 = 5;
+/// Failures after which the next attempts are rare.
+const QUICK_ATTEMPTS: u32 = 5;
+/// Finds a server again after the network or the service was away for a while.
+const SLOW_DELAY: Duration = Duration::from_secs(60);
+/// A connection that ended sooner counts as one more failed attempt, so a server that crashes
+/// right after it started is not restarted over and over.
+const STABLE: Duration = Duration::from_secs(60);
 
 /// The health of a connection at one moment.
 #[derive(Debug, Clone)]
@@ -43,6 +50,8 @@ struct Status {
     now: HealthSnapshot,
     consecutive_failures: u32,
     connected_before: bool,
+    /// When the connection that works now was opened.
+    ready_since: Option<Instant>,
     timer: Option<AbortHandle>,
     /// The running attempt: its signal, and a channel that closes when it ends.
     running: Option<(Abort, watch::Receiver<()>)>,
@@ -61,6 +70,7 @@ impl McpHealth {
             now,
             consecutive_failures: 0,
             connected_before: false,
+            ready_since: None,
             timer: None,
             running: None,
             lost: None,
@@ -173,7 +183,7 @@ impl Inner {
         let lost = status.lost.take();
         let snapshot = match result.and_then(|()| lost.map_or(Ok(()), Err)) {
             Ok(()) => {
-                status.consecutive_failures = 0;
+                status.ready_since = Some(Instant::now());
                 status.connected_before = true;
                 status.now.failure = None;
                 status.now.state = State::Ready;
@@ -186,6 +196,10 @@ impl Inner {
     }
 
     fn fail(inner: &Arc<Self>, status: &mut Status, error: Error) -> HealthSnapshot {
+        let lasted = status.ready_since.take().map(|since| since.elapsed());
+        if lasted.is_some_and(|lasted| lasted >= STABLE) {
+            status.consecutive_failures = 0;
+        }
         status.consecutive_failures += 1;
         status.stop_timer();
         status.now.next_retry_at = None;
@@ -196,8 +210,12 @@ impl Inner {
         } else {
             State::Failed
         };
-        if retries && status.consecutive_failures < MAX_ATTEMPTS {
-            let delay = MAX_DELAY.min(BASE_DELAY * 2u32.pow(status.consecutive_failures - 1));
+        if retries {
+            let delay = if status.consecutive_failures < QUICK_ATTEMPTS {
+                MAX_DELAY.min(BASE_DELAY * 2u32.pow(status.consecutive_failures - 1))
+            } else {
+                SLOW_DELAY
+            };
             status.now.next_retry_at = Some(now_ms() + delay.as_millis() as i64);
             let weak = Arc::downgrade(inner);
             let timer = tokio::spawn(async move {
@@ -267,22 +285,46 @@ mod tests {
         assert!(health.reconnect().await.is_err());
     }
 
+    fn attempts(states: &Mutex<Vec<State>>) -> usize {
+        let states = states.lock().unwrap();
+        let starts = states.iter().filter(|state| **state == State::Connecting);
+        starts.count()
+    }
+
+    async fn pass(seconds: u64) {
+        tokio::time::sleep(Duration::from_secs(seconds)).await;
+    }
+
     #[tokio::test(start_paused = true)]
-    async fn gives_up_after_five_attempts_and_starts_anew_when_asked() {
+    async fn slows_down_after_five_attempts_and_starts_anew_when_asked() {
         let (health, states) = health(|_| Err(broken()), true);
-        let attempts = || {
-            let states = states.lock().unwrap();
-            states
-                .iter()
-                .filter(|state| **state == State::Connecting)
-                .count()
-        };
         health.reconnect().await.unwrap();
-        tokio::time::sleep(Duration::from_secs(600)).await;
-        assert_eq!(attempts(), 5);
+        pass(30).await;
+        assert_eq!(attempts(&states), 5);
+        pass(60).await;
+        assert_eq!(attempts(&states), 6);
         health.reconnect().await.unwrap();
-        tokio::time::sleep(Duration::from_secs(600)).await;
-        assert_eq!(attempts(), 10);
+        pass(30).await;
+        assert_eq!(attempts(&states), 11);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_connection_that_ends_at_once_counts_as_a_failure() {
+        let (health, states) = health(|_| Ok(()), true);
+        health.reconnect().await.unwrap();
+        for _ in 0..4 {
+            health.mark_degraded(broken());
+            pass(10).await;
+        }
+        assert_eq!(attempts(&states), 5);
+        health.mark_degraded(broken());
+        pass(30).await;
+        assert_eq!(attempts(&states), 5);
+        // The slow attempt connects, and this connection lasts.
+        pass(100).await;
+        health.mark_degraded(broken());
+        pass(1).await;
+        assert_eq!(attempts(&states), 7);
     }
 
     #[tokio::test(start_paused = true)]

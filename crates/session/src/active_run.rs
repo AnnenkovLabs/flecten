@@ -1,7 +1,7 @@
 //! The run in progress and what it spends.
 
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, OnceLock, PoisonError};
 
 use fl_base::{Abort, Error};
 use fl_events::event::UsagePurpose;
@@ -20,6 +20,8 @@ pub(crate) struct ActiveRun {
     pub controller: Abort,
     /// Ends the run after the work in progress.
     pub stop: Abort,
+    /// Stops the hooks of the end of the run; set once they run.
+    pub closing: OnceLock<Abort>,
     pub budget: SessionBudget,
     turns: AtomicU64,
     usage: Mutex<Usage>,
@@ -58,6 +60,7 @@ impl ActiveRun {
             summary_wake,
             controller,
             stop: Abort::new(),
+            closing: OnceLock::new(),
             budget,
             turns: AtomicU64::new(0),
             usage: Mutex::default(),

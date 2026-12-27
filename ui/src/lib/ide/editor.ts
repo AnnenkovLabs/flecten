@@ -87,7 +87,7 @@ const EXTENSIONS: Record<string, EditorLanguageInfo> = {
   sql: { id: "sql", label: "SQL" },
   graphql: { id: "graphql", label: "GraphQL" },
   gql: { id: "graphql", label: "GraphQL" },
-  proto: { id: "protobuf", label: "Protobuf" },
+  proto: { id: "proto", label: "Protobuf" },
   tf: { id: "hcl", label: "Terraform" },
   hcl: { id: "hcl", label: "HCL" },
   dart: { id: "dart", label: "Dart" },
@@ -235,6 +235,12 @@ export function detectEol(text: string): "CRLF" | "LF" {
   return text.includes("\r\n") ? "CRLF" : "LF";
 }
 
+/** Both kinds of line ending in one file: an editor can only write one of them. */
+export function hasMixedEol(text: string): boolean {
+  const parts = text.split("\r\n");
+  return parts.length > 1 && parts.some((part) => part.includes("\n"));
+}
+
 export function monacoEditorOptions(
   preferences: EditorPreferences,
   readOnly: boolean,
@@ -248,8 +254,8 @@ export function monacoEditorOptions(
     readOnly,
     domReadOnly: readOnly,
     tabSize: preferences.tabSize,
-    insertSpaces: true,
-    detectIndentation: false,
+    // Each model keeps the indentation of its file; `false` here would overwrite it.
+    detectIndentation: true,
     wordWrap: preferences.wrap ? "on" : "off",
     fontSize: preferences.fontSize,
     lineHeight,

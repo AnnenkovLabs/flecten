@@ -21,7 +21,8 @@ mod team;
 pub use builtin::builtin_subagent_specs;
 pub(crate) use builtin::spec;
 pub use definitions::{
-    MAX_SUBAGENT_DEFINITION_BYTES, generic_result_schema, load_subagent_definitions,
+    BrokenDefinition, Definitions, MAX_SUBAGENT_DEFINITION_BYTES, generic_result_schema,
+    load_subagent_definitions,
 };
 pub use factory::{CreateSubagentRuntimeOptions, SubagentRuntime, create_subagent_runtime};
 pub use inheritance::{ParentRun, inherit_by_children};

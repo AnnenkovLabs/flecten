@@ -17,7 +17,7 @@
   margin-left: 6px;
   padding: 0 6px;
   border-radius: calc(6px * var(--round));
-  background: rgba(240, 239, 237, 0.08);
+  background: color-mix(in srgb, var(--text) 8%, transparent);
   color: var(--text-2);
   font-size: 12px;
   font-weight: 500;

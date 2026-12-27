@@ -1,11 +1,12 @@
 //! What Twin is told when it wakes: what changed and where to look, never the work itself.
 
+use std::cmp::Reverse;
 use std::path::Path;
 
 use fl_base::markdown::markdown_data;
 use fl_base::{Result, utf16};
 use fl_proto_services::twin::{TwinArea, TwinDelegateInput, TwinEntry, TwinLayer};
-use fl_twin_data::area_index;
+use fl_twin_data::{area_index, words_of_entry_at};
 
 const MAX_MESSAGES: usize = 10_000;
 const MAX_RULES: usize = 8_000;
@@ -35,14 +36,18 @@ fn recent(messages: &[String]) -> Vec<&str> {
     kept
 }
 
-/// Rules about everything. They are the only text of the library that always goes along.
+/// Rules about everything, the newest first. They are the only text of the library that always
+/// goes along.
 fn everywhere(entries: &[TwinEntry]) -> String {
     let mut room = MAX_RULES;
     let mut rows = Vec::new();
-    for entry in entries.iter().map(|entry| &entry.candidate) {
-        if entry.area.is_some() || entry.layer != TwinLayer::Rule {
-            continue;
-        }
+    let mut left_out = 0;
+    let is_general = |entry: &&TwinEntry| {
+        entry.candidate.area.is_none() && entry.candidate.layer == TwinLayer::Rule
+    };
+    let mut rules: Vec<&TwinEntry> = entries.iter().filter(is_general).collect();
+    rules.sort_by_cached_key(|entry| Reverse(words_of_entry_at(entry)));
+    for entry in rules.into_iter().map(|entry| &entry.candidate) {
         let mut row = format!(
             "- `{}` {} ({})",
             entry.id, entry.content, entry.applies_when
@@ -54,7 +59,14 @@ fn everywhere(entries: &[TwinEntry]) -> String {
         if size <= room {
             rows.push(row);
             room -= size;
+        } else {
+            left_out += 1;
         }
+    }
+    if left_out > 0 {
+        rows.push(format!(
+            "- {left_out} older rule(s) did not fit here: read them in the library."
+        ));
     }
     rows.join("\n")
 }

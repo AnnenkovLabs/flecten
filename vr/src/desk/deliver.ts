@@ -18,6 +18,8 @@ interface Delivery {
   /** Ten squats; resolves when the round is over. */
   squat(): Promise<unknown>;
   refresh(): void;
+  /** The sentence did not go: give it back to the person, and say why. */
+  lost(text: string, why: string): void;
 }
 
 /** One sentence from the person, spoken or typed, goes where it was meant for. */
@@ -26,9 +28,11 @@ export function createDelivery(parts: Delivery) {
   const gate = createGate(parts.squat, send);
 
   function send(text: string, voiced: boolean): void {
-    void agent
-      .send(text, voiced)
-      .catch(() => caption.show(t("Could not connect to your computer.")));
+    void agent.send(text, voiced).catch(() => {
+      // Nothing to correct: it never got there.
+      slip.hide();
+      parts.lost(text, t("Could not connect to your computer."));
+    });
     refresh();
   }
 
@@ -39,23 +43,29 @@ export function createDelivery(parts: Delivery) {
         .then((ok) => (ok ? keyboard.close() : caption.show(t("That code did not work."))));
       return;
     }
-    const fixed = slip.picking ? slip.replace(text) : undefined;
+    const fix = slip.picking ? slip.replace(text) : undefined;
     const card = cards.current;
-    if (fixed === undefined && card?.kind === "question") {
+    if (!fix && card?.kind === "question") {
       slip.show(text);
-      void agent.answer(card.id, { text }).catch(() => {});
+      void agent
+        .answer(card.id, { text })
+        .catch(() => caption.show(t("Could not connect to your computer.")));
       return;
     }
-    if (fixed !== undefined && gate.held !== undefined) {
-      gate.replace(fixed);
+    if (fix && gate.held !== undefined) {
+      gate.replace(fix.text);
       return;
     }
-    if (fixed === undefined) slip.show(text);
+    if (fix) {
+      // The first sentence has gone already: say what was wrong in it, not the whole request again.
+      send(t('I said "{was}" by mistake, I meant "{now}".', fix), voiced);
+      return;
+    }
+    slip.show(text);
     const wait =
-      gate.held !== undefined ||
-      (fixed === undefined && now.phase === "idle" && !parts.playing() && squats.get());
+      gate.held !== undefined || (now.phase === "idle" && !parts.playing() && squats.get());
     if (!wait) {
-      send(fixed ?? text, voiced);
+      send(text, voiced);
       return;
     }
     gate.add(text, voiced);

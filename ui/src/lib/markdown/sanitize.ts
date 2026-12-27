@@ -19,13 +19,13 @@ const BLOCKED_CONTENT = new Set(
   ),
 );
 const SAFE_SCHEME = /^(?:https?:|mailto:|tel:)/i;
-const IMAGE_SCHEME = /^https?:/i;
+const IMAGE_SCHEME = /^(?:https?|flecten-media):/i;
 const EXPLICIT_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
 const FILE_LINE_REF =
   /^(?!javascript:|vbscript:|data:|blob:|file:)[^:/\s?#]+\.[a-z0-9_-]+:\d+(?:[:-]\d+|,\d+)*$/i;
 const DATA_IMAGE = /^data:image\/(?:png|jpe?g|gif|webp|avif);base64,[a-z0-9+/=]*$/i;
 const ALLOWED_URI_REGEXP =
-  /^(?:(?:https?|mailto|tel|flecten):|[^a-z]|[a-z+.-]+(?:[^a-z+.\-:]|$)|(?!javascript:|vbscript:|data:|blob:|file:)[^:/\s?#]+\.[a-z0-9_-]+:\d+(?:[:-]\d+|,\d+)*$)/i;
+  /^(?:(?:https?|mailto|tel|flecten|flecten-media):|[^a-z]|[a-z+.-]+(?:[^a-z+.\-:]|$)|(?!javascript:|vbscript:|data:|blob:|file:)[^:/\s?#]+\.[a-z0-9_-]+:\d+(?:[:-]\d+|,\d+)*$)/i;
 const NAMED_ENTITIES = new Map([
   ["amp", "&"],
   ["apos", "'"],
@@ -58,11 +58,13 @@ function stripControls(value: string): string {
 
 export function isSafeUrl(raw: string, kind: "link" | "image" = "link"): string | null {
   const value = raw.trim();
-  if (!value || value.length > 2048) return null;
+  if (!value) return null;
   const compact = stripControls(decodeEntities(value));
+  // An embedded picture is its own content, so the limit of an address does not apply to it.
   if (/^data:/i.test(compact)) {
     return kind === "image" && DATA_IMAGE.test(compact) ? value : null;
   }
+  if (value.length > 2048) return null;
   if (kind === "link" && FILE_LINE_REF.test(compact)) return value;
   if (kind === "link" && /^flecten:/i.test(compact)) {
     return parseSummaryDestination(compact) !== null ? value : null;
@@ -124,6 +126,11 @@ export type SummaryContentMessage = {
   version: 1;
   kind: "content";
 };
+export type SummaryTouchedMessage = {
+  type: "flecten-summary";
+  version: 1;
+  kind: "touched";
+};
 export type SummaryFindRectMessage = {
   type: "flecten-summary";
   version: 1;
@@ -136,6 +143,7 @@ export type SummaryMessage =
   | SummaryActionMessage
   | SummaryReadyMessage
   | SummaryContentMessage
+  | SummaryTouchedMessage
   | SummaryFindRectMessage;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -144,7 +152,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 export function parseSummaryMessage(data: unknown): SummaryMessage | null {
   if (!isRecord(data) || data.type !== "flecten-summary" || data.version !== 1) return null;
-  if (data.kind === "ready" || data.kind === "content") {
+  if (data.kind === "ready" || data.kind === "content" || data.kind === "touched") {
     return { type: "flecten-summary", version: 1, kind: data.kind };
   }
   if (data.kind === "find-rect") {

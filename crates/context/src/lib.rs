@@ -16,7 +16,8 @@ mod prune;
 
 pub use compactor::{compact_messages, page_start_index};
 pub use history::{
-    append_stamp, apply_context_rewind, last_effort, tool_content, tool_message, wrap_untrusted,
+    append_stamp, apply_context_rewind, last_effort, summarized_memory, tool_content, tool_message,
+    wrap_untrusted,
 };
 pub use instructions::{
     InstructionBundle, InstructionConflict, InstructionKind, InstructionLocations,

@@ -4,6 +4,7 @@ mod body;
 mod calls;
 mod input;
 mod stream;
+mod video;
 
 use std::sync::Arc;
 

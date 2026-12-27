@@ -9,7 +9,7 @@ pub fn media_tokens(part: &ImagePart) -> u64 {
     match part.estimated_tokens {
         Some(tokens) => tokens,
         None if part.media_type == "application/pdf" => length.div_ceil(4).max(4096),
-        None if part.media_type.starts_with("audio/") => length.div_ceil(512).max(1024),
+        None if part.media_type.starts_with("audio/") => (length * 3).div_ceil(1600).max(1),
         None => 1024,
     }
 }
@@ -102,8 +102,8 @@ pub fn estimate_media(bytes: &[u8], media_type: &str) -> u64 {
     if media_type.starts_with("audio/") {
         // ponytail: other containers reserve as if they had 32 kbps, until a reader for them exists.
         return match audio::duration(bytes, media_type) {
-            Some(seconds) => (seconds * 32.0).ceil() as u64,
-            None => length.div_ceil(125).max(1024),
+            Some(seconds) => (seconds * 10.0).ceil() as u64,
+            None => length.div_ceil(400).max(1),
         };
     }
     match image_dimensions(bytes, media_type) {
@@ -114,4 +114,23 @@ pub fn estimate_media(bytes: &[u8], media_type: &str) -> u64 {
         }
         _ => 2048,
     }
+}
+
+pub fn recording_type(path: &std::path::Path) -> Option<&'static str> {
+    Some(
+        match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
+            "mp4" | "m4v" => "video/mp4",
+            "mov" => "video/quicktime",
+            "webm" => "video/webm",
+            "mkv" => "video/x-matroska",
+            "avi" => "video/x-msvideo",
+            "mp3" => "audio/mpeg",
+            "wav" => "audio/wav",
+            "flac" => "audio/flac",
+            "ogg" | "opus" | "oga" => "audio/ogg",
+            "m4a" => "audio/mp4",
+            "aac" => "audio/aac",
+            _ => return None,
+        },
+    )
 }

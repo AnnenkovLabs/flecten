@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 
+use fl_base::foreign_git::{check_git_trust, untrusted_git_variables};
 use fl_base::{Code, codes, process, strings};
 use tokio::io::AsyncReadExt;
 use tokio::process::{Child, Command};
@@ -72,11 +73,16 @@ pub(super) async fn execute(
         result.stopped = Some(codes::CANCELLED);
         return result;
     }
+    // `gh` runs git too.
+    if let Err(error) = check_git_trust() {
+        return failed(error.message, false);
+    }
     let mut command = Command::new(&binary);
     command
         .args(args)
         .current_dir(cwd)
         .envs(DEFAULT_ENV)
+        .envs(untrusted_git_variables(&|name| std::env::var_os(name)))
         .envs(options.env.iter().map(|(key, value)| (key, value)))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

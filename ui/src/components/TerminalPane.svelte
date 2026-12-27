@@ -222,7 +222,7 @@
   }
 
   .term-btn:hover:not(:disabled) {
-    background: rgba(240, 239, 237, 0.06);
+    background: color-mix(in srgb, var(--text) 6%, transparent);
     color: var(--text-2);
   }
 
@@ -317,7 +317,7 @@
     border-radius: calc(8px * var(--round));
     background: var(--raised);
     box-shadow:
-      0 0 0 1px rgba(240, 239, 237, 0.1),
+      0 0 0 1px color-mix(in srgb, var(--text) 10%, transparent),
       0 8px 24px rgba(0, 0, 0, 0.35);
     color: var(--text-2);
     font-size: 12px;

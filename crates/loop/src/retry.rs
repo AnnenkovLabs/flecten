@@ -12,7 +12,7 @@ use fl_agent_context::{
 use fl_base::error::LimitKind;
 use fl_base::{Abort, Error, Result, time};
 use fl_events::EventKind;
-use fl_events::event::RetryFailureKind;
+use fl_events::event::{MessageFinished, RetryFailureKind};
 use fl_prompt::goal::{
     CompactStage, FailureFacts, RetryDecision, RetryFailure, RetryPolicy, classify_facts,
 };
@@ -122,8 +122,31 @@ impl Asking<'_> {
     }
 
     /// The next answer of the model, after as many attempts as the rules allow.
-    pub async fn answer(self) -> Result<Asked> {
-        let base = &self.options.base;
+    pub async fn answer(mut self) -> Result<Asked> {
+        let asked = self.attempts().await;
+        if !matches!(asked, Ok(Asked::Answer(_))) {
+            self.keep_partial();
+        }
+        asked
+    }
+
+    /// An answer that ends here stays on screen, so it stays in the chat as well.
+    fn keep_partial(&mut self) {
+        let Some(partial) = self.progress.partial.take() else {
+            return;
+        };
+        self.options.history.push(partial.message.clone().into());
+        self.emit(EventKind::MessageFinished(Box::new(MessageFinished {
+            text: partial.message.content,
+            reasoning: partial.message.reasoning,
+            display: partial.display,
+            ..MessageFinished::default()
+        })));
+    }
+
+    async fn attempts(&mut self) -> Result<Asked> {
+        let options = self.options;
+        let base = &options.base;
         let signal = match &base.stop_signal {
             Some(stop) => Abort::any(&[base.signal.clone(), stop.clone()]),
             None => base.signal.clone(),
@@ -183,7 +206,8 @@ impl Asking<'_> {
     }
 
     /// Clears a part of an answer that is on screen already.
-    fn reset(&self, reason: &str) {
+    fn reset(&mut self, reason: &str) {
+        self.progress.partial = None;
         if self.progress.has_shown {
             self.emit(EventKind::MessageReset {
                 reason: reason.to_owned(),
@@ -218,7 +242,7 @@ impl Asking<'_> {
         Ok(())
     }
 
-    async fn wait(&self, error: Error, attempts: &mut Attempts, signal: &Abort) -> Result<()> {
+    async fn wait(&mut self, error: Error, attempts: &mut Attempts, signal: &Abort) -> Result<()> {
         let Some(policy) = self.policy else {
             return Err(error);
         };

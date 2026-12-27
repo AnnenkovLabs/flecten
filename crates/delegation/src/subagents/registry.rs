@@ -8,10 +8,14 @@ use fl_base::{Error, Result};
 use fl_events::subagent::SubagentSpec;
 use indexmap::IndexMap;
 
+use super::definitions::BrokenDefinition;
+
 /// Kinds by id, in the order they were added.
 #[derive(Debug, Clone, Default)]
 pub struct SubagentRegistry {
     specs: IndexMap<String, Arc<SubagentSpec>>,
+    /// The files that define no kind.
+    pub broken: Vec<BrokenDefinition>,
 }
 
 impl SubagentRegistry {

@@ -150,6 +150,7 @@ fn start(run: &CommandRun, scope: &ProcessScope) -> Result<Child> {
         .current_dir(&run.cwd)
         .env_clear()
         .envs(&run.environment)
+        .envs(line.script_variable())
         .env(name, token)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

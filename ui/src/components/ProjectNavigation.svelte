@@ -122,7 +122,7 @@
 </script>
 
 {#if themeState.current === "flexure" && !phone.current}
-  <FlexureSidebar {...navigation} {mode} {onModeChange} {onToggle} opening={run.openingTask} />
+  <FlexureSidebar {...navigation} {mode} {onModeChange} {onToggle} opening={run.openingTask} openFile={run.ide.activePath ?? undefined} />
 {:else}
   <Sidebar {...navigation} />
 {/if}

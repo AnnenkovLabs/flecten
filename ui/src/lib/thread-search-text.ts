@@ -52,7 +52,7 @@ function decodeEntity(entity: string): string {
   return NAMED_ENTITIES[entity.toLowerCase()] ?? `&${entity};`;
 }
 
-function decodeHtmlEntities(text: string): string {
+export function decodeHtmlEntities(text: string): string {
   let out = "";
   let cursor = 0;
   while (cursor < text.length) {

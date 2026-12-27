@@ -30,8 +30,9 @@
       />
       <span class="st-switch-track" aria-hidden="true"></span>
     </label>
-  {:else}
-    <button class="st-btn product-action" type="button" disabled={manager.locked} onclick={() => { manager.selected = entry; void manager.marketplace({ action: "install", source: entry.source, name: entry.name, revision: entry.revision }); }}>{manager.busy ? t("Installing…") : t("Install module")}</button>
+  {/if}
+  {#if !manager.isCurrent(entry)}
+    <button class="st-btn product-action" type="button" disabled={manager.locked || manager.installing} onclick={() => { manager.selected = entry; void manager.marketplace({ action: "install", source: entry.source, name: entry.name, revision: entry.revision }); }}>{manager.installing ? t("Installing…") : manager.installed(entry) ? t("Update") : t("Install module")}</button>
   {/if}
 </article>
 

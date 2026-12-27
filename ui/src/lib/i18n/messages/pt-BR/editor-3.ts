@@ -98,4 +98,15 @@ export default {
   Table: "Tabela",
   Preview: "Pré-visualização",
   Code: "Código",
+  Compare: "Comparar",
+  "On disk on the left, your text on the right.":
+    "À esquerda a versão do disco, à direita o seu texto.",
+  "Keep my version": "Manter minha versão",
+  "Close comparison": "Fechar comparação",
+  "Unsaved changes restored: {0}": ["Alterações não salvas restauradas: ", 0],
+  "Only the first part of this diff is shown.": "Apenas a primeira parte deste diff é mostrada.",
+  "Not all changes are listed.": "Nem todas as alterações estão listadas.",
+  "Left unchanged:": "Sem alteração:",
+  "Mixed line endings. Saving will write them all as CRLF.":
+    "Fins de linha misturados. Ao salvar, todos serão CRLF.",
 } as const;

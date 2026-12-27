@@ -7,24 +7,19 @@ use fl_base::markdown::markdown_data;
 use super::AttachmentOptions;
 
 pub(super) fn media_type(path: &Path) -> Option<&'static str> {
-    Some(
-        match crate::scan::extension(&path.to_string_lossy())?.as_str() {
-            "png" => "image/png",
-            "jpg" | "jpeg" => "image/jpeg",
-            "webp" => "image/webp",
-            "gif" => "image/gif",
-            "avif" => "image/avif",
-            "pdf" => "application/pdf",
-            "mp3" => "audio/mpeg",
-            "wav" => "audio/wav",
-            "flac" => "audio/flac",
-            "ogg" => "audio/ogg",
-            "m4a" => "audio/mp4",
-            "aac" => "audio/aac",
-            "webm" => "audio/webm",
-            _ => return None,
-        },
-    )
+    fl_events::media::recording_type(path).or_else(|| {
+        Some(
+            match crate::scan::extension(&path.to_string_lossy())?.as_str() {
+                "png" => "image/png",
+                "jpg" | "jpeg" => "image/jpeg",
+                "webp" => "image/webp",
+                "gif" => "image/gif",
+                "avif" => "image/avif",
+                "pdf" => "application/pdf",
+                _ => return None,
+            },
+        )
+    })
 }
 
 pub(super) fn accepts(options: &AttachmentOptions, media: &str) -> bool {
@@ -38,7 +33,11 @@ pub(super) fn accepts(options: &AttachmentOptions, media: &str) -> bool {
         return has("pdf");
     }
     if media.starts_with("audio/") {
-        return has("audio");
+        return has("audio")
+            && options
+                .audio_types
+                .as_ref()
+                .is_none_or(|types| types.iter().any(|t| t == media));
     }
     options.modalities.as_ref().is_none_or(Vec::is_empty) || has("image")
 }

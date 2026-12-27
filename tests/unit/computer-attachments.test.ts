@@ -135,7 +135,7 @@ describe("computer files", () => {
     );
 
     const result = await describeDroppedFiles([new File([], "yes.txt"), new File([], "no.txt")]);
-    expect(result).toMatchObject({ accepted: [{ path: "/there/yes.txt" }], missing: 0, unsent: 1 });
+    expect(result).toMatchObject({ accepted: [{ path: "/there/yes.txt" }, undefined], unsent: 1 });
     expect(notices).toEqual(["Not attached: no.txt (could not be sent: disk is full)"]);
   });
 

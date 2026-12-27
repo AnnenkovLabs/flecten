@@ -9,11 +9,11 @@ use fl_base::{Abort, Result, utf16};
 use fl_proto_services::twin::TwinSourceId;
 
 use crate::files::{file_name, matching_files, regular_text};
-use crate::sources::{SourceMessage, safe, session_key};
+use crate::sources::{SourceMessage, clip_words, safe, session_key};
 
 const MAX_ITEM_CHARS: usize = 16_000;
 
-/// One memory item, unless it is empty, too long or carries a secret.
+/// One memory item without its secrets, unless it is empty.
 pub(crate) fn memory_message(
     source: TwinSourceId,
     session: &str,
@@ -21,16 +21,16 @@ pub(crate) fn memory_message(
     text: &str,
     secrets: &[String],
 ) -> Option<SourceMessage> {
-    let text = trim(text);
-    if text.is_empty() || utf16::len(text) > MAX_ITEM_CHARS || safe(text, secrets) != text {
+    let text = clip_words(trim(&safe(text, secrets)));
+    if text.is_empty() {
         return None;
     }
     Some(SourceMessage::new(
         source,
         session_key(session),
         reference,
-        text.to_owned(),
-        text,
+        text.clone(),
+        &text,
     ))
 }
 

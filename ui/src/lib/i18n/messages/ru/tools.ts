@@ -65,7 +65,7 @@ export default {
   Failed: "Ошибка",
   "Matches: {0}": ["Совпадений: ", 0],
   "Assigned task": "Порученное задание",
-  Background: "Контекст задания",
+  "Task background": "Контекст задания",
   "Subagent report": "Отчёт субагента",
   "Review passed": "Проверка пройдена",
   "Changes requested": "Нужны исправления",

@@ -18,21 +18,24 @@ use futures_util::future::join_all;
 
 use super::service::{Core, stopped};
 use super::{HOUR, first_line};
-use crate::chats::{changed_files, file_list, sandbox_of};
+use crate::chats::{changed_files, file_list, sandbox_of, sessions_of};
 
 const NOTE_SOURCE: &str = "flecten:alongside";
 
 /// Files the chat changed since `since`; a sandbox only knows its whole diff.
-async fn recent_files(cwd: &Path, chat: &str, since: i64) -> Result<Vec<String>> {
+async fn recent_files(
+    cwd: &Path,
+    chat: &str,
+    events: &[TimedEvent],
+    since: i64,
+) -> Result<Vec<String>> {
     if sandbox_of(cwd, chat).is_some() {
-        return changed_files(cwd, chat).await;
+        return changed_files(cwd, chat, events).await;
     }
-    let worker = format!("{chat}_worker");
+    let sessions = sessions_of(chat, events);
     let mut files = BTreeSet::new();
     for entry in CheckpointStore::new(cwd, None).list().await? {
-        let own = entry
-            .session_id
-            .is_some_and(|session| session == chat || session == worker);
+        let own = entry.session_id.is_some_and(|id| sessions.contains(&id));
         if !own || parse_iso(&entry.created_at).is_none_or(|at| at < since) {
             continue;
         }
@@ -87,11 +90,8 @@ struct Colleague {
 impl Core {
     async fn describe(&self, chat: &SessionSummary) -> Result<Colleague> {
         let cwd = &self.deps.cwd;
-        let (events, files) = tokio::join!(
-            self.deps.logs.read(&chat.id),
-            recent_files(cwd, &chat.id, now_ms() - HOUR)
-        );
-        let events = events?;
+        let events = self.deps.logs.read(&chat.id).await?;
+        let files = recent_files(cwd, &chat.id, &events, now_ms() - HOUR).await;
         Ok(Colleague {
             files: files.unwrap_or_default(),
             sandbox: sandbox_of(cwd, &chat.id),
@@ -137,7 +137,10 @@ impl Core {
             let none = "No other chat of this project was active in the last hour.";
             return Ok(ToolResult::ok(none.to_owned()));
         }
-        let own_files = changed_files(&self.deps.cwd, own).await.unwrap_or_default();
+        let journal = self.deps.logs.read(own).await?;
+        let own_files = changed_files(&self.deps.cwd, own, &journal)
+            .await
+            .unwrap_or_default();
         let mut sections = vec![format!("# Chats working alongside ({})", found.len())];
         for chat in &found {
             signal.check()?;

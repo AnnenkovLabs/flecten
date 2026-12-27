@@ -177,7 +177,7 @@ async function handleSessionMedia(method, url, getWorkspaceRoot) {
  * Streams validated workspace media (images, SVG, PDF, video, audio) with HTTP Range support
  * so the IDE can play videos, render PDFs natively, and zoom photos without IPC base64 overhead.
  */
-export async function handleWorkspaceMedia(request, getWorkspaceRoot) {
+export async function handleWorkspaceMedia(request, getWorkspaceRoot, personalRoot) {
   const method = request.method.toUpperCase();
   if (method !== "GET" && method !== "HEAD") {
     return new Response("Method not allowed", { status: 405 });
@@ -195,17 +195,20 @@ export async function handleWorkspaceMedia(request, getWorkspaceRoot) {
   }
 
   const cwd = typeof getWorkspaceRoot === "function" ? getWorkspaceRoot() : getWorkspaceRoot;
-  if (!cwd) return new Response("Not found", { status: 404 });
+  // The personal Atlas lies outside every workspace, and only its pictures go out.
+  const personal = personalRoot ? await realpath(personalRoot).catch(() => null) : null;
+  if (!cwd && !personal) return new Response("Not found", { status: 404 });
 
   let root;
   let target;
   try {
-    root = await realpath(cwd);
-    target = await realpath(resolve(root, requestedPath));
+    root = cwd ? await realpath(cwd) : null;
+    target = await realpath(resolve(root ?? personal, requestedPath));
   } catch {
     return new Response("Not found", { status: 404 });
   }
-  if (!isInsideRoot(root, target) || isProtected(root, target)) {
+  const own = !root || !isInsideRoot(root, target) || isProtected(root, target);
+  if (own && !(personal && isInsideRoot(personal, target))) {
     return new Response("Forbidden", { status: 403 });
   }
 
@@ -221,7 +224,7 @@ export async function handleWorkspaceMedia(request, getWorkspaceRoot) {
 
   const ext = extname(target).toLowerCase();
   const mime = MEDIA_MIME[ext] ?? (await detectFallbackMime(target));
-  if (!mime) {
+  if (!mime || (own && !mime.startsWith("image/"))) {
     return new Response("Unsupported media type", { status: 415 });
   }
 

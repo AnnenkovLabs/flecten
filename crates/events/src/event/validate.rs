@@ -86,7 +86,12 @@ impl Validate for EventKind {
 impl Validate for SessionStarted {
     fn validate(&mut self, path: &str) -> Result<(), Issue> {
         check_time(self.time.as_ref(), path)?;
-        check_attachments(self.attachments.as_deref(), path, "attachments")?;
+        check_attachments(
+            self.attachments.as_deref(),
+            path,
+            "attachments",
+            crate::attachment::MAX_ATTACHMENT_FILES,
+        )?;
         self.attachment_snapshot
             .validate(&join(path, "attachmentSnapshot"))?;
         check_context_references(
@@ -101,7 +106,12 @@ impl Validate for SessionStarted {
 impl Validate for SteerApplied {
     fn validate(&mut self, path: &str) -> Result<(), Issue> {
         check_time(self.time.as_ref(), path)?;
-        check_attachments(self.attachments.as_deref(), path, "attachments")?;
+        check_attachments(
+            self.attachments.as_deref(),
+            path,
+            "attachments",
+            crate::attachment::MAX_ATTACHMENT_FILES,
+        )?;
         self.attachment_snapshot
             .validate(&join(path, "attachmentSnapshot"))?;
         check_context_references(
@@ -120,7 +130,16 @@ impl Validate for NoticeApplied {
         if let Some(references) = &mut self.skill_references {
             check_skill_references(references, &join(path, "skillReferences"))?;
         }
-        check_attachments(self.attachments.as_deref(), path, "attachments")?;
+        check_attachments(
+            self.attachments.as_deref(),
+            path,
+            "attachments",
+            if self.media_of.is_some() {
+                crate::attachment::MAX_VIDEO_FILES
+            } else {
+                crate::attachment::MAX_TOOL_FILES
+            },
+        )?;
         self.attachment_snapshot
             .validate(&join(path, "attachmentSnapshot"))
     }

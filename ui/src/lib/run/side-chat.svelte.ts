@@ -74,6 +74,7 @@ export class SideChat implements ModelHost {
     this.task = new TaskCommands(this.view, this.sessionId);
     this.checkpoints = new Checkpoints({
       sessionId: this.sessionId,
+      subagentSessions: () => this.view.subagents.sessions,
       ready: () => this.run.connection === "ready" && !this.opening.id,
       onRestored: () => {
         this.view.thread.clearFiles();

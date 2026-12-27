@@ -13,6 +13,12 @@ use crate::support::split_lines;
 /// Larger files are left out of a backtracking search, which holds them in memory.
 const MAX_BACKTRACKING_BYTES: u64 = 1024 * 1024;
 
+/// Whether `pattern` leaves the file out for its size, which the answer has to say.
+pub(super) fn left_out(pattern: &Pattern, path: &Path) -> bool {
+    matches!(pattern, Pattern::Backtracking(_))
+        && std::fs::metadata(path).is_ok_and(|info| info.len() > MAX_BACKTRACKING_BYTES)
+}
+
 /// One match or context line, or the lines of one match across line breaks.
 pub(super) struct Record {
     pub line: usize,

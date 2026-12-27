@@ -9,7 +9,9 @@ use fl_proto_services::review_run::{
 };
 
 use crate::scope::refs::{is_git_repo, resolve_preset};
-use crate::scope::{change_stats, classify_path_skip, git_line, list_project_files};
+use crate::scope::{
+    change_stats, classify_path_skip, git_line, list_project_files, repository_refusal,
+};
 use crate::sessions::SessionFactsReader;
 
 const SESSIONS_SHOWN: usize = 6;
@@ -38,7 +40,14 @@ async fn preset_info(
             preset.detail = unavailable.detail;
         }
         Ok(range) => {
-            let stats = change_stats(cwd, &range, signal).await;
+            let stats = match change_stats(cwd, &range, signal).await {
+                Ok(stats) => stats,
+                Err(words) => {
+                    preset.issue = Some(ReviewPresetIssue::GitFailed);
+                    preset.detail = Some(words);
+                    return preset;
+                }
+            };
             preset.issue = (stats.files == 0).then_some(ReviewPresetIssue::Empty);
             preset.files = stats.files;
             preset.additions = stats.additions;
@@ -68,12 +77,17 @@ pub(crate) async fn build_overview(
             .iter()
             .map(|kind| preset_info(cwd, *kind, repo, &signal)),
     );
-    let (branch, presets, sessions, files) = tokio::join!(
+    let (branch, presets, sessions, files, refusal) = tokio::join!(
         branch,
         presets,
         reader.recent(SESSIONS_SHOWN),
-        list_project_files(cwd)
+        list_project_files(cwd),
+        repository_refusal(cwd, &signal)
     );
+    let failed = presets
+        .iter()
+        .find(|preset| preset.issue == Some(ReviewPresetIssue::GitFailed));
+    let git_error = refusal.or_else(|| failed.and_then(|preset| preset.detail.clone()));
     let sessions = sessions
         .into_iter()
         .map(|item| ReviewSessionRef {
@@ -84,6 +98,7 @@ pub(crate) async fn build_overview(
         })
         .collect();
     let project_files = files?
+        .0
         .iter()
         .filter(|path| classify_path_skip(path).is_none())
         .count() as u64;
@@ -94,6 +109,8 @@ pub(crate) async fn build_overview(
         sessions,
         project_files,
         rules: cwd.join("REVIEW.md").exists(),
+        git_error,
+        dismissals: Vec::new(),
         active_run_id,
     })
 }

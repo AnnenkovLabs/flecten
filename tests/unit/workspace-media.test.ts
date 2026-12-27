@@ -14,6 +14,24 @@ async function withWorkspace(fn: (cwd: string) => Promise<void>): Promise<void> 
 }
 
 describe("handleWorkspaceMedia", () => {
+  test("serves only the pictures of the personal Atlas from beyond the workspace", async () => {
+    await withWorkspace(async (cwd) => {
+      await withWorkspace(async (atlas) => {
+        await writeFile(join(atlas, "a.png"), new Uint8Array([0x89, 0x50, 0x4e, 0x47]));
+        await writeFile(join(atlas, "a.pdf"), "%PDF-1.7");
+        const get = (name: string, personal?: string) =>
+          handleWorkspaceMedia(
+            new Request(`flecten-media://workspace?path=${encodeURIComponent(join(atlas, name))}`),
+            cwd,
+            personal,
+          );
+        expect((await get("a.png", atlas)).status).toBe(200);
+        expect((await get("a.pdf", atlas)).status).toBe(415);
+        expect((await get("a.png")).status).toBe(403);
+      });
+    });
+  });
+
   test("serves images, PDFs, sandboxed SVGs, and byte-range video streams", async () => {
     await withWorkspace(async (cwd) => {
       await writeFile(join(cwd, "photo.png"), new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4]));

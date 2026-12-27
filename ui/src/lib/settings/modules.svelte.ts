@@ -30,6 +30,8 @@ export class ModulesSettingsStore {
   category = $state("all");
   selected = $state<MarketplaceEntry | null>(null);
   busy = $state(false);
+  /** A download from a catalog runs; installed modules can be changed meanwhile. */
+  installing = $state(false);
   loading = $state(true);
   error = $state("");
   notice = $state("");
@@ -54,6 +56,11 @@ export class ModulesSettingsStore {
     return this.snapshot.modules.find((module) => module.name === entry.name);
   }
 
+  /** Whether the project has the version that the catalog offers. */
+  isCurrent(entry: MarketplaceEntry): boolean {
+    return this.installed(entry)?.version === entry.version;
+  }
+
   async load(): Promise<void> {
     this.loading = true;
     await this.marketplace({ action: "list" });
@@ -70,8 +77,10 @@ export class ModulesSettingsStore {
     }
   }
   async marketplace(input: MarketplaceAction): Promise<void> {
-    if (this.busy) return;
-    this.busy = true;
+    const install = input.action === "install";
+    if (this.busy || (install && this.installing)) return;
+    if (install) this.installing = true;
+    else this.busy = true;
     this.error = "";
     this.notice = "";
     try {
@@ -92,7 +101,8 @@ export class ModulesSettingsStore {
     } catch (cause) {
       this.error = cause instanceof Error ? cause.message : String(cause);
     } finally {
-      this.busy = false;
+      if (install) this.installing = false;
+      else this.busy = false;
     }
   }
   async change(input: ModuleChange): Promise<boolean> {

@@ -216,7 +216,8 @@ export function githubUpdateProvider(publicKey, apiRoot = API_ROOT, fetcher = fe
     #etagCache = new Map();
 
     constructor(options, updater, runtimeOptions) {
-      super(runtimeOptions);
+      // The storage behind a release asset answers one range per request.
+      super({ ...runtimeOptions, isUseMultipleRangeRequest: false });
       if (!isGithubName(options.owner) || !isGithubName(options.repo)) {
         throw new Error("GitHub update source needs a valid owner and repository.");
       }

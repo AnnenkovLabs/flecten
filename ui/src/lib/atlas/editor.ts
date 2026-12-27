@@ -20,6 +20,8 @@ interface Options extends PreviewHost, SlashHost {
   link: () => void;
   /** Every update, for overlays placed over the text. */
   updated: () => void;
+  /** Keeps a pasted or dropped picture and gives its address from the page. */
+  picture?: ((file: File) => Promise<string | undefined>) | undefined;
 }
 
 export function editor(parent: HTMLElement, options: Options) {
@@ -48,6 +50,24 @@ export function editor(parent: HTMLElement, options: Options) {
     };
   });
 
+  /** False when there is no picture to take: the text is pasted or moved as usual. */
+  const pictures = (event: Event, data: DataTransfer | null, at?: number) => {
+    const files = [...(data?.files ?? [])].filter((file) => file.type.startsWith("image/"));
+    const picture = options.picture;
+    // A table copied from a spreadsheet brings both its text and a picture of it.
+    if (!picture || !files.length || data?.getData("text/plain")) return false;
+    event.preventDefault();
+    if (at !== undefined) view.dispatch({ selection: { anchor: at } });
+    void (async () => {
+      for (const file of files) {
+        const name = await picture(file);
+        if (name)
+          view.dispatch({ ...view.state.replaceSelection(`![](${name})`), userEvent: "input" });
+      }
+    })();
+    return true;
+  };
+
   const view: EditorView = new EditorView({
     parent,
     state: EditorState.create({
@@ -64,6 +84,13 @@ export function editor(parent: HTMLElement, options: Options) {
         keymap.of([...defaultKeymap, ...historyKeymap]),
         ...(options.placeholder ? [placeholder(options.placeholder)] : []),
         EditorView.domEventHandlers({
+          paste: (event) => pictures(event, event.clipboardData),
+          drop: (event, view) =>
+            pictures(
+              event,
+              event.dataTransfer,
+              view.posAtCoords({ x: event.clientX, y: event.clientY }) ?? undefined,
+            ),
           mousedown(event, view) {
             const target =
               event.target instanceof Element

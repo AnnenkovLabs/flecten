@@ -157,6 +157,7 @@ while True:
         json.dump({"pid": os.getpid(), "args": args[1:], "audio": list(audio), "answers": answers, "backends": backends}, out)
     os.replace(log + ".tmp", log)
     if audio[0] == 0: time.sleep(30)
+    if audio[0] == 7 and not backends: time.sleep(30)
     if audio[0] == 9 and not backends: sys.exit(1)
     print("driver noise")
     print(json.dumps({"text": "Локальная диктовка."}), flush=True)
@@ -271,6 +272,19 @@ async fn the_local_engine_names_what_is_missing_keeps_one_model_and_cancels() {
         .transcribe(recording("audio/wav", "CQ=="))
         .await
         .unwrap();
+    assert_eq!(started()["backends"], "cpu");
+    // Neither does a card whose driver hangs, long before the whole recording's limit.
+    std::fs::remove_file(&log).unwrap();
+    let running = service.clone();
+    let hung =
+        tokio::spawn(async move { running.transcribe(recording("audio/wav", "Bw==")).await });
+    while !log.exists() {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    tokio::time::pause();
+    tokio::time::advance(Duration::from_secs(90)).await;
+    tokio::time::resume();
+    hung.await.unwrap().unwrap();
     assert_eq!(started()["backends"], "cpu");
 
     std::fs::remove_file(&log).unwrap();

@@ -37,7 +37,8 @@ async function fixture() {
   for (const [channel, targets] of Object.entries(channels)) {
     const files = [];
     for (const target of targets) {
-      const url = `Flecten-0.1.2-${target}`;
+      // The AppImage carries no version in its name, see electron-builder.yml.
+      const url = target.endsWith("AppImage") ? `Flecten-${target}` : `Flecten-0.1.2-${target}`;
       const bytes = Buffer.from(`installer ${target}`);
       await writeFile(join(directory, url), bytes);
       files.push({
@@ -108,7 +109,7 @@ test("a prepared, signed candidate is promoted with exactly the original bytes",
 test("missing, extra, modified and linked files cannot pass promotion", async () => {
   const { directory, publicKey } = await fixture();
   await createCandidate(directory, provenance, publicKey);
-  const installer = join(directory, "Flecten-0.1.2-linux-x86_64.AppImage");
+  const installer = join(directory, "Flecten-linux-x86_64.AppImage");
   const original = await readFile(installer);
   await writeFile(installer, "changed installer");
   await expect(verifyCandidate(directory, provenance, publicKey)).rejects.toThrow(

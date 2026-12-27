@@ -5,6 +5,7 @@ pub mod assets;
 pub mod encoding;
 pub mod env;
 pub mod error;
+pub mod foreign_git;
 pub mod fs;
 pub mod git;
 pub mod hash;

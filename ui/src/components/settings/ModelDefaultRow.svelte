@@ -299,7 +299,7 @@
     text-overflow: ellipsis;
   }
   .model-default-reset:hover:not(:disabled) {
-    background: rgba(240, 239, 237, 0.06);
+    background: color-mix(in srgb, var(--text) 6%, transparent);
     color: var(--text);
   }
   .model-default-reset:disabled {

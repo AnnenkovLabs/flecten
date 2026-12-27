@@ -10,21 +10,22 @@ use fl_ports::{DiagnosticItem, DiagnosticSnapshot, FileDiagnostics};
 use serde_json::Value;
 
 use crate::availability::has_available_language_server;
+use crate::checkers::has_fast_check;
 use crate::delta::compute_diagnostic_delta;
-use crate::inner::{Inner, MAX_FILE_BYTES, is_js_ts, locked, read, supported};
-use crate::tsserver::TsServerClient;
+use crate::inner::{Inner, MAX_FILE_BYTES, ServersAllowed, locked, read, supported};
 
 /// The new diagnostics a write brings. Writes wait only for local syntax checks; `tsserver` and
 /// language servers run behind them and their findings are drained between turns.
 pub struct DiagnosticsService(Arc<Inner>);
 
 impl DiagnosticsService {
-    /// The service of the folder `cwd`; without `enable_servers` only the local checks run.
-    pub fn new(cwd: &Path, enable_servers: bool) -> Self {
+    /// The service of the folder `cwd`. While `servers` answers false only the local checks run: a
+    /// server is a program of the project or runs its build scripts, so the project must be trusted.
+    pub fn new(cwd: &Path, servers: ServersAllowed) -> Self {
         Self(Arc::new(Inner {
             cwd: cwd.to_owned(),
-            enable_servers,
-            tsserver: TsServerClient::new(cwd),
+            servers_allowed: servers,
+            tsservers: Mutex::default(),
             servers: Mutex::default(),
             cache: Mutex::default(),
             baseline: Mutex::default(),
@@ -96,14 +97,15 @@ impl FileDiagnostics for DiagnosticsService {
     }
 
     fn has_language_server(&self) -> bool {
-        *self
-            .0
-            .has_server
-            .get_or_init(|| has_available_language_server(&self.0.cwd, self.0.enable_servers))
+        (self.0.servers_allowed)()
+            && *self
+                .0
+                .has_server
+                .get_or_init(|| has_available_language_server(&self.0.cwd))
     }
 
     fn warmup(&self, paths: &[PathBuf]) {
-        if !self.0.enable_servers {
+        if !(self.0.servers_allowed)() {
             return;
         }
         for file in paths.iter().take(3).filter(|file| supported(file)) {
@@ -115,7 +117,9 @@ impl FileDiagnostics for DiagnosticsService {
                     let Some(content) = read(&path).await else {
                         return;
                     };
-                    let found = inner.inspect_server(&path, &content, &Abort::new()).await;
+                    let found = inner
+                        .inspect_server(&path, &content, false, &Abort::new())
+                        .await;
                     if let Some(items) = found {
                         locked(&inner.baseline).insert(path, items);
                     }
@@ -136,20 +140,28 @@ impl FileDiagnostics for DiagnosticsService {
                 return Ok(None);
             };
             if include_warnings
-                && inner.enable_servers
+                && (inner.servers_allowed)()
                 && let Some((server, language)) = inner.server_for(file)
             {
                 let signal = Abort::any(&[signal.clone(), inner.closed.clone()]);
                 let found = server
-                    .check(file.to_owned(), (language, content.clone()), true, signal)
+                    .check(
+                        file.to_owned(),
+                        (language, content.clone()),
+                        true,
+                        true,
+                        signal,
+                    )
                     .await;
                 if found.is_some() {
                     return Ok(found);
                 }
             }
             // Server answers depend on other files, so only the local check is cached.
-            match inner.inspect_server(file, &content, &signal).await {
+            match inner.inspect_server(file, &content, true, &signal).await {
                 Some(items) => Ok(Some(items)),
+                // An empty list of a check that does not exist would read as "no errors".
+                None if !has_fast_check(file) => Ok(None),
                 None => Ok(Some(inner.check_fast(file, &content, &signal).await)),
             }
         })
@@ -164,7 +176,7 @@ impl FileDiagnostics for DiagnosticsService {
     ) -> BoxFuture<'a, Result<Value>> {
         Box::pin(async move {
             let inner = &self.0;
-            if !inner.enable_servers || signal.is_aborted() {
+            if !(inner.servers_allowed)() || signal.is_aborted() {
                 return Err(no_server(file));
             }
             let Ok(info) = tokio::fs::metadata(file).await else {
@@ -194,8 +206,7 @@ impl FileDiagnostics for DiagnosticsService {
                     return Ok(answer);
                 }
             }
-            if is_js_ts(file) && inner.tsserver.is_available() {
-                let server = inner.tsserver.clone();
+            if let Some(server) = inner.tsserver_for(file) {
                 let answer = server
                     .query(file.to_owned(), content, method.to_owned(), params, signal)
                     .await;
@@ -217,7 +228,10 @@ impl FileDiagnostics for DiagnosticsService {
             for (_, check) in checks {
                 let _ = check.await;
             }
-            inner.tsserver.dispose().await;
+            let tsservers: Vec<_> = locked(&inner.tsservers).drain().collect();
+            for (_, tsserver) in tsservers {
+                tsserver.dispose().await;
+            }
             for server in servers {
                 server.dispose().await;
             }

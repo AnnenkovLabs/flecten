@@ -21,6 +21,8 @@ DOMAIN=""
 VERSION=""
 MODE="install"
 PURGE=0
+# How many minutes a restart waits for running work to end.
+WAIT=60
 
 fail() { echo "flecten: $*" >&2; exit 1; }
 say() { echo "flecten: $*"; }
@@ -54,7 +56,7 @@ uninstall() {
     apparmor_parser -R /etc/apparmor.d/flecten-bwrap || true
     rm -f /etc/apparmor.d/flecten-bwrap
   fi
-  rm -rf "$PREFIX" "$CONFIG"
+  rm -rf "$PREFIX" "$PREFIX.new" "$PREFIX.old" "$CONFIG"
   if [ "$PURGE" -eq 1 ]; then
     rm -rf "$PROFILE" "$PROXY_DATA"
     userdel "$SERVICE_USER" 2>/dev/null || true
@@ -63,6 +65,22 @@ uninstall() {
   else
     say "removed. $PROFILE is kept with your lines and projects; add --purge to delete it."
   fi
+}
+
+# Puts the folder `$PREFIX.new` in the place of the program. The one that ran stays as `$PREFIX.old`
+# until the daemon has restarted: a daemon at work still reads its helpers from there.
+# shortcut: a `$PREFIX` that is a mount of its own cannot be renamed, so such an update stops with
+# the old program in place.
+swap_program() {
+  rm -rf "$PREFIX.old"
+  if [ -d "$PREFIX" ]; then mv "$PREFIX" "$PREFIX.old" || fail "could not move $PREFIX aside"; fi
+  if ! mv "$PREFIX.new" "$PREFIX"; then
+    restore_program
+    fail "could not put the new files into $PREFIX; the old ones are back"
+  fi
+}
+restore_program() {
+  if [ ! -e "$PREFIX" ] && [ -d "$PREFIX.old" ]; then mv "$PREFIX.old" "$PREFIX"; fi
 }
 
 if [ "$MODE" = "uninstall" ]; then uninstall; exit 0; fi
@@ -82,7 +100,8 @@ for tool in curl tar sha256sum sha512sum git runuser; do
 done
 
 WORK="$(mktemp -d)"
-trap 'rm -rf "$WORK"' EXIT
+# A run that is cut off between the two renames of a swap puts the old program back.
+trap 'restore_program; rm -rf "$WORK" "$PREFIX.new"' EXIT
 
 if [ -z "$VERSION" ]; then
   # Newest release, pre-releases included: Flecten is in Beta.
@@ -108,16 +127,21 @@ tar -xzf "$WORK/$TARBALL" --no-same-owner -C "$WORK/unpacked"
 if ! id "$SERVICE_USER" >/dev/null 2>&1; then
   useradd --system --user-group --no-create-home --home-dir "$PROFILE" --shell /usr/sbin/nologin "$SERVICE_USER"
 fi
-mkdir -p "$PROFILE" "$PREFIX" "$CONFIG"
+mkdir -p "$PROFILE" "$CONFIG"
 chown "$SERVICE_USER":"$SERVICE_USER" "$PROFILE"
 chmod 700 "$PROFILE"
-chmod 755 "$PREFIX" "$CONFIG"
+chmod 755 "$CONFIG"
 
-# A running binary cannot be written to, so each file is replaced, not overwritten.
-rm -rf "$PREFIX/ui" "$PREFIX/install"
-cp -a --remove-destination "$WORK/unpacked/." "$PREFIX/"
-chown -R root:root "$PREFIX"
-chmod -R go-w "$PREFIX"
+# The new program is built beside the live one, so a full disk or a cut run leaves no mix of versions.
+rm -rf "$PREFIX.new"
+mkdir -p "$PREFIX.new"
+cp -a "$WORK/unpacked/." "$PREFIX.new/"
+# Caddy is downloaded apart from the server and only when its version changes.
+if [ -e "$PREFIX/caddy" ]; then cp -a "$PREFIX/caddy" "$PREFIX.new/caddy"; fi
+chown -R root:root "$PREFIX.new"
+chmod -R go-w "$PREFIX.new"
+chmod 755 "$PREFIX.new"
+swap_program
 
 # Every agent command runs inside bubblewrap; without it the server would run them unprotected.
 if ! command -v bwrap >/dev/null || ! command -v git >/dev/null; then
@@ -142,9 +166,29 @@ runuser -u "$SERVICE_USER" -- bwrap --ro-bind / / --dev /dev --proc /proc --unsh
 
 run_agent() { runuser -u "$SERVICE_USER" -- env HOME="$PROFILE" "$PREFIX/flecten-agent" "$@"; }
 
+# A service that answers but does not restart is at work, and cutting that off is the person's call.
+restart_daemon() {
+  local deadline=$((SECONDS + WAIT * 60)) reason told=0
+  while ! reason="$(run_agent host restart --profile "$PROFILE" 2>&1)"; do
+    if ! run_agent host status --profile "$PROFILE" >/dev/null 2>&1; then
+      say "the daemon does not answer; restarting the service"
+      systemctl restart flectend.service
+      return
+    fi
+    [ "$SECONDS" -lt "$deadline" ] ||
+      fail "work is still running after $WAIT minutes ($reason). The new files are in place, the old daemon still runs. Run this again later with --update, or cut the work off with: systemctl restart flectend"
+    if [ "$told" -eq 0 ]; then
+      say "work is running ($reason); waiting up to $WAIT minutes for it to end"
+      told=1
+    fi
+    sleep 15
+  done
+}
+
 if [ "$MODE" = "update" ]; then
   say "restarting the daemon"
-  run_agent host restart --profile "$PROFILE" || systemctl restart flectend.service
+  restart_daemon
+  rm -rf "$PREFIX.old"
   say "updated to $VERSION"
   exit 0
 fi
@@ -254,11 +298,12 @@ systemctl daemon-reload
 systemctl enable flectend.service flecten-caddy.service
 # Run again on an installed server, this picks up the new files without cutting off running work.
 if systemctl is-active --quiet flectend.service; then
-  run_agent host restart --profile "$PROFILE" || systemctl restart flectend.service
+  restart_daemon
 else
   systemctl start flectend.service
 fi
 systemctl restart flecten-caddy.service
+rm -rf "$PREFIX.old"
 
 say "waiting for the daemon"
 CODE=""

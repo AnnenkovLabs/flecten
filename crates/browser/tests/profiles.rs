@@ -1,4 +1,4 @@
-use fl_browser::OpenRequest;
+use fl_browser::{OpenRequest, library_command};
 use fl_proto_services::browser::{ProfileDraft, VaultPassword};
 use serde_json::json;
 
@@ -149,5 +149,25 @@ async fn an_unlock_moves_the_unused_browser_and_leaves_the_used_one() {
     let looked = bench.call("used", "look", json!({})).await.unwrap();
     let text = "The saved logins are unlocked, but this browser was used since it opened, so it stays on the main profile. browser_open with profile \"Work\" changes that.";
     assert_eq!(looked.notes, [text]);
+    bench.dispose().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_sign_in_made_while_the_vault_is_locked_is_kept_after_the_unlock() {
+    let Some(bench) = bench(&[]).await else {
+        return;
+    };
+    let vault = bench.service.vault.clone();
+    let change: VaultPassword =
+        serde_json::from_value(json!({ "next": "open sesame", "lockAfterMinutes": 0 })).unwrap();
+    vault.change_password(change).await.unwrap();
+    bench.open("a", bench.url("/start")).await;
+    vault.lock();
+    bench.go("a", bench.url("/in?cookie=who=late")).await;
+    bench.service.close("a").await;
+    let unlock = json!({ "action": "vault.unlock", "password": "open sesame" });
+    library_command(&bench.service, unlock).await.unwrap();
+    let kept = vault.storage_state(None).await.unwrap();
+    assert!(serde_json::to_string(&kept).unwrap().contains("late"));
     bench.dispose().await;
 }

@@ -45,6 +45,24 @@ pub const DEFAULT_PROTECTED_READ_PREFIXES: [&str; 12] = [
     "~/.flecten/browser",
 ];
 
+/// Endings of environment files that hold an example and no secret.
+const ENV_EXAMPLES: [&str; 6] = [
+    "example", "sample", "template", "dist", "defaults", "schema",
+];
+
+/// Whether a file of this name holds the environment of a program, in any folder: `.env` and
+/// `.env.staging`, but not `.env.example`.
+pub fn is_env_file(name: &str) -> bool {
+    let name = name.to_lowercase();
+    name == ".env"
+        || name.strip_prefix(".env.").is_some_and(|rest| {
+            !rest
+                .rsplit('.')
+                .next()
+                .is_some_and(|end| ENV_EXAMPLES.contains(&end))
+        })
+}
+
 /// Where the agent browser keeps its vault, cookies and history: the profile, the folder of a named
 /// settings file, or `~/.flecten`. They belong to the person, so never to a project, and no tool
 /// may touch them.
@@ -148,6 +166,9 @@ pub struct OsSandbox {
     pub writable_paths: Vec<PathBuf>,
     pub read_only_paths: Vec<PathBuf>,
     pub read_denied_paths: Vec<PathBuf>,
+    /// Places with credentials or with control over the computer. A command sees one only when the
+    /// person opened it: then it, or a folder in it, is among `writable_paths`.
+    pub closed_paths: Vec<PathBuf>,
     /// Folder the process sees as its temporary one.
     pub temporary_directory: Option<PathBuf>,
     /// Hides the home folder except for the read-only paths; only the workspace is writable.
@@ -157,6 +178,28 @@ pub struct OsSandbox {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn environment_files_are_known_by_name() {
+        for name in [
+            ".env",
+            ".ENV",
+            ".env.staging",
+            ".env.local",
+            ".env.production.local",
+        ] {
+            assert!(is_env_file(name), "{name}");
+        }
+        for name in [
+            ".env.example",
+            ".env.local.sample",
+            ".envrc",
+            "env",
+            "a.env",
+        ] {
+            assert!(!is_env_file(name), "{name}");
+        }
+    }
 
     #[test]
     fn the_browser_folder_follows_the_profile_or_the_named_settings() {

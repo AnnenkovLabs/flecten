@@ -39,7 +39,7 @@
   });
   function keydown(event: KeyboardEvent) {
     if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); anchor.focus(); onClose(); return; }
-    if (event.key === "Enter") {
+    if (event.key === "Enter" && !event.isComposing) {
       event.preventDefault();
       const row = targets[active];
       if (row) choose(row.dir);

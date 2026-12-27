@@ -7,6 +7,18 @@ export async function recordingSamples(recording: Blob): Promise<Float32Array> {
   return audio.getChannelData(0).subarray(0, 90 * 16000);
 }
 
+/** RMS of the loudest tenth of a second: how loud a recording got. */
+export function loudest(samples: Float32Array): number {
+  let loud = 0;
+  for (let at = 0; at < samples.length; at += 1600) {
+    const window = samples.subarray(at, at + 1600);
+    let energy = 0;
+    for (const sample of window) energy += sample * sample;
+    loud = Math.max(loud, energy / window.length);
+  }
+  return Math.sqrt(loud);
+}
+
 const LONGEST = 15 * 16000;
 const PAUSE = 16000 / 4;
 

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { generateKeyPairSync } from "node:crypto";
 import { EventEmitter } from "node:events";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,7 +10,7 @@ import { PassThrough } from "node:stream";
 const require = createRequire(import.meta.url);
 const { MAX_PROMPT_CHARS, validateAgentCommand } = require("../../shell/preload.cjs");
 const { watchAgentOutput } = require("../../shell/agent-output.mjs");
-const { cleanupAttachmentTempDirs, pasteClipboardImage } = require("../../shell/attachments.mjs");
+const { keepAttachmentsIn, pasteClipboardImage } = require("../../shell/attachments.mjs");
 const { restoredBounds } = require("../../shell/window-state.mjs");
 const { createUpdater } = require("../../shell/updater.mjs");
 const {
@@ -27,7 +27,6 @@ const dirs: string[] = [];
 const servers: Array<{ stop(close?: boolean): void }> = [];
 
 afterEach(() => {
-  cleanupAttachmentTempDirs();
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
   for (const server of servers.splice(0)) server.stop(true);
 });
@@ -175,7 +174,6 @@ describe("E6 quit lifecycle preserves sidecar on Keep working", () => {
       app.quitCalls += 1;
     };
     let agentAlive = true;
-    let tempCleaned = 0;
     let updaterDisposed = 0;
     let stopCalls = 0;
 
@@ -186,9 +184,6 @@ describe("E6 quit lifecycle preserves sidecar on Keep working", () => {
         stopCalls += 1;
         agentAlive = false;
       },
-      cleanupTempDirs: () => {
-        tempCleaned += 1;
-      },
       disposeUpdater: () => {
         updaterDisposed += 1;
       },
@@ -197,7 +192,6 @@ describe("E6 quit lifecycle preserves sidecar on Keep working", () => {
     // User cancels close ("Keep working"): before-quit ran, will-quit never fires.
     app.emit("before-quit", { preventDefault() {} });
     expect(agentAlive).toBe(true);
-    expect(tempCleaned).toBe(0);
     expect(updaterDisposed).toBe(0);
     expect(stopCalls).toBe(0);
 
@@ -209,7 +203,6 @@ describe("E6 quit lifecycle preserves sidecar on Keep working", () => {
       },
     });
     expect(prevented).toBe(true);
-    expect(tempCleaned).toBe(1);
     expect(updaterDisposed).toBe(1);
     await Promise.resolve();
     expect(stopCalls).toBe(1);
@@ -327,7 +320,23 @@ describe("E10 shell hardening", () => {
     expect(messages).toEqual([{ type: "ok" }]);
   });
 
+  test("pasted files outlive a restart and go after a month", async () => {
+    const root = mkdtempSync(join(tmpdir(), "flecten-attachments-"));
+    dirs.push(root);
+    keepAttachmentsIn(root);
+    const png = { isEmpty: () => false, toPNG: () => Buffer.from([137, 80, 78, 71]) };
+    const pasted = await pasteClipboardImage({ read: async () => [], readImage: () => png });
+    expect(pasted.path.startsWith(root)).toBe(true);
+    keepAttachmentsIn(root);
+    expect(existsSync(pasted.path)).toBe(true);
+    keepAttachmentsIn(root, Date.now() + 31 * 24 * 60 * 60 * 1000);
+    expect(existsSync(pasted.path)).toBe(false);
+  });
+
   test("attachments pasteClipboardImage supports JPEG, WebP, GIF and native fallback", async () => {
+    const root = mkdtempSync(join(tmpdir(), "flecten-attachments-"));
+    dirs.push(root);
+    keepAttachmentsIn(root);
     const jpegBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
     const jpeg = await pasteClipboardImage({
       read: async () => [

@@ -10,7 +10,7 @@ use fl_events::approval::{
     PermissionAction, PermissionDecision, PermissionPolicy, PermissionRequest,
 };
 use fl_ports::{
-    DEFAULT_PROTECTED_READ_PREFIXES, DEFAULT_PROTECTED_WRITE_PREFIXES, permission_path,
+    DEFAULT_PROTECTED_READ_PREFIXES, DEFAULT_PROTECTED_WRITE_PREFIXES, is_env_file, permission_path,
 };
 
 use crate::{CriticalPaths, Platform};
@@ -77,9 +77,10 @@ impl LinesRefusal {
             _ => return None,
         };
         let has_secret_name = target.iter().any(|segment| {
-            DEFAULT_PROTECTED_READ_PREFIXES
-                .iter()
-                .any(|name| fold(Path::new(name)) == segment)
+            is_env_file(&segment.to_string_lossy())
+                || DEFAULT_PROTECTED_READ_PREFIXES
+                    .iter()
+                    .any(|name| fold(Path::new(name)) == segment)
         });
         if has_secret_name {
             return Some(CLOSED_NOTE.into());

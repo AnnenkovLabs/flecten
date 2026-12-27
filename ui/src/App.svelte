@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { browser } from "./lib/remote/state.svelte";
+  import { browser } from "./lib/remote/state.svelte"; import { watchNotices } from "./lib/remote/notices";
   import { watchExtensions } from "./lib/settings/extensions.svelte";
   import { phone, phoneViewport, swipeClose } from "./lib/phone.svelte";
   import PhoneHeader from "./components/remote/PhoneHeader.svelte";
@@ -18,6 +18,7 @@
   import ProjectNavigation from "./components/ProjectNavigation.svelte";
   import TitleBar from "./components/TitleBar.svelte";
   import Toast from "./components/Toast.svelte";
+  import ElicitationWindow from "./components/mcp/ElicitationWindow.svelte";
   import SkillCardsWindow from "./components/skills/SkillCardsWindow.svelte";
   import SubagentPane from "./components/SubagentPane.svelte";
   import ModuleSurface from "./components/ModuleSurface.svelte";
@@ -25,7 +26,7 @@
   import ModuleInterfaceHost from "./components/ModuleInterfaceHost.svelte";
   import TerminalDrawer from "./components/terminal/TerminalDrawer.svelte";
   import WorkspacePanels from "./components/WorkspacePanels.svelte";
-  import { AtlasStore, atlasKey } from "./lib/atlas/store.svelte";
+  import { themeState } from "./lib/theme.svelte"; import { AtlasStore, atlasKey } from "./lib/atlas/store.svelte";
   import Flamewake from "./components/flamewake/Flamewake.svelte";
   import { flamewake } from "./lib/flamewake/store.svelte";
   import { LinesStore, linesKey } from "./lib/lines/store.svelte"; import { watchActivity } from "./lib/lines/activity.svelte";
@@ -90,9 +91,7 @@
   let previousMode = $state<"agent" | "ide" | "atlas">("agent");
   const mode = $derived(flamewake.open ? "agent" : previousMode);
   $effect(() => { void flamewake.open; closeDrawer(); });
-  const hidden = $derived(mode === "atlas" || (phone.current ? !drawer : sidebarHidden || mode === "ide"));
-  let ideExplorerHidden = $state(false);
-  let ideEntered = $state(false);
+  let ideExplorerHidden = $state(false); let ideEntered = $state(false);
   function setMode(next: "agent" | "ide" | "atlas"): void {
     if (mode === "atlas" && next !== mode && atlas.doc?.dirty) { void atlas.doc.flush().then(ok => { if (ok) setMode(next); }); return; }
     sidePanel = null;
@@ -101,8 +100,10 @@
     if (next === "ide") ideEntered = true;
   }
   const showChat = (id?: string): void => { if (id) selectTask(id); else { sidePanel = null; workspace.select("thread"); } };
-  const atlas = new AtlasStore(run, id => { setMode("agent"); showChat(id); });
-  setContext(atlasKey, atlas);
+  const atlas = new AtlasStore(run, id => { setMode("agent"); showChat(id); }); setContext(atlasKey, atlas);
+  /** Flexure has one sidebar for every place, folded where the list of that place would be. */
+  const oneSidebar = $derived(themeState.current === "flexure" && !phone.current);
+  const hidden = $derived(oneSidebar && mode === "atlas" ? atlas.collapsed : oneSidebar && mode === "ide" ? ideExplorerHidden : mode === "atlas" || (phone.current ? !drawer : sidebarHidden || mode === "ide"));
   const lines = new LinesStore(run, async () => {
     if (mode === "atlas" && atlas.doc?.dirty && !await atlas.doc.flush()) return false;
     closeDrawer(); setMode("agent"); workspace.select("thread"); return true;
@@ -149,7 +150,7 @@
     canSplit: () => canSplit, phone: () => phone.current, panels: () => dockSurfaces, hasBrowser: () => agentBrowser.present,
     reveal: async () => { setMode("agent"); if (inLines) await lines.code(); },
   }, () => mode === "agent" && !flamewake.open && !inLines && !phone.current && sidePanel === null && !startScreen);
-  let onboardingDone = $state(false);
+  let onboardingDone = $state(false); $effect(() => (browser ? watchNotices(run.activeTask) : undefined));
   const showOnboarding = $derived(settings.onboardingOpen || (!browser && Boolean(run.info?.onboardingRequired) && !run.migration.snapshot && !onboardingDone));
   const idePaneView = lazyComponent(() => ideEntered, () => import("./components/ide/IdePane.svelte"));
   const settingsModalView = lazyComponent(() => settings.open, () => import("./components/SettingsModal.svelte"));
@@ -299,7 +300,7 @@
       }
     };
     window.addEventListener(OPEN_SUBAGENT, openChild);
-    const refreshIde = (): void => { if (mode === "ide") void run.ide.requestRefresh(); };
+    const refreshIde = (): void => { if (mode === "ide" || run.ide.tabs.length) void run.ide.requestRefresh(); };
     window.addEventListener("focus", refreshIde);
     return () => {
       detachAgent(); detachLines(); detachAtlas(); detachFlamewake(); disconnect();
@@ -413,7 +414,7 @@
                 {/key}
               {/snippet}
               <InspectorPanel {chats} hidden={!showPanel} activeTab={activeInspectorTab} split={splitMode} maximized={dockMaximized} onScreen={mode === "agent" && sidePanel === null} openTabs={workspace.dockTabs} mountedTabs={workspace.mountedDockTabs} sessionId={run.activeTask}
-              files={run.view.thread.changeFiles} {focusChangePath} terminal={run.view.thread.terminalLines} terminals={run.terminals} browser={run.browser} onOpenFile={(path, line) => void fileViewer.open(path, line)} checkpoints={run.checkpoints.list} checkpointStatus={run.checkpoints.status} shellCheckpoints={run.info?.shellCheckpoints}
+              files={run.view.thread.changeFiles} {focusChangePath} terminal={run.view.thread.terminalLines} terminals={run.terminals} browser={run.browser} onOpenFile={(path, line) => void fileViewer.open(path, line)} checkpoints={run.checkpoints.list} checkpointStatus={run.checkpoints.status} shellCheckpoints={run.info?.shellCheckpoints} otherChatOf={run.otherChatOf}
               onRestoreCheckpoint={(id, target) => void run.checkpoints.restore(id, target)} onRefreshCheckpoints={() => void run.checkpoints.refresh()} subagents={allSubagents} subagentAction={(agent) => run.view.subagents.action(agent)}
               onStopSubagent={(id) => void run.side.ownerOf(id)?.task.stopSubagent(id)} moduleSurfaces={topModuleSurfaces} moduleHarness={harness} threadItems={run.view.thread.items} />
             </div>
@@ -444,12 +445,13 @@
 {/if}
 {#if fileViewerView.current}<fileViewerView.current />{/if}
 {#if settingsModalView.current}<settingsModalView.current hookRuns={run.view.hookRuns} dictionary={run.dictionary} location={run.front.location} />{/if}
+<ElicitationWindow />
 <SkillCardsWindow {run} />
 <ModuleInterfaceHost snapshot={run.modules.state} {harness} />
 {#if !settings.open}<ServiceRecovery />{/if}
 <TooltipLayer />
 {#if run.migration.snapshot && storageMigrationView.current}
-  <storageMigrationView.current state={run.migration.snapshot} computer={run.front.computer?.name} onStart={run.migration.start} onAccept={run.migration.accept} onOpenOther={browser ? undefined : () => void switchProject("pick")} />
+  <storageMigrationView.current state={run.migration.snapshot} computer={run.front.computer?.name} onStart={run.migration.start} onRepair={run.migration.repair} onAccept={run.migration.accept} onOpenOther={browser ? undefined : () => void switchProject("pick")} />
 {:else if showOnboarding && onboardingModalView.current}
   <onboardingModalView.current dismissible={settings.onboardingOpen} onClose={() => { settings.onboardingOpen = false; }} onComplete={() => { settings.onboardingOpen = false; onboardingDone = true; focusToken += 1; }} />
 {/if}

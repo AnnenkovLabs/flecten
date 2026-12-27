@@ -6,6 +6,7 @@ mod options;
 mod perform;
 mod prepare;
 
+use std::mem;
 use std::sync::Arc;
 
 use fl_base::BoxFuture;
@@ -26,7 +27,8 @@ pub use options::{FinishedCall, PersistToolStart, RemainingCriteria, ToolBatch, 
 pub(crate) use options::{call_context, restore_secrets};
 
 /// Runs the calls of one answer. Reads and changes of different files run at the same time; a call
-/// that can change anything runs alone. Every call that starts ends with a result.
+/// that can change anything runs alone, and a read waits for the changes sent before it. Every call
+/// that starts ends with a result.
 pub fn execute_calls(
     calls: Vec<ToolCall>,
     execution: ToolExecution,
@@ -51,6 +53,11 @@ pub fn execute_calls(
 }
 
 type Input = std::result::Result<PreparedCall, Box<ToolResult>>;
+
+/// Whether a call may change what a call sent after it reads. `context` changes no files.
+pub(crate) fn changes_files(prepared: &PreparedCall) -> bool {
+    prepared.call.name != "context" && prepared.tool.spec().mutating
+}
 
 async fn run_batch(calls: Vec<ToolCall>, inputs: &[Input], execution: ToolExecution) -> ToolBatch {
     let named = |call: &ToolCall| ToolCall {
@@ -85,11 +92,13 @@ async fn run_batch(calls: Vec<ToolCall>, inputs: &[Input], execution: ToolExecut
                 call: ready.call.clone(),
                 repaired: ready.repaired || repaired.contains(&call.id),
                 shown,
+                changes: changes_files(ready),
             },
             Err(_) => QueuedCall {
                 call,
                 repaired: false,
                 shown,
+                changes: false,
             },
         })
         .collect();
@@ -125,6 +134,7 @@ struct QueuedCall {
     call: ToolCall,
     repaired: bool,
     shown: ToolCall,
+    changes: bool,
 }
 
 /// The parts all calls of a batch share.
@@ -254,7 +264,26 @@ impl Executor {
         }
     }
 
+    /// Side by side, but from the first change on a read and a change wait for each other, in the
+    /// order the model sent them.
     async fn together(&self, calls: Vec<QueuedCall>, batch: &mut ToolBatch) {
+        let mut group = Vec::new();
+        let (mut has_changed, mut last) = (false, false);
+        for call in calls {
+            if has_changed && call.changes != last {
+                self.at_once(mem::take(&mut group), batch).await;
+                if batch.failure.is_some() {
+                    return;
+                }
+            }
+            last = call.changes;
+            has_changed |= call.changes;
+            group.push(call);
+        }
+        self.at_once(group, batch).await;
+    }
+
+    async fn at_once(&self, calls: Vec<QueuedCall>, batch: &mut ToolBatch) {
         for (finished, failure) in join_all(calls.into_iter().map(|call| self.perform(call))).await
         {
             batch.results.push(finished);

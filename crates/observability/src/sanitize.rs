@@ -5,8 +5,9 @@ use fl_base::strings::trim;
 use fl_base::utf16;
 use serde_json::{Map, Value};
 
-const BUILTIN_TOOLS: [&str; 28] = [
+const BUILTIN_TOOLS: [&str; 29] = [
     "read",
+    "media_read",
     "write",
     "edit",
     "apply_patch",

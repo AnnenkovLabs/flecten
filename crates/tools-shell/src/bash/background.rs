@@ -9,6 +9,7 @@ use fl_base::json::JsonObject;
 use fl_base::time::now_ms;
 use fl_events::ToolResult;
 use fl_events::job::JobStatus;
+use fl_exec::ProcessOutputLog;
 use fl_ports::{JobFinalizer, JobOptions, TextSink, ToolContext};
 use fl_tool_util::prepare_scratch;
 use serde_json::json;
@@ -40,6 +41,14 @@ pub(super) async fn start(
     };
     let protection = context.provider_protection.as_ref();
     prepare_scratch(context.scratch_dir.as_deref())?;
+    let log = ProcessOutputLog::open(
+        &context.log_dir,
+        &context.secrets,
+        None,
+        protection.map(|protection| protection.output_guard()),
+    )
+    .await?;
+    let path = log.path().to_string_lossy().into_owned();
     let before = begin(
         context,
         &ShellStep {
@@ -68,6 +77,7 @@ pub(super) async fn start(
             Arc::new(move |text: &str| vault.protect_text(text)) as _
         }),
         on_output: watch.on_output,
+        full_output: Some(Arc::new(log)),
     };
     let finalize: JobFinalizer = Box::new(|_| {
         Box::pin(async move {
@@ -93,7 +103,10 @@ pub(super) async fn start(
         .pid
         .map_or_else(|| "?".to_owned(), |pid| pid.to_string());
     let output = format!(
-        "Started background job {id} (pid {pid}).\nYou will be notified when it exits. Use bash with op=\"read\", op=\"wait\", or op=\"stop\" and id=\"{id}\"; do not poll with sleep."
+        "Started background job {id} (pid {pid}).\nYou will be notified when it exits. Use bash with op=\"read\", op=\"wait\", or op=\"stop\" and id=\"{id}\"; do not poll with sleep.\nIts whole output goes to {path}."
     );
-    Ok(succeeded(output, data))
+    Ok(ToolResult {
+        full_output_path: Some(path),
+        ..succeeded(output, data)
+    })
 }

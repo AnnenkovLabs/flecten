@@ -19,9 +19,10 @@ async fn linking_the_persons_page_waits_as_a_proposal() {
     fs::write(&file, &before).expect("page");
     let root = project.to_string_lossy().into_owned();
     let text = before.clone();
+    let revision = fl_atlas::revision(&before);
     let harness = Harness::new(move |name, _| match name {
         "atlas.read" => json!({
-            "space": "project", "path": "mine.md", "text": text, "revision": "r",
+            "space": "project", "path": "mine.md", "text": text, "revision": revision,
             "backlinks": [], "outdated": [], "proposals": 0,
         }),
         "settings.get" => json!({"settings": {"info": {"cwd": root, "projectRoot": root}}}),

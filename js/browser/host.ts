@@ -220,6 +220,8 @@ export class BrowserHost {
         session.publish();
       },
       signal,
+      // Not the mode that was asked for: browse mode can fall back to Chrome.
+      session.mode === "devtools",
     );
     try {
       if (session.closed) throw new Error(CLOSED);

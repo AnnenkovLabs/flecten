@@ -35,6 +35,7 @@ export default {
   "Image input": "Приём изображений",
   "PDF input": "Приём документов PDF",
   "Audio input": "Приём аудио",
+  "Video input": "Приём видео",
   Verified: "проверена",
   "Select model {0}": ["Выбрать модель ", 0],
   "Configure model {0}": ["Настроить модель ", 0],

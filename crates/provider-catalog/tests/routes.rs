@@ -125,7 +125,7 @@ async fn a_pasted_address_is_cut_and_the_fields_of_a_relay_are_read() {
     write_cache(&dir, "models-dev.json", r#"{"openai":{"models":{"g":{}}}}"#);
     write_cache(&dir, "agent-one.json", r#"{"x":{}}"#);
     let base = serve(Arc::new(|line, _| match line {
-        "GET /v1/models" => ok(&json!({"data": [
+        "GET /v1/models" | "GET /v1/models?limit=1000" => ok(&json!({"data": [
             {"id": "kimi-k3.1-pro", "context_length": 200_000, "max_output_tokens": 1_048_576,
                 "supports_thinking": true, "supports_vision": true, "supports_tool_use": true,
                 "supportsPromptCache": true, "pricing": {"price_input_per_1m_usd": 0.6,

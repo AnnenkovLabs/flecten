@@ -61,6 +61,8 @@ export const REVIEW_SKIP_REASONS = [
   "deleted",
   "missing",
   "declared",
+  "submodule",
+  "secret",
 ] as const;
 export type ReviewSkipReason = (typeof REVIEW_SKIP_REASONS)[number];
 
@@ -93,6 +95,8 @@ export const REVIEW_NOTE_CODES = [
   "verify-capped",
   "interrupted",
   "reviewer-note",
+  "list-limited",
+  "outside-folder",
 ] as const;
 export const ReviewNoteSchema = z.object({
   code: z.enum(REVIEW_NOTE_CODES),
@@ -168,7 +172,9 @@ export type ReviewPresetIssue =
   | "no-default-branch"
   | "on-default-branch"
   | "no-release-tag"
-  | "empty";
+  | "empty"
+  | "git-failed"
+  | "shallow";
 
 export interface ReviewPreset {
   kind: ReviewPresetKind;
@@ -198,6 +204,10 @@ export interface ReviewOverview {
   projectFiles: number;
   /** The project has a root REVIEW.md that reviewers will follow. */
   rules: boolean;
+  /** Git's own words when it refused this repository or failed on it. */
+  gitError?: string | undefined;
+  /** Findings the user marked as intended; reviews of this project do not raise them. */
+  dismissals: { file: string; title: string }[];
   activeRunId?: string | undefined;
 }
 

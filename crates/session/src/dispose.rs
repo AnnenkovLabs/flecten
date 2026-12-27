@@ -6,17 +6,19 @@ use std::time::Duration;
 use fl_base::{Error, codes};
 
 use crate::active_run::stopped;
+use crate::kept_terminals;
 use crate::runtime::Runtime;
 
 /// How long a closing session waits for the run it stopped.
 const CLOSE_TIME: Duration = Duration::from_secs(5);
 
-/// Stops everything, frees what the session holds and writes down the rest.
-pub(crate) async fn dispose(runtime: &Arc<Runtime>) {
+/// Stops everything, frees what the session holds and writes down the rest. With `hands_over`, open
+/// terminals wait for the next handle of the session; tells whether there are any.
+pub(crate) async fn dispose(runtime: &Arc<Runtime>, hands_over: bool) -> bool {
     runtime.state().hold_queue = true;
     runtime.compaction.cancel();
     runtime.compaction.settled().await;
-    let stop = runtime.step(|runtime| {
+    let stop = runtime.step(move |runtime| {
         let (run, task) = {
             let mut state = runtime.state();
             let active = state.active.as_ref().map(|run| run.controller.clone());
@@ -27,16 +29,17 @@ pub(crate) async fn dispose(runtime: &Arc<Runtime>) {
         }
         // Now, so that the last state of the run lists no job as running. Nobody hears of their end.
         runtime.jobs.dispose();
-        (task, runtime.terminals.close_all())
+        let kept = hands_over && !runtime.terminals.list().is_empty();
+        (task, kept, (!kept).then(|| runtime.terminals.close_all()))
     });
-    let (task, terminals) = stop.await.ok().unzip();
+    let (task, kept, terminals) = stop.await.unwrap_or_default();
     runtime
         .calls
         .abort_all(&Error::new(codes::CANCELLED, "Session closed"));
     runtime.approvals.dispose();
     runtime.questions.dispose();
     let run = async {
-        if let Some(task) = task.flatten() {
+        if let Some(task) = task {
             let _ = tokio::time::timeout(CLOSE_TIME, task).await;
         }
     };
@@ -52,16 +55,19 @@ pub(crate) async fn dispose(runtime: &Arc<Runtime>) {
     if let (Some(modules), Some(session_id)) = (&options.modules, &session_id) {
         let _ = modules.close(session_id).await;
     }
+    let last_terminals = async {
+        match &session_id {
+            Some(id) if kept => kept_terminals::keep(id.clone(), runtime.terminals.clone()),
+            // What the run still opened on its way out.
+            _ => runtime.terminals.close_all().await,
+        }
+    };
     let own_diagnostics = async {
         if options.diagnostics.is_none() {
             runtime.diagnostics.dispose().await;
         }
     };
-    tokio::join!(
-        runtime.subagents.dispose(),
-        // What the run still opened on its way out.
-        runtime.terminals.close_all(),
-        own_diagnostics,
-    );
+    tokio::join!(runtime.subagents.dispose(), last_terminals, own_diagnostics,);
     let _ = runtime.flush().await;
+    kept && session_id.is_some()
 }

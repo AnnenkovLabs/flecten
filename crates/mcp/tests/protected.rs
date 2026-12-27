@@ -139,7 +139,7 @@ async fn connect_signed_in(server: &Server, secrets: &Secrets) -> McpSessionRunt
 }
 
 /// An old sign-in, registered at another port.
-fn expired(server: &Server) -> Secrets {
+pub fn expired(server: &Server) -> Secrets {
     let (secrets, base) = (Secrets::default(), &server.base);
     secrets.write("issuer".into(), &json!(base));
     let tokens = json!({

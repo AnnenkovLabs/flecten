@@ -23,6 +23,8 @@ pub struct FilePreview {
     /// Relative to the project, with forward slashes.
     pub path: String,
     pub size: u64,
+    /// Milliseconds since 1970; with the size it tells a file without a hash apart from its last state.
+    pub modified: u64,
     pub text: String,
     pub truncated: bool,
     pub binary: bool,
@@ -83,6 +85,11 @@ pub(crate) fn read_preview(cwd: &Path, path: &str) -> Result<FilePreview> {
         )));
     }
     let size = info.len();
+    let modified = info
+        .modified()
+        .ok()
+        .and_then(|at| at.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |since| since.as_millis() as u64);
     let bytes = sample_file(&target, size, PREVIEW_BYTES)?;
     let Detected {
         encoding,
@@ -94,6 +101,7 @@ pub(crate) fn read_preview(cwd: &Path, path: &str) -> Result<FilePreview> {
         return Ok(FilePreview {
             path: shown,
             size,
+            modified,
             text: String::new(),
             truncated: false,
             binary: true,
@@ -134,6 +142,7 @@ pub(crate) fn read_preview(cwd: &Path, path: &str) -> Result<FilePreview> {
         hash: read_only_reason.is_none().then(|| hash::sha256_hex(&bytes)),
         path: shown,
         size,
+        modified,
         text: safe,
         truncated,
         binary: false,

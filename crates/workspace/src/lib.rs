@@ -1,6 +1,7 @@
 //! The open project as the window works on it: its files, search and replace, source control,
 //! SQLite databases, terminal tabs, and the pull requests of its chats.
 
+mod drafts;
 mod edit;
 mod files;
 mod git_service;
@@ -18,6 +19,7 @@ mod source_control;
 mod sqlite;
 mod terminal;
 
+pub use drafts::{Draft, keep_draft, list_drafts};
 pub use edit::save_project_file;
 pub use files::change_workspace_file;
 pub use git_service::{GitService, GitServiceOptions, git_runtime, has_remote};

@@ -4,7 +4,9 @@ export function newline(text: string) {
   return text[text.indexOf("\n") - 1] === "\r" ? "\r\n" : "\n";
 }
 
-export function splitPage(text: string) {
+export function splitPage(source: string) {
+  // Some editors put a byte order mark before the header.
+  const text = source.charCodeAt(0) === 0xfeff ? source.slice(1) : source;
   const eol = newline(text);
   if (text.startsWith(`---${eol}`)) {
     let pos = 3 + eol.length;

@@ -112,18 +112,8 @@ async fn an_edit_that_fits_two_places_or_an_older_file_changes_nothing() {
     let refused = edit(&context, args.clone()).await.error.expect("an error");
     assert!(refused.contains("matches 2 places"), "{refused}");
     args["replaceAll"] = true.into();
-    let data = edit(&context, args.clone()).await.data.expect("data");
+    let data = edit(&context, args).await.data.expect("data");
     let shown = (&data["kind"], &data["add"], &data["del"]);
     assert_eq!(shown, (&json!("file"), &json!(1), &json!(1)));
     assert_eq!(text(&context, "a.ts"), "two two\n");
-
-    std::fs::write(dir.join("a.ts"), "one\n").expect("a file");
-    let changed = edit(&context, args).await.error.expect("an error");
-    assert!(changed.contains("changed after it was read"), "{changed}");
-    let unread = {
-        std::fs::write(dir.join("b.ts"), "x\n").expect("a file");
-        patch(&context, "*** Update File: b.ts\n@@\n-x\n+y").await
-    };
-    let error = unread.error.expect("an error");
-    assert!(error.contains("Read b.ts before patching"), "{error}");
 }

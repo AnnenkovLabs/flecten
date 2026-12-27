@@ -175,7 +175,10 @@ async fn an_objection_sends_the_author_back_until_the_look_agrees() {
     let look = play.looks.lock().unwrap()[0].clone();
     assert!(look.chat.is_none() && look.parent_context.is_none());
     assert_eq!(look.spec.id, "fresh-look");
-    assert_eq!(look.allowed_tools, ["read", "grep", "glob", "lsp"]);
+    assert_eq!(
+        look.allowed_tools,
+        ["read", "media_read", "grep", "glob", "lsp"]
+    );
     assert_eq!(
         play.tasks.inbox().notices(),
         "",

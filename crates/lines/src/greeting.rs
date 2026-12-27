@@ -51,14 +51,14 @@ impl Line {
                 return Ok(());
             }
             let (items, soon, open) = {
-                let mut book = lock(&self.book);
+                let book = lock(&self.book);
                 let now = time::now_ms();
                 let soon = book.open().any(|thread| {
                     let due = thread.due.as_deref().and_then(local_timestamp);
                     due.is_some_and(|due| due >= now && due <= now + 7 * DAY)
                 });
                 let open = open_threads(&book);
-                (std::mem::take(&mut book.digest), soon, open)
+                (book.digest.clone(), soon, open)
             };
             if items.is_empty() && !soon {
                 return Ok(());
@@ -87,10 +87,10 @@ impl Line {
                 .await;
             let saving = {
                 let mut book = lock(&self.book);
-                // Nobody read them, so they stay for the next digest.
+                // Items leave only when told, so neither an error nor a restart loses one.
                 let unread = [LinesDecision::Failed, LinesDecision::Skipped];
-                if told.as_ref().map_or(true, |end| unread.contains(end)) {
-                    book.digest.splice(0..0, items);
+                if told.as_ref().is_ok_and(|end| !unread.contains(end)) {
+                    book.digest.retain(|item| !items.contains(item));
                 }
                 book.save(&[LedgerKey::Digest])
             };

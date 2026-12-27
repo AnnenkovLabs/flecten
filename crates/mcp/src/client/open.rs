@@ -21,6 +21,7 @@ use super::handler::{ClientEvents, Handler, Shared};
 use crate::oauth::TokenProvider;
 use crate::problem::{Failure, MCP_FAILED};
 use crate::transport::http::{HttpServer, Report};
+use crate::transport::login_path::login_path;
 use crate::transport::sse::SseTransport;
 use crate::transport::stdio;
 
@@ -28,7 +29,6 @@ use crate::transport::stdio;
 const FIRST_MODERN: &str = "2026-07-28";
 /// How long the library waits for an answer to `server/discover`.
 const PROBE: Duration = Duration::from_secs(10);
-const MAX_STDIO_CONNECT: Duration = Duration::from_secs(15);
 
 /// Everything a connection attempt needs.
 pub(crate) struct Opening<'a> {
@@ -235,10 +235,12 @@ impl Opening<'_> {
     }
 
     async fn stdio(&self, config: &McpStdioServerConfig) -> Result<Client> {
-        let limit = Duration::from_millis(config.timeout_ms).min(MAX_STDIO_CONNECT);
+        let limit = Duration::from_millis(config.timeout_ms);
+        let login = login_path().await;
         let start = || {
             let on_stderr = self.on_stderr.clone();
-            stdio::start(config, self.cwd, Box::new(move |text| on_stderr(text)))
+            let on_stderr = Box::new(move |text| on_stderr(text));
+            stdio::start(config, self.cwd, login, on_stderr)
         };
         let wanted = Wanted::stdio(config);
         let mut result = self.serve(start()?, &wanted, limit).await;

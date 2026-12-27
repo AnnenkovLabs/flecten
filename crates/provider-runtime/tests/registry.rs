@@ -127,6 +127,30 @@ async fn a_command_token_stays_until_reauthorized() {
     assert_eq!(sent, ["Bearer first", "Bearer first", "Bearer second"]);
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn a_refused_command_token_is_asked_for_again() {
+    let folder = fl_base::testing::temp_dir();
+    let token = folder.join("token");
+    std::fs::write(&token, "stale\n").unwrap();
+    let (url, log) = serve(Arc::new(|seen| match seen.header("authorization") {
+        "Bearer fresh" => chat_answer(),
+        _ => (StatusCode::UNAUTHORIZED, "expired").into_response(),
+    }))
+    .await;
+    let config = config(
+        "refused",
+        "m",
+        json!({"refused": {"protocol": "openai-chat", "baseUrl": url, "models": {"m": {}},
+            "auth": {"command": "cat", "args": [token]}}}),
+    );
+    let active = registry().create_provider(&config, None).unwrap();
+    assert!(collect(&active.provider, request("m")).await.is_err());
+    std::fs::write(&token, "fresh\n").unwrap();
+    collect(&active.provider, request("m")).await.unwrap();
+    assert_eq!(log.lock().unwrap().len(), 2);
+}
+
 #[tokio::test]
 async fn a_failing_model_gives_way_to_the_fallback() {
     let (url, _) = serve(Arc::new(|seen| {

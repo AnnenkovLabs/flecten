@@ -12,6 +12,7 @@ export default {
   Rose: "ローズ",
   Cyan: "シアン",
   Monochrome: "モノクロ",
+  Dark: "ダーク",
   Daylight: "デイライト",
   Accent: "アクセント",
   "Primary buttons, focus rings, and active indicators.":

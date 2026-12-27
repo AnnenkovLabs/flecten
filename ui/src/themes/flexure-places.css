@@ -1,0 +1,415 @@
+/* Flexure: the places beside the chat. Each brings its list into the sidebar and its accent to the controls. */
+
+html:root[data-theme="flexure"] {
+  /* The accent of a place is the light of its header, or the accent the person chose. */
+  :is(.lines, .lines-list, .composer-wrap.is-line) {
+    --lines: var(--glow);
+    --lines-end: var(--primary-end);
+    --lines-hover: color-mix(in srgb, var(--glow) 78%, #fff);
+    --on-lines: var(--on-accent);
+  }
+
+  /* The green of Atlas also means a finished task, so only the accent moves. */
+  .atlas {
+    --primary: var(--glow);
+    --primary-hover: color-mix(in srgb, var(--glow) 78%, #fff);
+    --primary-end: color-mix(in srgb, var(--glow) 88%, #000);
+    --on-primary: var(--on-accent);
+    --accent-text: color-mix(in srgb, var(--glow) 55%, var(--text));
+    --at-shadow: none;
+    --at-card: var(--surface);
+    --at-card-hover: var(--raised);
+  }
+
+  /* Sheets are told apart by their tone, so a hairline is only a hint. */
+  :is(.atlas, .ide, .review-panel, .twin-page, .lines, .guest) {
+    --line: color-mix(in srgb, var(--text) 3.5%, transparent);
+    --line-strong: color-mix(in srgb, var(--text) 8%, transparent);
+  }
+
+  /* The header of a place ends where the window buttons begin. */
+  :is(.review-head, .kb-head, .twin-header, .topbar > header, .ide-agent .agent-sidebar > header),
+  .ide:not(.agent-open) .ide-toolbar {
+    padding-right: 122px;
+  }
+
+  /* That strip moves the window, so what is pressed in it says so. */
+  :is(.review-head, .kb-head, .twin-header, .topbar > header, .agent-sidebar > header, .lines.space > header) :is(button, input, textarea, a) {
+    -webkit-app-region: no-drag;
+  }
+
+  /* The sidebar is the way back. */
+  :is(.twin-header > .st-btn, .review-head-actions > .st-icon-btn:last-child) {
+    display: none;
+  }
+
+  /* What a place brings into the sidebar starts under the light of the header. */
+  .guest > * {
+    flex: 1;
+    width: auto;
+    min-height: 0;
+    padding-top: 38px;
+    border: 0;
+    background: none;
+  }
+
+  .guest .resize {
+    display: none;
+  }
+
+  /* The IDE: files, search, changes and git stand in the header of the sidebar. */
+  .head-guest {
+    display: flex;
+    flex: none;
+  }
+
+  .ide-activity {
+    flex-direction: row;
+    gap: 2px;
+    padding: 0;
+    border: 0;
+    background: none;
+
+    :is(.activity-spacer, .activity-spacer ~ button) {
+      display: none;
+    }
+
+    > button {
+      width: 32px;
+      min-height: 32px;
+      border-radius: var(--r1);
+      color: rgb(255 255 255 / 0.62);
+
+      &:hover {
+        background: rgb(255 255 255 / 0.1);
+        color: #fff;
+      }
+
+      &[aria-selected="true"] {
+        background: rgb(255 255 255 / 0.16);
+        box-shadow: none;
+        color: #fff;
+      }
+    }
+  }
+
+  .ide.is-seated {
+    grid-template-columns: 0 0 minmax(0, 1fr) var(--ide-agent-width);
+  }
+
+  .ide-toolbar {
+    min-height: 44px;
+    padding-inline: 12px;
+    border: 0;
+    background: none;
+    -webkit-app-region: drag;
+
+    > * {
+      -webkit-app-region: no-drag;
+    }
+
+    .toolbar-spacer {
+      -webkit-app-region: drag;
+    }
+  }
+
+  .quick-trigger {
+    height: 32px;
+    padding-inline: 12px;
+    border: 0;
+    border-radius: var(--r1);
+    background: var(--well);
+    box-shadow: var(--cut);
+    font-size: 13px;
+  }
+
+  .ide-tool,
+  .ide-status button {
+    border-radius: var(--r1);
+  }
+
+  .ide-tool {
+    height: 32px;
+    min-width: 32px;
+  }
+
+  .ide-status {
+    border: 0;
+    background: none;
+    padding-inline: 14px;
+  }
+
+  .explorer {
+    --row: 30px;
+    background: none;
+
+    .project-head {
+      height: 34px;
+      padding-inline: 22px 12px;
+      border: 0;
+
+      button {
+        border-radius: var(--r1);
+      }
+    }
+
+    .filter {
+      margin: 6px 12px 8px;
+      padding-inline: 10px 2px;
+      border: 0;
+      border-radius: var(--r1);
+      background: color-mix(in srgb, var(--text) 6%, transparent);
+
+      &:focus-within {
+        background: color-mix(in srgb, var(--text) 10%, transparent);
+      }
+    }
+
+    .tree {
+      padding-inline: 10px;
+      scrollbar-width: none;
+    }
+
+    .tree-row {
+      min-height: 30px;
+      border-radius: var(--r1);
+
+      &:hover {
+        background: color-mix(in srgb, var(--text) 5%, transparent);
+      }
+
+      /* The pocket of the string holds the open file. */
+      &.active {
+        background: none;
+        box-shadow: none;
+      }
+    }
+  }
+
+  .editor-tabs {
+    min-height: 38px;
+    gap: 2px;
+    padding: 2px 10px 4px;
+    border: 0;
+    background: none;
+  }
+
+  .editor-tab {
+    border: 0;
+    border-radius: var(--r1);
+
+    &.active {
+      background: var(--surface);
+      box-shadow: none;
+    }
+  }
+
+  .tab-close {
+    border-radius: 8px;
+  }
+
+  /* The agent beside the editor lies in the same groove as the panel beside the chat (flexure-shell.css). */
+  .ide-agent {
+    --bg: var(--panel);
+  }
+
+  .agent-sidebar {
+    background: none;
+
+    > header {
+      min-height: 44px;
+      padding-left: 18px;
+      border: 0;
+      background: none;
+    }
+
+    > header button {
+      border-radius: var(--r1);
+    }
+  }
+
+  /* Atlas: the header of the sidebar has the search and the new page. */
+  .guest .atlas-side .top {
+    display: none;
+  }
+
+  .guest.atlas {
+    background: none;
+  }
+
+  .guest .atlas-side {
+    :is(.places, nav, .bottom) {
+      padding-inline: 10px;
+    }
+
+    nav {
+      background: none;
+      scrollbar-width: none;
+    }
+
+    :is(.link, .section) {
+      padding-inline: 12px;
+    }
+
+    :is(.link, .section, .head, .row, .none) {
+      border-radius: var(--r1);
+    }
+
+    /* The pocket of the string holds the open page. */
+    :is(.link.is-active, .row.active) {
+      background: none;
+    }
+
+    .bottom {
+      padding-block: 4px 0;
+    }
+  }
+
+  /* Boards: a card lies on its column, so it is the lighter sheet. */
+  .kb-shell {
+    --at-card: var(--raised);
+    --at-card-hover: var(--raised-hover);
+  }
+
+  .kb-head {
+    padding-top: 14px;
+  }
+
+  :is(.kb-search, .kb-btn, .kb-icon-btn) {
+    border-radius: var(--r1);
+  }
+
+  .kb-search {
+    background: var(--well);
+    box-shadow: var(--cut);
+  }
+
+  .kb-btn,
+  .kb-btn--danger {
+    box-shadow: none;
+  }
+
+  .kb-btn--primary {
+    background: var(--primary);
+  }
+
+  /* Review */
+  .review-head {
+    padding-block: 6px;
+    border: 0;
+  }
+
+  .review-setup {
+    border: 0;
+  }
+
+  :is(.review-rail-well, .review-board, .kb-tumbler, .kb-metro, .kb-stage-board, .kb-chip-rail, .kb-cols-box, .kb-composer) {
+    background: var(--well);
+    box-shadow: var(--cut);
+  }
+
+  .review-rail-caption {
+    border: 0;
+  }
+
+  :is(.review-key, .review-tile, .kb-scope-opt, .kb-stage-lane, .kb-project-chip) {
+    border: 0;
+    border-radius: var(--r1);
+    background: color-mix(in srgb, var(--text) 6%, transparent);
+    box-shadow: none;
+
+    &:hover {
+      background: color-mix(in srgb, var(--text) 10%, transparent);
+    }
+
+    &:is(.is-on, .is-active, .is-selected) {
+      background: color-mix(in srgb, var(--primary) 22%, transparent);
+      box-shadow: none;
+    }
+  }
+
+  .review-tune-toggle {
+    border-radius: var(--r1);
+    background: color-mix(in srgb, var(--text) 8%, transparent);
+    box-shadow: none;
+  }
+
+  /* Twin */
+  .twin-stage {
+    background: var(--panel);
+    box-shadow: var(--cut);
+  }
+
+  .twin-toolbar nav button {
+    border-radius: var(--r1);
+
+    &[aria-pressed="true"] {
+      box-shadow: none;
+    }
+  }
+
+  .power-track[class] {
+    box-shadow: none;
+  }
+
+  /* Lines */
+  .lines-list {
+    padding: 0 10px;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    overflow: visible;
+
+    .row {
+      min-height: 50px;
+      padding: 6px 12px;
+      border-radius: var(--r1);
+      font-size: 14px;
+
+      /* The pocket of the string holds the open line. */
+      &[aria-current="page"] {
+        background: none;
+      }
+    }
+  }
+
+  .lines.space > header {
+    padding-inline: 122px;
+
+    .gear {
+      top: 7px;
+      right: 122px;
+    }
+  }
+
+  .lines .bubble {
+    padding: 10px 15px;
+    border-radius: var(--r2);
+    background: var(--surface);
+
+    /* As the request in the chat: a sheet with the light on its edge, not a block of the accent. */
+    &.me {
+      background: color-mix(in srgb, var(--primary) 24%, var(--surface));
+      color: var(--text);
+    }
+  }
+
+  .lines :is(.ln-chip, .ln-card) {
+    border: 0;
+    box-shadow: none;
+  }
+
+  .lines .ln-card {
+    border-radius: var(--r2);
+  }
+
+  .lines .ln-chip {
+    border-radius: var(--r1);
+    background: color-mix(in srgb, var(--text) 6%, transparent);
+
+    &[aria-pressed="true"] {
+      background: color-mix(in srgb, var(--primary) 22%, transparent);
+      box-shadow: none;
+    }
+  }
+}

@@ -1,0 +1,198 @@
+/* Flexure: controls of every place. Pressed things are flat, typed and read ones are cut into the sheet. */
+
+html:root[data-theme="flexure"] {
+  .st-btn {
+    padding-inline: 14px;
+    border-radius: var(--r1);
+    background: color-mix(in srgb, var(--text) 8%, transparent);
+    color: var(--text);
+    box-shadow: none;
+
+    &:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--text) 13%, transparent);
+    }
+  }
+
+  .st-btn--sm {
+    padding-inline: 11px;
+  }
+
+  .st-btn--quiet {
+    background: none;
+    color: var(--text-2);
+
+    &:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--text) 7%, transparent);
+    }
+  }
+
+  .st-btn--primary {
+    background: var(--primary);
+    color: var(--on-primary);
+    font-weight: 600;
+
+    &:hover:not(:disabled) {
+      background: var(--primary-hover);
+      color: var(--on-primary);
+    }
+
+    &:disabled {
+      background: color-mix(in srgb, var(--text) 6%, transparent);
+      color: var(--muted);
+      box-shadow: none;
+    }
+  }
+
+  .st-btn--danger,
+  .st-btn--danger-fill {
+    background: color-mix(in srgb, var(--error) 12%, transparent);
+    color: var(--error);
+
+    &:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--error) 20%, transparent);
+      color: var(--error);
+    }
+  }
+
+  .st-icon-btn {
+    border-radius: var(--r1);
+
+    &:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--text) 7%, transparent);
+    }
+  }
+
+  :is(.st-input, .st-select, .st-textarea, .st-search) {
+    border-radius: var(--r1);
+    background: var(--well);
+    box-shadow: var(--cut);
+  }
+
+  :is(.st-input, .st-select, .st-textarea):focus,
+  .st-search:focus-within {
+    box-shadow: var(--cut), 0 0 0 1px color-mix(in srgb, var(--primary) 70%, transparent);
+  }
+
+  .st-chip {
+    border-radius: var(--r1);
+    background: color-mix(in srgb, var(--text) 5%, transparent);
+    box-shadow: none;
+
+    &.is-on {
+      background: color-mix(in srgb, var(--primary) 20%, transparent);
+      box-shadow: none;
+    }
+  }
+
+  .st-badge {
+    border-radius: 8px;
+  }
+
+  .st-switch-track {
+    box-shadow: var(--cut);
+    corner-shape: round;
+  }
+
+  .st-switch input:checked + .st-switch-track {
+    background: var(--primary);
+    box-shadow: none;
+
+    &::after {
+      background: var(--on-primary);
+    }
+  }
+
+  /* Choices: a groove in the sheet, the chosen one is the sheet itself. */
+  :is(.style-switch, .ln-segments, .rv-segmented, .provider-mode-tabs, .twin-tabs, .panel-tabs) {
+    padding: 3px;
+    border: 0;
+    border-radius: 13px;
+    background: var(--well);
+    box-shadow: var(--cut);
+  }
+
+  :is(.style-switch, .ln-segments, .provider-mode-tabs) > button {
+    border-radius: var(--r1);
+    box-shadow: none;
+  }
+
+  :is(.rv-segmented-thumb, .kb-tumbler-thumb) {
+    border-radius: var(--r1);
+  }
+
+  :is(.style-switch button[aria-checked="true"], .ln-segments button[aria-pressed="true"], .provider-mode-tab[aria-selected="true"]),
+  :is(.rv-segmented-thumb, .kb-tumbler-thumb) {
+    background: var(--sheet, var(--raised));
+    color: var(--text);
+    box-shadow: var(--rim);
+  }
+
+  .tooltip-layer {
+    border-radius: var(--r1);
+    background: var(--raised);
+    box-shadow: var(--rim), var(--cast1);
+  }
+
+  /* Windows over the place: the sheet with the light on its edge. */
+  dialog:is(.st-dialog, .file-operation, .quick-open):not(.side) {
+    --line: color-mix(in srgb, var(--text) 5%, transparent);
+    --line-strong: color-mix(in srgb, var(--text) 9%, transparent);
+    border: 0;
+    background: var(--bg);
+    box-shadow: var(--cast3);
+
+    /* Over the panels inside, which reach the edge. */
+    &::after {
+      content: "";
+      position: absolute;
+      z-index: 5;
+      inset: 0;
+      border-radius: inherit;
+      box-shadow: var(--rim);
+      pointer-events: none;
+    }
+
+    @media (width >= 720px) {
+      border-radius: var(--r3);
+    }
+  }
+
+  dialog.settings-dialog {
+    border-radius: var(--r4);
+  }
+
+  .settings-head {
+    height: 56px;
+    padding-inline: 26px 16px;
+    border: 0;
+  }
+
+  .settings-dialog .rail {
+    border: 0;
+    background: none;
+    padding-inline: 14px 4px;
+  }
+
+  .settings-dialog :is(.section-row, .section-main, .provider-row) {
+    border-radius: var(--r1);
+  }
+
+  .settings-dialog .section-row.is-active {
+    background: color-mix(in srgb, var(--primary) 16%, transparent);
+  }
+
+  .settings-dialog .st-group {
+    border: 0;
+    border-radius: var(--r2);
+    box-shadow: none;
+  }
+
+  .settings-dialog .settings-foot {
+    border: 0;
+    background: none;
+  }
+
+  .theme-grid .theme-card {
+    border-radius: var(--r2);
+  }
+}

@@ -1,6 +1,9 @@
 import * as monaco from "monaco-editor";
 import EditorWorker from "monaco-editor/editor/editor.worker.js?worker";
-import { subscribeTheme, themeState } from "../theme.svelte";
+import { THEME_COLOR_SLOTS, type ThemeColorSlot, type ThemeId } from "../../../../shared/theme";
+import { getDesktop } from "../desktop";
+import { hasCustomThemeColors, subscribeTheme, themeColorValue, themeState } from "../theme.svelte";
+import { paletteTheme } from "./editor-palette";
 import {
   FLECTEN_FLEXURE_THEME,
   FLECTEN_MINIMALISM_THEME,
@@ -14,6 +17,25 @@ import {
 } from "./editor-theme";
 
 let initialized = false;
+
+const STOCK = {
+  [FLECTEN_THEME]: flectenDarkTheme,
+  [FLECTEN_MINIMALISM_THEME]: flectenMinimalismTheme,
+  [FLECTEN_OBSIDIAN_PRISM_THEME]: flectenObsidianPrismTheme,
+  [FLECTEN_FLEXURE_THEME]: flectenFlexureTheme,
+};
+
+function showTheme(theme: ThemeId): void {
+  const name = monacoThemeFor(theme);
+  const colors = Object.fromEntries(
+    THEME_COLOR_SLOTS.map((slot) => [slot, themeColorValue(slot, theme)]),
+  ) as Record<ThemeColorSlot, string>;
+  monaco.editor.defineTheme(
+    name,
+    hasCustomThemeColors(theme) ? paletteTheme(STOCK[name], colors) : STOCK[name],
+  );
+  monaco.editor.setTheme(name);
+}
 
 const QUIET_MODE = {
   completionItems: false,
@@ -39,7 +61,7 @@ const QUIET_MODE = {
  * Configure Monaco once in the renderer:
  * - Use the lightweight core editor worker (no heavy TS/CSS/HTML LSP workers)
  * - Keep JSON tokenization active while disabling noisy diagnostic squiggles/popups
- * - Register and activate the Flecten Dark theme
+ * - Show the theme and the palette of the person
  */
 export function initMonaco(): typeof monaco {
   if (initialized) return monaco;
@@ -76,13 +98,15 @@ export function initMonaco(): typeof monaco {
     tokens: true,
   });
 
-  monaco.editor.defineTheme(FLECTEN_THEME, flectenDarkTheme);
-  monaco.editor.defineTheme(FLECTEN_MINIMALISM_THEME, flectenMinimalismTheme);
-  monaco.editor.defineTheme(FLECTEN_OBSIDIAN_PRISM_THEME, flectenObsidianPrismTheme);
-  monaco.editor.defineTheme(FLECTEN_FLEXURE_THEME, flectenFlexureTheme);
-  monaco.editor.setTheme(monacoThemeFor(themeState.current));
-  subscribeTheme((theme) => {
-    monaco.editor.setTheme(monacoThemeFor(theme));
+  // Monaco opens a link with `window.open`, which the app refuses.
+  monaco.editor.registerLinkOpener({
+    open: (uri) => {
+      if (uri.scheme !== "http" && uri.scheme !== "https") return false;
+      void getDesktop()?.openExternal?.(uri.toString(true));
+      return true;
+    },
   });
+  showTheme(themeState.current);
+  subscribeTheme(showTheme);
   return monaco;
 }

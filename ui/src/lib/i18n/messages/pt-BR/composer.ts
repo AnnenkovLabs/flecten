@@ -31,6 +31,8 @@ export default {
     "Não foi possível carregar as configurações de entrada por voz.",
   "The service returned invalid text.": "O serviço retornou um texto inválido.",
   "Speech wasn't recognized. Try again.": "Não foi possível reconhecer a fala. Tente novamente.",
+  "The microphone is silent. Check that it isn't muted in the system.":
+    "O microfone está mudo. Verifique se ele não foi silenciado no sistema.",
   "Microphone access is blocked. Allow it in system settings.":
     "Sem acesso ao microfone. Permita o acesso nas configurações do sistema.",
   "Couldn't record speech.": "Não foi possível gravar a fala.",
@@ -86,8 +88,7 @@ export default {
   "Compact now": "Resumir agora",
   "Message the agent": "Mensagem para o agente",
   "Message the agent…": "Mensagem para o agente…",
-  "Some files could not be read. Attach them using the paperclip.":
-    "Não foi possível ler os arquivos soltos. Use Anexar arquivos.",
+  "Already attached": "Já anexado",
   "Drop files to attach": "Solte os arquivos para anexar",
   auto: "auto",
   "Force stop": "Forçar parada",

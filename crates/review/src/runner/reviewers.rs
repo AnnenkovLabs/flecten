@@ -1,21 +1,27 @@
 //! Runs the reviewers of a plan and collects what they raised and what they covered.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, Mutex};
 
 use fl_base::strings::trim;
+use fl_events::EventKind;
+use fl_ports::EventSink;
 use fl_proto_services::review::ReviewLens;
 use fl_proto_services::review_run::{ReviewJob, ReviewJobRole, ReviewJobStatus, ReviewNoteCode};
 use futures_util::StreamExt;
 
 use super::checks::{Candidate, normalize_path};
-use super::{RunContext, add_usage, note};
+use super::{RunContext, add_usage, note, publish};
 use crate::agents::plan::{ReviewerPlan, model_key};
 use crate::agents::reports::{ReportedFinding, ReviewerOutput, to_severity};
 use crate::agents::system::{ReviewerBrief, reviewer_system};
 use crate::agents::user::reviewer_prompt;
 use crate::agents::{AgentRequest, AgentResult, Report, concurrency, run_agent};
+use crate::sessions::project_path;
 use crate::text::{clip, clip_redacted};
 
+/// Tools that put a file of their `path` argument in front of the model.
+const OPENING_TOOLS: [&str; 2] = ["read", "media_read"];
 const MAX_REVIEWER_NOTES: usize = 12;
 const ERROR_LENGTH: usize = 400;
 const NOTE_LENGTH: usize = 600;
@@ -81,11 +87,31 @@ fn candidate(item: ReportedFinding, plan: &ReviewerPlan, job_lens: &str) -> Cand
     }
 }
 
+/// Collects the files an agent opens: what it says it read is checked against this.
+fn opened_files(cwd: std::path::PathBuf) -> (Arc<Mutex<HashSet<String>>>, EventSink) {
+    let opened = Arc::new(Mutex::new(HashSet::new()));
+    let seen = opened.clone();
+    let sink: EventSink = Arc::new(move |event| {
+        let EventKind::ToolFinished { call, result } = event else {
+            return;
+        };
+        if !result.ok || !OPENING_TOOLS.contains(&call.name.as_str()) {
+            return;
+        }
+        let path = call.args["path"].as_str();
+        if let Some(path) = path.and_then(|path| project_path(&cwd, path)) {
+            super::lock(&seen).insert(path);
+        }
+    });
+    (opened, sink)
+}
+
 async fn run_one(
     ctx: &RunContext<'_>,
     plan: &ReviewerPlan,
     decisions: &[String],
-    result: &std::sync::Mutex<ReviewersResult>,
+    full_diff: Option<&str>,
+    result: &Mutex<ReviewersResult>,
 ) {
     let (lens, system) = {
         let mut run = ctx.run();
@@ -106,13 +132,16 @@ async fn run_one(
         (job.lens.clone(), system)
     };
     ctx.save().await;
+    let (prompt, shown) = reviewer_prompt(ctx.scope, plan, full_diff);
+    let (opened, on_event) = opened_files(ctx.deps.cwd.clone());
     let request = AgentRequest {
         report: Report::Reviewer,
         id: &plan.id,
         model: &plan.model,
         system,
-        prompt: reviewer_prompt(ctx.scope, plan),
+        prompt,
         signal: ctx.signal.clone(),
+        on_event: Some(on_event),
     };
     let report: AgentResult<ReviewerOutput> = run_agent(ctx.deps, request).await;
     {
@@ -143,9 +172,11 @@ async fn run_one(
                         .into_iter()
                         .map(|item| candidate(item, plan, &lens)),
                 );
+                let opened = super::lock(&opened);
+                let read = data.reviewed.iter().map(|path| normalize_path(path));
                 result
                     .reviewed
-                    .extend(data.reviewed.iter().map(|path| normalize_path(path)));
+                    .extend(read.filter(|path| shown.contains(path) || opened.contains(path)));
                 for item in data.skipped {
                     let reason = trim(item.reason.as_deref().unwrap_or_default());
                     let reason = fl_base::redact::redact(&clip(reason, REASON_LENGTH)).into_owned();
@@ -164,6 +195,7 @@ async fn run_one(
             }
         }
     }
+    publish(ctx, || super::lock(result).candidates.clone()).await;
     ctx.save().await;
 }
 
@@ -171,11 +203,12 @@ pub(super) async fn run_reviewers(
     ctx: &RunContext<'_>,
     plans: &[ReviewerPlan],
     decisions: &[String],
+    full_diff: Option<&str>,
 ) -> ReviewersResult {
-    let result = std::sync::Mutex::default();
+    let result = Mutex::default();
     futures_util::stream::iter(plans)
         .for_each_concurrent(concurrency(ctx.deps), |plan| {
-            run_one(ctx, plan, decisions, &result)
+            run_one(ctx, plan, decisions, full_diff, &result)
         })
         .await;
     result

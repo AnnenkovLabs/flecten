@@ -41,16 +41,18 @@ async fn a_server_tells_its_errors_and_ends_with_the_client() {
     let dir = fl_base::testing::temp_dir();
     std::fs::write(dir.join("server.cjs"), SERVER).unwrap();
     let spec = LspServerSpec {
+        root: std::path::PathBuf::new(),
         id: "mock",
         language_id: "python",
         command: vec![node.into_os_string(), "server.cjs".into()],
+        environment: None,
     };
     let client = LspClient::new(&dir, spec);
     let file = dir.join("sample.py");
     let text = ("python", "x = 1\n".to_owned());
     let check = client
         .clone()
-        .check(file.clone(), text, false, Abort::new());
+        .check(file.clone(), text, false, false, Abort::new());
     let found = check.await.unwrap();
     let expected = DiagnosticItem {
         file: file.to_string_lossy().into_owned(),

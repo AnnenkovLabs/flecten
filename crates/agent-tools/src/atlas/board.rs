@@ -135,6 +135,7 @@ async fn edit(
         columns,
         created_at: old.map_or_else(|| now.clone(), |meta| meta.created_at.clone()),
         updated_at: now,
+        revision: old.and_then(|meta| meta.revision.clone()),
     };
     let saved: Value = json!({"space": space, "path": path, "board": meta});
     run(&host, "atlas.board.save", saved).await?;

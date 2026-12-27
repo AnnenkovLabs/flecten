@@ -58,8 +58,10 @@ fn a_runtime_that_died_frees_its_tasks_and_is_not_silent() {
     let mut seen = Seen::new();
     start(&mut seen);
     feed(&mut seen, json!({ "type": "run", "sessionId": "s1" }));
+    feed(&mut seen, approval("a1", "c1"));
     let out = feed(&mut seen, json!({ "type": "agent.exit", "code": 1 }));
     assert_eq!(out.released.len(), 1);
+    assert_eq!(out.events[0]["resolved"], "a1");
     assert!(overdue(&mut seen, Instant::now() + QUIET * 2).is_empty());
 }
 

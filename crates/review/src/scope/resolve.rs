@@ -6,14 +6,18 @@ use std::path::Path;
 use fl_base::strings::{locale_compare, trim};
 use fl_base::{Abort, BoxFuture, Error, Result};
 use fl_proto_services::review::{ReviewPresetKind, ReviewTarget};
-use fl_proto_services::review_run::{ReviewNote, ReviewNoteCode, ReviewScopeKind, ReviewSkipped};
+use fl_proto_services::review_run::{
+    ReviewNote, ReviewNoteCode, ReviewPresetIssue, ReviewScopeKind, ReviewSkipped,
+};
 
-use super::change::{change_intent, dirty_overlap, project_rules, read_change};
+use super::change::{change_intent, dirty_overlap, outside_changes, read_change};
 use super::filters::{MAX_REVIEW_FILES, classify_path_skip, is_file_too_large, list_project_files};
 use super::patterns::select_paths;
 use super::refs::{
-    ChangeRange, commit_of, is_git_repo, resolve_preset, resolve_range, short_revision,
+    ChangeRange, commit_of, is_git_repo, repository_refusal, resolve_preset, resolve_range,
+    short_revision,
 };
+use super::source::project_rules;
 use super::{ReviewScope, ScopeFile, skipped};
 use crate::sessions::SessionFactsReader;
 use crate::text::clip;
@@ -67,8 +71,15 @@ async fn read_area(cwd: &Path, paths: &[String]) -> AreaRead {
     area
 }
 
-async fn area_scope(cwd: &Path, paths: &[String], signal: &Abort) -> ReviewScope {
+/// `limited`: the list of project files the paths come from was cut short.
+async fn area_scope(cwd: &Path, paths: &[String], limited: bool, signal: &Abort) -> ReviewScope {
     let mut area = read_area(cwd, paths).await;
+    if limited {
+        area.notes.push(ReviewNote {
+            code: ReviewNoteCode::ListLimited,
+            detail: None,
+        });
+    }
     let rules = project_rules(cwd, None, signal).await;
     if !trim(&rules).is_empty() {
         area.notes.push(rules_note());
@@ -89,10 +100,11 @@ async fn area_scope(cwd: &Path, paths: &[String], signal: &Abort) -> ReviewScope
 
 async fn change_scope(cwd: &Path, range: ChangeRange, signal: &Abort) -> Result<ReviewScope> {
     let read = read_change(cwd, &range, None, signal).await?;
-    let (intent, rules, overlap, base, head) = tokio::join!(
+    let (intent, rules, overlap, outside, base, head) = tokio::join!(
         change_intent(cwd, &range, signal),
         project_rules(cwd, Some(&range.base), signal),
         dirty_overlap(cwd, &range, &read.files, signal),
+        outside_changes(cwd, &range, signal),
         short_revision(cwd, Some(&range.base), signal),
         short_revision(cwd, range.head.as_deref(), signal),
     );
@@ -102,6 +114,12 @@ async fn change_scope(cwd: &Path, range: ChangeRange, signal: &Abort) -> Result<
         notes.push(ReviewNote {
             code: ReviewNoteCode::DirtyOverlap,
             detail,
+        });
+    }
+    if outside > 0 {
+        notes.push(ReviewNote {
+            code: ReviewNoteCode::OutsideFolder,
+            detail: Some(outside.to_string()),
         });
     }
     if !trim(&rules).is_empty() {
@@ -130,10 +148,14 @@ async fn session_scope(
     signal: &Abort,
 ) -> Result<ReviewScope> {
     let facts = reader.facts(session_id, "").await;
-    let mut written = reader.existing(&facts);
+    // Removed files stay in the list: the diff against HEAD holds what they were.
+    let mut written = facts.files.clone();
+    let wrote = written.len();
     written.truncate(SESSION_FILES);
+    let none = || Error::invalid("This session left no files to review.");
+    // No paths would mean every path to git.
     if written.is_empty() {
-        return Err(Error::invalid("This session left no files to review."));
+        return Err(none());
     }
     let head = if is_git_repo(cwd, signal).await {
         commit_of(cwd, "HEAD", signal).await
@@ -159,20 +181,31 @@ async fn session_scope(
         .collect();
     let rest: Vec<String> = written
         .iter()
+        .filter(|path| cwd.join(path).exists())
         .filter(|path| !taken.contains(path.as_str()))
+        .filter(|path| change.deleted.iter().all(|file| file.path != **path))
         .cloned()
         .collect();
     let area = read_area(cwd, &rest).await;
     let rules = project_rules(cwd, head.as_deref(), signal).await;
     let mut notes = change.notes;
     notes.extend(area.notes);
+    if wrote > SESSION_FILES {
+        notes.push(ReviewNote {
+            code: ReviewNoteCode::FilesCapped,
+            detail: Some(format!("{wrote} > {SESSION_FILES}")),
+        });
+    }
     if !trim(&rules).is_empty() {
         notes.push(rules_note());
     }
-    let changed = !change.files.is_empty();
+    let changed = !change.files.is_empty() || !change.deleted.is_empty();
     let mut files = change.files;
     files.extend(area.files);
     files.sort_by(|a, b| locale_compare(&a.path, &b.path));
+    if files.is_empty() && change.deleted.is_empty() {
+        return Err(none());
+    }
     let mut skipped = change.skipped;
     skipped.extend(area.skipped);
     let base = match changed {
@@ -189,7 +222,7 @@ async fn session_scope(
         head: None,
         detail: None,
         files,
-        deleted: Vec::new(),
+        deleted: change.deleted,
         skipped,
         intent: clip(&facts.prompts.join("\n\n"), SESSION_INTENT),
         rules,
@@ -197,12 +230,13 @@ async fn session_scope(
     })
 }
 
-async fn chosen(cwd: &Path, patterns: &[String], none: &str) -> Result<Vec<String>> {
-    let chosen = select_paths(patterns, &list_project_files(cwd).await?);
+async fn chosen(cwd: &Path, patterns: &[String], none: &str) -> Result<(Vec<String>, bool)> {
+    let (files, limited) = list_project_files(cwd).await?;
+    let chosen = select_paths(patterns, &files);
     if chosen.is_empty() {
         return Err(Error::invalid(none));
     }
-    Ok(chosen)
+    Ok((chosen, limited))
 }
 
 /// A described scope needs `find_brief`: an agent turns the words into patterns, code keeps
@@ -216,23 +250,33 @@ pub(crate) async fn resolve_review_scope(
 ) -> Result<ReviewScope> {
     let preset = match target {
         ReviewTarget::Project => {
-            return Ok(area_scope(cwd, &list_project_files(cwd).await?, signal).await);
+            let (files, limited) = list_project_files(cwd).await?;
+            return Ok(area_scope(cwd, &files, limited, signal).await);
         }
         ReviewTarget::Paths { paths, .. } => {
-            let paths = chosen(cwd, paths, "No project files match these paths.").await?;
-            return Ok(area_scope(cwd, &paths, signal).await);
+            let (paths, limited) =
+                chosen(cwd, paths, "No project files match these paths.").await?;
+            return Ok(area_scope(cwd, &paths, limited, signal).await);
         }
         ReviewTarget::Brief { text } => {
             let patterns = find_brief(text.clone()).await?;
-            let paths = chosen(cwd, &patterns, "No project files match this description.").await?;
-            return Ok(area_scope(cwd, &paths, signal).await);
+            let (paths, limited) =
+                chosen(cwd, &patterns, "No project files match this description.").await?;
+            return Ok(area_scope(cwd, &paths, limited, signal).await);
         }
         ReviewTarget::Session { session_id, .. } => {
             return session_scope(cwd, session_id, reader, signal).await;
         }
         ReviewTarget::Range { from, to } => {
             if !is_git_repo(cwd, signal).await {
-                return Err(Error::invalid("This folder is not a git repository."));
+                let words = repository_refusal(cwd, signal).await;
+                let why = words.map_or_else(
+                    || ".".to_owned(),
+                    |words| format!(" that git can read: {words}"),
+                );
+                return Err(Error::invalid(format!(
+                    "This folder is not a git repository{why}"
+                )));
             }
             let range = resolve_range(cwd, from, to.as_deref(), signal).await?;
             return change_scope(cwd, range, signal).await;
@@ -247,7 +291,14 @@ pub(crate) async fn resolve_review_scope(
         .await
         .map_err(|unavailable| {
             let issue = unavailable.issue.as_str();
-            Error::invalid(format!("This review target is not available: {issue}."))
+            let words = unavailable
+                .detail
+                .filter(|_| unavailable.issue == ReviewPresetIssue::GitFailed)
+                .map(|words| format!(" {words}"))
+                .unwrap_or_default();
+            Error::invalid(format!(
+                "This review target is not available: {issue}.{words}"
+            ))
         })?;
     change_scope(cwd, range, signal).await
 }

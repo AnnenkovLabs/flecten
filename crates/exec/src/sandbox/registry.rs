@@ -70,6 +70,9 @@ pub struct SandboxRecord {
     /// The branch was there before the sandbox or holds work that a move brought: it stays.
     #[serde(default, skip_serializing_if = "is_false")]
     pub keep_branch: bool,
+    /// Files of the include list that its limits kept from being copied.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub left_out: usize,
 }
 
 impl SandboxRecord {
@@ -89,6 +92,14 @@ impl SandboxRecord {
 )]
 fn is_false(value: &bool) -> bool {
     !value
+}
+
+#[allow(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "the signature serde asks for"
+)]
+fn is_zero(value: &usize) -> bool {
+    *value == 0
 }
 
 impl Validate for SandboxOwner {

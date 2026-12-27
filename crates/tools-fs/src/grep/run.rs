@@ -8,7 +8,7 @@ use fl_events::ToolResult;
 use fl_ports::ToolContext;
 use fl_tool_util::{SearchContext, can_read_search_path, display_path, resolve_tool_path};
 
-use super::file::{FileOptions, search_file};
+use super::file::{FileOptions, left_out, search_file};
 use super::noise::NOISY_GLOBS;
 use super::pattern::{Pattern, PatternOptions};
 use super::tree::{FileHits, search_tree};
@@ -44,7 +44,7 @@ impl Scope {
         pattern: Pattern,
         options: FileOptions,
         context: &ToolContext,
-    ) -> Result<(Vec<FileHits>, bool)> {
+    ) -> Result<(Vec<FileHits>, bool, Vec<String>)> {
         let cancel = Cancel::of(&context.signal);
         let signal = cancel.0.clone();
         let scope = self.clone();
@@ -63,12 +63,17 @@ impl Scope {
                         .file_name()
                         .map(|name| name.to_string_lossy().into_owned())
                         .unwrap_or_default();
+                    let large = left_out(&pattern, &scope.root).then(|| relative.clone());
                     let hits = (!records.is_empty()).then(|| FileHits {
                         relative,
                         path: scope.root.clone(),
                         records,
                     });
-                    return Ok((hits.into_iter().collect(), false));
+                    return Ok((
+                        hits.into_iter().collect(),
+                        false,
+                        large.into_iter().collect(),
+                    ));
                 }
                 let mut excludes: Vec<String> = SECRET_GLOBS
                     .iter()
@@ -151,7 +156,7 @@ pub(super) async fn run(args: GrepArgs, context: ToolContext) -> Result<ToolResu
         is_file,
         args: Arc::new(args),
     };
-    let (mut hits, capped) = scope.search(pattern, options, &context).await?;
+    let (mut hits, capped, large) = scope.search(pattern, options, &context).await?;
     allow(&mut hits, &context).await;
     if context.signal.is_aborted() {
         return Ok(failed(ABORTED));
@@ -164,7 +169,20 @@ pub(super) async fn run(args: GrepArgs, context: ToolContext) -> Result<ToolResu
     {
         return Ok(found);
     }
-    Ok(output::result(&scope, hits, capped, &context))
+    let mut answer = output::result(&scope, hits, capped, &context);
+    if !large.is_empty() {
+        let names = large
+            .iter()
+            .take(10)
+            .map(String::as_str)
+            .collect::<Vec<_>>();
+        answer.output.push_str(&format!(
+            "\n[Not searched: {} file(s) over 1 MB, which a look-around or backreference pattern leaves out: {}]",
+            large.len(),
+            names.join(", ")
+        ));
+    }
+    Ok(answer)
 }
 
 /// Drops the files that the permissions or the sandbox keep from the model.

@@ -41,6 +41,8 @@ export default {
   "No devices yet.": "Ainda não há dispositivos.",
   "Keep this computer awake while agents work":
     "Manter o computador ativo enquanto os agentes trabalham",
+  "A laptop can still go to sleep when its lid is closed.":
+    "Um notebook ainda pode entrar em suspensão ao fechar a tampa.",
   "Keep Flecten running after closing the window":
     "Manter o Flecten em execução após fechar a janela",
   "Remote access stops when you close Flecten.": "O acesso remoto termina ao fechar o Flecten.",

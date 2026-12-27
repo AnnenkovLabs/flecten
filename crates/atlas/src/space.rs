@@ -1,5 +1,6 @@
 //! One space: its cached catalog and what is read from it.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -10,7 +11,7 @@ use fl_proto_services::atlas::{AtlasBoard, AtlasBoardMeta, AtlasDocument, LocalA
 use crate::boards::{board_meta, board_path, card_path, read_board, save_board};
 use crate::card::{CardInput, SavedCard, save_card};
 use crate::catalog::{Catalog, outdated};
-use crate::files::{DocumentKind, checked_path, document_kind, locked, revision, text};
+use crate::files::{DocumentKind, checked_path, document_kind, locked, revision, utf8_text};
 use crate::frontmatter::file_page;
 use crate::proposals::{Proposals, wire};
 use crate::scan::{ParsedFiles, canvas, scan};
@@ -33,6 +34,8 @@ pub struct Space {
     /// Moves at every change, which makes the cached catalog old.
     generation: Arc<AtomicU64>,
     watch: Mutex<Option<Watch>>,
+    /// The revision each chat last saw of a file, by chat and path.
+    seen: Mutex<HashMap<(String, String), String>>,
 }
 
 impl Space {
@@ -52,6 +55,7 @@ impl Space {
             cache: Default::default(),
             generation: Default::default(),
             watch: Default::default(),
+            seen: Default::default(),
         }
     }
 
@@ -75,6 +79,19 @@ impl Space {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .take();
+    }
+
+    /// Notes the version of `path` a chat was shown: an agent writes over no other.
+    pub fn saw(&self, session_id: &str, path: &str, revision: &str) {
+        let key = (session_id.to_owned(), path.to_owned());
+        let mut seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
+        seen.insert(key, revision.to_owned());
+    }
+
+    pub(crate) fn seen_by(&self, session_id: &str, path: &str) -> Option<String> {
+        let key = (session_id.to_owned(), path.to_owned());
+        let seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
+        seen.get(&key).cloned()
     }
 
     /// Says that `path` was written, so that it is read again.
@@ -132,7 +149,7 @@ impl Space {
             signal.check()?;
             let kind = document_kind(path)?;
             let file = checked_path(&self.root, Some(path))?;
-            let text = text(&file)?;
+            let text = utf8_text(&file)?;
             let meta = match kind {
                 DocumentKind::Page => Some(file_page(path, &file, &text)?.meta),
                 DocumentKind::Canvas => {
@@ -147,7 +164,7 @@ impl Space {
                 .await?;
             let (backlinks, stale) = match &meta {
                 Some(meta) => (
-                    catalog.backlinks(path, &meta.title),
+                    catalog.backlinks(path),
                     outdated(self.project.as_deref(), meta, signal).await?,
                 ),
                 None => Default::default(),
@@ -173,20 +190,20 @@ impl Space {
         Box::pin(async move { read_board(&self.root, wire(self.space), path, signal) })
     }
 
-    /// Creates a board or changes its name and columns.
+    /// Creates a board or changes its name and columns; returns the new revision.
     pub fn save_board<'a>(
         &'a self,
         path: &'a str,
         board: AtlasBoardMeta,
         signal: &'a Abort,
-    ) -> BoxFuture<'a, Result<()>> {
+    ) -> BoxFuture<'a, Result<String>> {
         Box::pin(async move {
             let file = format!("{}/board.json", board_path(path)?);
             let target = checked_path(&self.root, Some(&file))?;
             let _lock = locked(&target, &self.locks, signal).await?;
-            save_board(&self.root, path, board, signal).await?;
+            let revision = save_board(&self.root, path, board, signal).await?;
             self.changed(&file);
-            Ok(())
+            Ok(revision)
         })
     }
 

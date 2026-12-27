@@ -43,7 +43,12 @@ impl Inner {
         if let Some(started) = look.started.take() {
             let _ = started.send(());
         }
-        let decision = match self.decide(&*twin, &look, &signal).await {
+        let decided = self.decide(&*twin, &look, &signal).await;
+        // Switched off while he looked: nothing he says goes on.
+        if self.has_library().await.is_none() {
+            return self.dropped(&look, decided.err());
+        }
+        let decision = match decided {
             Ok(Some(decision)) => decision,
             Ok(None) => return ReviewOutcome::Cancelled,
             Err(error) => {
@@ -112,6 +117,24 @@ impl Inner {
                 None => ReviewOutcome::Cancelled,
             },
         }
+    }
+
+    /// Ends a look of a Twin that is off; what it cost still counts.
+    fn dropped(&self, look: &Look, error: Option<Error>) -> ReviewOutcome {
+        if let Some(failure) = error
+            .as_ref()
+            .and_then(|error| error.detail::<TwinFailure>())
+        {
+            account_twin_usage(&*self.host.ledger, &failure.usage);
+        }
+        let Some(mut state) = self.current(look) else {
+            return ReviewOutcome::Cancelled;
+        };
+        state.active = None;
+        let cancelled = TwinActivityState::Cancelled;
+        let activity = activity(look.phase, cancelled, state.corrections);
+        self.emit(&(self.host.session_id)(), activity);
+        ReviewOutcome::Skip
     }
 
     /// The state, unless something made this look useless.

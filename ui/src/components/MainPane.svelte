@@ -5,7 +5,7 @@
   import type { PickedFile } from "../lib/composer/attachments";
   import { userPrompts } from "../lib/composer/prompt-history.svelte";
   import { planReview } from "../lib/plan-review.svelte";
-  import type { MentionItem, QueuedMessage, SendMode, SkillCommand } from "../lib/composer/types";
+  import type { EditQueued, MentionItem, QueuedMessage, SendMode, SkillCommand } from "../lib/composer/types";
   import { type ComponentProps, setContext } from "svelte";
   import { type CommandSource, commandsKey } from "../lib/composer/command-tag";
   import type { ComposerEdit } from "../lib/message-types";
@@ -101,7 +101,7 @@
     onChooseFolder: () => void;
     onChooseProjectless: () => void;
     onQueueSend: (id: string) => void;
-    onQueueEdit: (id: string, text: string) => void;
+    onQueueEdit: EditQueued;
     onQueueRemove: (id: string) => void;
     onSendModeChange: (mode: SendMode) => void;
     onStop: () => void;

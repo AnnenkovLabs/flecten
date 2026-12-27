@@ -46,7 +46,9 @@ fn app_options(args: &SidecarArgs, output: &Arc<Output>, opened: &Opened) -> App
         }),
         lines: LinesOutput {
             changed: Arc::new(move |state| changed.broadcast(&lines_changed(state))),
-            push: Arc::new(move |id, name, text| push.local(&lines_push(id, name, text))),
+            push: Arc::new(move |id, name, text, approval| {
+                push.local(&lines_push(id, name, text, approval));
+            }),
         },
         on_browser,
         ..AppOptions::new(args.cwd.clone())

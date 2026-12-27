@@ -28,6 +28,8 @@ impl Buffer {
         self.units += utf16::len(chunk);
         if self.units > MAX_BUFFER_UNITS {
             let cut = utf16::byte_index(&self.text, self.units - TRIM_TARGET_UNITS);
+            // At a line break, so no control sequence is left without its start.
+            let cut = self.text[cut..].find('\n').map_or(cut, |at| cut + at + 1);
             let dropped = utf16::len(&self.text[..cut]);
             self.text.drain(..cut);
             self.units -= dropped;

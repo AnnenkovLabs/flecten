@@ -158,7 +158,7 @@ function ask(m: Ask) {
       }
       break;
     case "check":
-      if (m.what === "ears") tell({ type: "check", what: "ears", ok: ears >= 1, progress: ears, text: "" });
+      if (m.what === "ears") tell({ type: "check", what: "ears", ok: ears >= 1, progress: ears || 1, text: "" });
       else for (const [id, ok] of Object.entries(perms)) tell({ type: "check", what: id, ok, progress: 1, text: ok ? "" : "" });
       break;
     case "study": {
@@ -186,9 +186,9 @@ function boot() {
   tell({ type: "spent", hour: spent.hour, limit: spent.limit });
   tell({ type: "notes", items: notes });
   if (scene !== "evening" && scene !== "empty") history(scene === "many" ? 300 : scene === "long" ? 4 : 5, scene === "long");
-  if (scene === "evening") tell({ type: "check", what: "ears", ok: false, progress: 0, text: "" });
+  if (scene === "evening") tell({ type: "check", what: "ears", ok: false, progress: 1, text: "" });
   if (scene === "error") tell({ type: "check", what: "key", ok: false, progress: 1, text: "Fireworks не отвечает. Проверьте интернет и нажмите «Проверить ключ»." });
-  if (scene === "ears") tell({ type: "check", what: "ears", ok: false, progress: 0, text: "" });
+  if (scene === "ears") tell({ type: "check", what: "ears", ok: false, progress: 1, text: "" });
   const fire = q.get("fire") ?? import.meta.env.VITE_FIRE;
   if (fire) tell({ type: "state", state: fire as FireState });
   if (scene === "needs") tell({ type: "state", state: "needs", text: "Нужен ваш выбор: в окне почты два одинаковых профиля. Какой открыть?" });

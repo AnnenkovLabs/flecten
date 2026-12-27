@@ -154,6 +154,17 @@ pub const THEME_COLOR_PRESETS: &[ThemeColorPreset] = &[
         preview: ["#161616", "#1d1d1d", "#e6e6e6"],
     },
     ThemeColorPreset {
+        id: "dark",
+        colors: &[
+            (ThemeColorSlot::Primary, "#346bf1"),
+            (ThemeColorSlot::Bg, "#000000"),
+            (ThemeColorSlot::Surface, "#111111"),
+            (ThemeColorSlot::Sidebar, "#000000"),
+            (ThemeColorSlot::Text, "#f5f5f5"),
+        ],
+        preview: ["#000000", "#111111", "#346bf1"],
+    },
+    ThemeColorPreset {
         id: "daylight",
         colors: &[
             (ThemeColorSlot::Primary, "#6355d9"),

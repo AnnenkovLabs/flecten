@@ -1,4 +1,6 @@
 import { composerDrafts, writeComposerDraft } from "../composer/drafts.svelte";
+import { callbackPort, openSignInPort } from "../computers/sign-in-port";
+import { computers } from "../computers/store.svelte";
 import { onAgentEvent, openExternal, requestAgent } from "../desktop";
 import { t } from "../i18n.svelte";
 import type { AgentEvent } from "../types";
@@ -31,6 +33,8 @@ class ExtensionStore {
   #revision = 0;
   /** Servers the person just connected: the sign-in page opens as soon as one asks for it. */
   #signInOnAsk = new Set<string>();
+  /** Closes the port opened here for a sign-in that waits on another computer. */
+  #signInPorts = new Map<string, () => Promise<unknown>>();
 
   get mcpPending(): boolean {
     return Boolean(
@@ -46,6 +50,13 @@ class ExtensionStore {
 
   #apply(mcp: McpStatus): void {
     this.mcp = mcp;
+    for (const [id, close] of this.#signInPorts) {
+      if (mcp.authorizations.some((entry) => entry.server === id && entry.state === "pending"))
+        continue;
+      this.#signInPorts.delete(id);
+      // A computer that went away has closed it already.
+      void close().catch(() => undefined);
+    }
     for (const id of this.#signInOnAsk) {
       const server = mcp.servers.find((entry) => entry.id === id);
       if (server?.problem?.kind === "sign_in") {
@@ -97,11 +108,23 @@ class ExtensionStore {
     try {
       const response = await this.mcpRequest({ type: "mcp.oauth.start", id });
       if (response.authorization?.error) this.error = response.authorization.error;
-      if (response.authorization?.url) await openExternal(response.authorization.url);
+      const url = response.authorization?.url;
+      if (url && (await this.#reachCallback(id, url))) await openExternal(url);
       await this.refresh();
     } catch (error) {
       this.error = String(error instanceof Error ? error.message : error);
     }
+  }
+  /** Makes the address that the sign-in returns to reach the computer of the project. */
+  async #reachCallback(server: string, url: string): Promise<boolean> {
+    const computer = computers.find(computers.front().location);
+    const port = computer && callbackPort(url);
+    if (!computer || !port) return true;
+    const close = await openSignInPort(computer.id, port);
+    if (close) this.#signInPorts.set(server, close);
+    else
+      this.error = t("Port {0} is taken on this computer, so the sign-in cannot come back", [port]);
+    return Boolean(close);
   }
   async answer(
     id: string,

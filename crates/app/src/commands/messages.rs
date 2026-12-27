@@ -204,6 +204,11 @@ fn work(commands: &mut Commands) {
         let id = id(&input)?;
         send(&rt, &input, Command::QueueEdit { id, text }).await
     });
+    commands.on("queue.hold", |rt, input| async move {
+        let held = input.get("held") == Some(&Value::Bool(true));
+        let id = id(&input)?;
+        send(&rt, &input, Command::QueueHold { id, held }).await
+    });
     commands.on("queue.remove", |rt, input| async move {
         let id = id(&input)?;
         send(&rt, &input, Command::QueueRemove { id }).await

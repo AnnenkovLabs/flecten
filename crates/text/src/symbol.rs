@@ -66,10 +66,15 @@ const DEFINITION_PREFIXES: &[(&str, SymbolKind)] = &[
     ("export interface ", SymbolKind::Interface),
     ("interface ", SymbolKind::Interface),
     ("export type ", SymbolKind::Type),
+    ("export enum ", SymbolKind::Type),
     ("type ", SymbolKind::Type),
     ("export const ", SymbolKind::Const),
     ("export let ", SymbolKind::Const),
+    ("pub const fn ", SymbolKind::Function),
+    ("const fn ", SymbolKind::Function),
     ("const ", SymbolKind::Const),
+    ("pub const ", SymbolKind::Const),
+    ("pub type ", SymbolKind::Type),
     ("pub async fn ", SymbolKind::Function),
     ("pub fn ", SymbolKind::Function),
     ("async fn ", SymbolKind::Function),
@@ -208,6 +213,11 @@ pub fn detect_line_symbol(line: &str) -> Option<LineSymbol<'_>> {
     {
         return None;
     }
+    // `pub(crate)` and its like say who sees a definition, not what it is.
+    let trimmed = trimmed
+        .strip_prefix("pub(")
+        .and_then(|rest| rest.split_once(") "))
+        .map_or(trimmed, |(_, definition)| definition);
     let symbol = |(kind, name)| LineSymbol { name, kind, indent };
     if let Some(found) = match_arrow_const_header(trimmed, indent) {
         return Some(symbol(found));

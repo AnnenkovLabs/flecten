@@ -39,9 +39,9 @@
   display: block;
   background: linear-gradient(
     90deg,
-    rgba(240, 239, 237, 0.06) 0%,
-    rgba(240, 239, 237, 0.15) 50%,
-    rgba(240, 239, 237, 0.06) 100%
+    color-mix(in srgb, var(--text) 6%, transparent) 0%,
+    color-mix(in srgb, var(--text) 15%, transparent) 50%,
+    color-mix(in srgb, var(--text) 6%, transparent) 100%
   );
   background-size: 200% 100%;
   animation: review-shimmer 1.6s linear infinite;
@@ -161,7 +161,7 @@
   height: 6px;
   flex: none;
   border-radius: 50%;
-  background: rgba(240, 239, 237, 0.22);
+  background: color-mix(in srgb, var(--text) 22%, transparent);
   transition:
     background var(--t-touch) var(--ease),
     box-shadow var(--t-touch) var(--ease);

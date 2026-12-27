@@ -12,8 +12,8 @@ use serde_json::{Value, json};
 use super::cache::mark_messages;
 use crate::compat::{
     add_extra_fields, api_model, cache_control, cache_key, call_arguments, dynamic_system,
-    empty_reasoning, is_open_router, model_compat, parallel_tools, prompt_cache, replay_mode,
-    response_format, strict_tools, supports_prompt_cache_key, whole_system,
+    empty_reasoning, host_of, is_open_router, model_compat, parallel_tools, prompt_cache,
+    replay_mode, response_format, strict_tools, supports_prompt_cache_key, whole_system,
 };
 use crate::fields::{JsonObject, list, object, text};
 use crate::forced_tools::resolve_tool_choice;
@@ -45,6 +45,15 @@ impl Replay {
             empty: empty_reasoning(runtime).filter(|_| !request.tools.is_empty()),
             has_details: is_open_router(runtime) && details != ReasoningDetails::Never,
         }
+    }
+
+    /// An answer that ended before its text says nothing, and many services refuse it.
+    fn is_empty(&self, message: &Message) -> bool {
+        message.as_assistant().is_some_and(|message| {
+            message.content.is_empty()
+                && message.tool_calls.is_empty()
+                && !(self.has_details && open_router_details(message).is_some())
+        })
     }
 
     fn assistant(&self, message: &AssistantMessage) -> Value {
@@ -94,7 +103,9 @@ fn open_router_details(message: &AssistantMessage) -> Option<&Vec<Value>> {
 fn tool_calls(message: &AssistantMessage) -> Value {
     let calls = message.tool_calls.iter().map(|call| {
         let mut output = object(json!({ "id": call.id, "type": "function" }));
-        if let Some(extra) = &call.extra_content {
+        // A mark of another protocol means nothing here.
+        let extra = call.extra_content.as_ref();
+        if let Some(extra) = extra.filter(|extra| extra.get("origin").is_none()) {
             output.insert("extra_content".into(), extra.clone());
         }
         let arguments = call_arguments(&call.args);
@@ -105,11 +116,15 @@ fn tool_calls(message: &AssistantMessage) -> Value {
     calls.collect()
 }
 
-fn max_tokens_field(model: Option<&ModelConfig>, model_id: &str) -> &'static str {
+fn max_tokens_field(model: Option<&ModelConfig>, model_id: &str, base_url: &str) -> &'static str {
+    // An Azure deployment has a name of its own, so the address has to say it is OpenAI.
+    let is_azure = host_of(base_url).is_some_and(|host| host.ends_with(".openai.azure.com"));
     let own = model.and_then(|model| model.max_tokens_parameter);
     match own.unwrap_or(MaxTokensParameter::Auto) {
         MaxTokensParameter::MaxCompletionTokens => "max_completion_tokens",
-        MaxTokensParameter::Auto if uses_completion_tokens(model_id) => "max_completion_tokens",
+        MaxTokensParameter::Auto if is_azure || uses_completion_tokens(model_id) => {
+            "max_completion_tokens"
+        }
         _ => "max_tokens",
     }
 }
@@ -184,14 +199,18 @@ pub(super) fn build_chat_body(
     }
 
     let replay = Replay::new(request, runtime, model);
-    let mut messages: Vec<Value> = request
+    let sent: Vec<&Message> = request
         .messages
+        .iter()
+        .filter(|message| !replay.is_empty(message))
+        .collect();
+    let mut messages: Vec<Value> = sent
         .iter()
         .map(|message| replay.message(message))
         .collect::<Result<_>>()?;
     let system = match &control {
         Some(control) => {
-            mark_messages(&mut messages, &request.messages, control);
+            mark_messages(&mut messages, &sent, control);
             marked_system(request, control)
         }
         None => json!({
@@ -213,7 +232,8 @@ pub(super) fn build_chat_body(
     if has_usage.unwrap_or(runtime.config.stream_usage) {
         put("stream_options", json!({ "include_usage": true }));
     }
-    put(max_tokens_field(model, model_id), choice.max_tokens.into());
+    let limit = max_tokens_field(model, model_id, &runtime.base_url);
+    put(limit, choice.max_tokens.into());
     let takes_temperature = model.is_none_or(|model| model.temperature != Some(false));
     if let Some(temperature) = request.temperature.filter(|_| takes_temperature) {
         put("temperature", temperature.into());

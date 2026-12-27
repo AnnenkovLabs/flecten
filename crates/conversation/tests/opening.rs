@@ -285,7 +285,7 @@ async fn agents_of_a_project_are_offered_only_when_it_is_trusted() {
         checkpoints: Arc::new(fl_checkpoints::CheckpointStore::new(&project.dir, None)),
         shell_checkpoints: Arc::new(|| None),
         boundary: Arc::new(Default::default),
-        save_media: Arc::new(|_, _| Box::pin(async { Ok(Vec::new()) })),
+        save_media: Arc::new(|_, _, _| Box::pin(async { Ok(Vec::new()) })),
         load_media: Arc::new(|_, _| Box::pin(async { Ok(Vec::new()) })),
         parts: project.opener.parts.session.clone(),
         translation: Translation::new(make, Arc::new(|_, _, _| unreachable!())),

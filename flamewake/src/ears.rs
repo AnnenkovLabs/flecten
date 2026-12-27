@@ -2,20 +2,29 @@
 
 use crate::body::Mic;
 use futures_channel::mpsc::UnboundedSender;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::sync::mpsc::{Sender, channel};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Heard {
     /// All words of the current phrase so far. The `loose` end may still change.
-    Partial { firm: String, loose: String },
+    /// `stamp` is for `Ears::forgotten`.
+    Partial { firm: String, loose: String, stamp: u64 },
     /// The phrase is over, second pass done.
-    Final(String),
+    Final(String, u64),
     /// The microphone or the model stopped working. A sentence for the user.
     Failed(String),
     /// Loudness of the last 33 ms, 0.0 (-55 dBFS) to 1.0 (-15 dBFS), about 30 times a second while sound arrives.
     Level(f32),
+    /// The open microphone stopped delivering sound, for example it was unplugged.
+    Lost(String),
+    /// The open microphone delivers nothing but zeros: it is muted.
+    Silent,
+    /// A minute of sound waits for the model. The open microphone gives it no more.
+    Behind,
 }
 
 enum Cmd {
@@ -23,6 +32,7 @@ enum Cmd {
     Listen(bool),
     Lang(String),
     Terms(Vec<String>),
+    Stops(u64),
     Quit,
 }
 
@@ -33,10 +43,24 @@ struct Meter {
     out: UnboundedSender<Heard>,
     window: Vec<f32>,
     fresh: usize,
+    /// Samples of pure silence since the microphone opened; None once it has made a sound.
+    zeros: Option<usize>,
 }
+
+/// Two seconds: a device may start with a moment of zeros.
+const MUTED: usize = 32_000;
 
 impl Meter {
     fn push(&mut self, pcm: &[f32]) {
+        if pcm.iter().any(|&x| x != 0.0) {
+            self.zeros = None;
+        } else if let Some(zeros) = &mut self.zeros {
+            let before = *zeros;
+            *zeros += pcm.len();
+            if before < MUTED && *zeros >= MUTED {
+                let _ = self.out.unbounded_send(Heard::Silent);
+            }
+        }
         self.window.extend_from_slice(pcm);
         self.fresh += pcm.len();
         let excess = self.window.len().saturating_sub(LEVEL_WINDOW);
@@ -50,12 +74,33 @@ impl Meter {
     }
 }
 
+/// A minute of samples.
+const BACKLOG: usize = 60 * 16_000;
+
+/// Hands the sound of one open microphone to the model, but lets no more than a minute of it wait:
+/// past that the model cannot keep up, and the queue would grow as long as the person speaks.
+fn feed(tx: Sender<Cmd>, out: UnboundedSender<Heard>, waiting: Arc<AtomicUsize>) -> impl FnMut(&[f32]) + Send + 'static {
+    let mut told = false;
+    move |pcm| {
+        if waiting.load(Relaxed) < BACKLOG {
+            waiting.fetch_add(pcm.len(), Relaxed);
+            let _ = tx.send(Cmd::Audio(pcm.to_vec()));
+        } else if !std::mem::replace(&mut told, true) {
+            let _ = out.unbounded_send(Heard::Behind);
+        }
+    }
+}
+
 pub struct Ears {
     tx: Sender<Cmd>,
     out: UnboundedSender<Heard>,
     mic: RefCell<Option<Mic>>,
     /// The chosen microphone, None is the system default.
     wanted: RefCell<Option<String>>,
+    /// How often what was being heard was thrown away. A phrase carries the number it began under.
+    stops: Cell<u64>,
+    /// Samples the worker has not taken yet.
+    waiting: Arc<AtomicUsize>,
     worker: Option<std::thread::JoinHandle<()>>,
 }
 
@@ -76,8 +121,9 @@ impl Ears {
         #[cfg(feature = "ears")]
         {
             let (tx, rx) = channel();
-            let worker = engine::spawn(models.to_path_buf(), lang.to_string(), rx, out.clone())?;
-            Ok(Ears { tx, out, mic: RefCell::new(None), wanted: RefCell::new(None), worker: Some(worker) })
+            let waiting = Arc::new(AtomicUsize::new(0));
+            let worker = engine::spawn(models.to_path_buf(), lang.to_string(), rx, waiting.clone(), out.clone())?;
+            Ok(Ears { tx, out, mic: RefCell::new(None), wanted: RefCell::new(None), stops: Cell::new(0), waiting, worker: Some(worker) })
         }
         #[cfg(not(feature = "ears"))]
         {
@@ -89,18 +135,25 @@ impl Ears {
     pub fn listen(&self, on: bool) -> Result<(), String> {
         let mut mic = self.mic.borrow_mut();
         if on && mic.is_none() {
-            let tx = self.tx.clone();
-            let mut meter = Meter { out: self.out.clone(), window: Vec::new(), fresh: 0 };
+            let mut feed = feed(self.tx.clone(), self.out.clone(), self.waiting.clone());
+            let mut meter = Meter { out: self.out.clone(), window: Vec::new(), fresh: 0, zeros: Some(0) };
+            let out = self.out.clone();
             *mic = Some(Mic::open(self.wanted.borrow().as_deref(), move |pcm| {
                 meter.push(pcm);
-                let _ = tx.send(Cmd::Audio(pcm.to_vec()));
-            })?);
+                feed(pcm);
+            }, move |e| { let _ = out.unbounded_send(Heard::Lost(e)); })?);
         } else if !on {
             *mic = None;
         }
         let _ = self.tx.send(Cmd::Listen(on));
         Ok(())
     }
+    /// What was said until now starts no work, also when its text is ready only later.
+    pub fn forget(&self) {
+        self.stops.set(self.stops.get() + 1);
+        let _ = self.tx.send(Cmd::Stops(self.stops.get()));
+    }
+    pub fn forgotten(&self, stamp: u64) -> bool { stamp < self.stops.get() }
     /// From the next time the microphone opens.
     pub fn set_mic(&self, name: Option<String>) {
         *self.wanted.borrow_mut() = name;
@@ -121,6 +174,8 @@ mod engine {
     use futures_channel::mpsc::UnboundedSender;
     use std::collections::VecDeque;
     use std::path::PathBuf;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
     use std::sync::mpsc::Receiver;
     use std::time::{Duration, Instant};
     use transcribe_cpp::{
@@ -140,12 +195,12 @@ mod engine {
     const END_SILENCE_MS: usize = 700;
     const LONG_PHRASE: usize = 60_000 * MS;
 
-    pub fn spawn(models: PathBuf, lang: String, rx: Receiver<Cmd>, out: UnboundedSender<Heard>) -> Result<std::thread::JoinHandle<()>, String> {
+    pub fn spawn(models: PathBuf, lang: String, rx: Receiver<Cmd>, waiting: Arc<AtomicUsize>, out: UnboundedSender<Heard>) -> Result<std::thread::JoinHandle<()>, String> {
         std::thread::Builder::new()
             .name("ears".into())
             .spawn(move || {
                 let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    let (mut src, mut asr) = match load(&models, &lang, rx) {
+                    let (mut src, mut asr) = match load(&models, &lang, rx, waiting) {
                         Ok(pair) => pair,
                         Err(e) => return drop(out.unbounded_send(Heard::Failed(e))),
                     };
@@ -160,7 +215,7 @@ mod engine {
             .map_err(|e| format!("Could not start the listening thread: {e}"))
     }
 
-    fn load(models: &PathBuf, lang: &str, rx: Receiver<Cmd>) -> Result<(Src, Asr), String> {
+    fn load(models: &std::path::Path, lang: &str, rx: Receiver<Cmd>, waiting: Arc<AtomicUsize>) -> Result<(Src, Asr), String> {
         transcribe_cpp::disable_logging();
         let cpu = ModelOptions { backend: Backend::Cpu, ..Default::default() };
         let vad = Model::load_with(models.join("silero-vad.gguf"), &cpu)
@@ -176,7 +231,7 @@ mod engine {
         let run = RunOptions { language: Some(lang.to_string()), ..Default::default() };
         // An installation from before this model listens without it.
         let turn = Model::load_with(models.join("smart-turn-v3.2-Q8_0.gguf"), &cpu).and_then(|m| m.turn_session()).ok();
-        let src = Src { rx, vad, buf: Vec::new(), ready: VecDeque::new(), lang: lang.to_string(), terms: Vec::new() };
+        let src = Src { rx, vad, buf: Vec::new(), ready: VecDeque::new(), lang: lang.to_string(), terms: Vec::new(), stops: 0, waiting };
         Ok((src, Asr { sess, turn, path, run, on_gpu, level: 0 }))
     }
 
@@ -228,6 +283,8 @@ mod engine {
         ready: VecDeque<(Vec<f32>, f32)>,
         lang: String,
         terms: Vec<String>,
+        stops: u64,
+        waiting: Arc<AtomicUsize>,
     }
 
     impl Src {
@@ -241,12 +298,14 @@ mod engine {
                     Ok(Cmd::Listen(true)) => {}
                     Ok(Cmd::Lang(lang)) => self.lang = lang,
                     Ok(Cmd::Terms(terms)) => self.terms = terms,
+                    Ok(Cmd::Stops(n)) => self.stops = n,
                     Ok(Cmd::Listen(false)) => {
                         self.buf.clear();
                         self.vad.stream_reset();
                         return Ok(Ev::Flush);
                     }
                     Ok(Cmd::Audio(pcm)) => {
+                        self.waiting.fetch_sub(pcm.len(), Relaxed);
                         self.buf.extend(pcm);
                         let whole = self.buf.len() / BLOCK * BLOCK;
                         if whole == 0 {
@@ -280,6 +339,7 @@ mod engine {
         /// The silence that ends the phrase, decided once in every pause.
         patience: Option<usize>,
         shown: Option<(String, String)>,
+        stamp: u64,
     }
 
     struct Asr {
@@ -328,7 +388,7 @@ mod engine {
             if self.on_gpu {
                 self.level = 0;
             }
-            let mut ph = Phrase { audio, silence_ms: 0, patience: None, shown: None };
+            let mut ph = Phrase { audio, silence_ms: 0, patience: None, shown: None, stamp: src.stops };
             let alive = loop {
                 match self.pass(src, &mut ph, out)? {
                     Pass::Ended => break true,
@@ -345,10 +405,10 @@ mod engine {
             }
             match text.map(|t| t.text.trim().to_string()) {
                 Ok(t) if !t.is_empty() => {
-                    let _ = out.unbounded_send(Heard::Final(t));
+                    let _ = out.unbounded_send(Heard::Final(t, ph.stamp));
                 }
                 Ok(_) if ph.shown.is_some() => {
-                    let _ = out.unbounded_send(Heard::Partial { firm: String::new(), loose: String::new() });
+                    let _ = out.unbounded_send(Heard::Partial { firm: String::new(), loose: String::new(), stamp: ph.stamp });
                 }
                 Ok(_) => {}
                 Err(e) => {
@@ -391,7 +451,7 @@ mod engine {
                         let loose = text.tentative.trim_end();
                         let now = (firm.to_string(), if firm.is_empty() { loose.trim_start() } else { loose }.to_string());
                         if ph.shown.as_ref() != Some(&now) && !(now.0.is_empty() && now.1.is_empty()) {
-                            let _ = out.unbounded_send(Heard::Partial { firm: now.0.clone(), loose: now.1.clone() });
+                            let _ = out.unbounded_send(Heard::Partial { firm: now.0.clone(), loose: now.1.clone(), stamp: ph.stamp });
                             ph.shown = Some(now);
                         }
                     }
@@ -411,9 +471,10 @@ mod engine {
                         } else if p < 0.35 {
                             ph.silence_ms += BLOCK / MS;
                         }
+                        if ph.audio.len() > LONG_PHRASE { return Ok(Pass::Ended) }
                         if ph.silence_ms < PAUSE_MS { continue }
                         let patience = *ph.patience.get_or_insert_with(|| patience(&mut self.turn, &ph.audio));
-                        if ph.silence_ms >= patience || ph.audio.len() > LONG_PHRASE {
+                        if ph.silence_ms >= patience {
                             return Ok(Pass::Ended);
                         }
                     }
@@ -421,4 +482,15 @@ mod engine {
             }
         }
     }
+}
+
+#[test]
+fn sound_past_a_minute_of_backlog_is_not_taken_and_said_once() {
+    let (tx, rx) = channel();
+    let (out, mut heard) = futures_channel::mpsc::unbounded();
+    let mut feed = feed(tx, out, Arc::default());
+    for _ in 0..63 { feed(&[0.1; 16_000]) }
+    assert_eq!(rx.try_iter().count(), 60);
+    assert_eq!(heard.try_recv().ok(), Some(Heard::Behind));
+    assert!(heard.try_recv().is_err());
 }

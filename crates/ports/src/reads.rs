@@ -1,4 +1,4 @@
-//! What the model has seen of files, so that it never edits what it did not read.
+//! What the model has seen of files, so that it never overwrites what it does not know.
 
 use fl_base::BoxFuture;
 use fl_proto::str_enum;
@@ -34,6 +34,20 @@ pub struct ShownRange<'a> {
 pub trait ReadTracker: Send + Sync {
     /// Remembers a file as the model now knows it.
     fn record(&self, path: &str, content: &str);
+
+    /// Like `record` for a file the model saw a few lines of, such as around a search match: it
+    /// may be changed, but it is not one the model was working on.
+    fn record_glimpsed(&self, path: &str, content: &str) {
+        self.record(path, content);
+    }
+
+    /// Remembers that the model changed a part of a file: it knows the whole new content only if it
+    /// knew the whole old one.
+    fn record_change(&self, path: &str, before: &str, after: &str) {
+        if self.verify(path, before) == ReadState::Current {
+            self.record(path, after);
+        }
+    }
 
     fn forget(&self, path: &str);
 

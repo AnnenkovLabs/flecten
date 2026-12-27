@@ -73,17 +73,41 @@ impl ShadowGit {
     }
 
     pub async fn run(&self, args: &[&str], call: Call) -> Result<GitOutput> {
+        self.run_in(&self.work_tree, &self.index_file(), args, call)
+            .await
+    }
+
+    /// The files of a repository inside the workspace that it does not ignore, relative to it. An
+    /// index that does not exist makes git list all of them.
+    pub async fn files_inside(&self, folder: &Path, call: Call) -> Result<GitOutput> {
+        let args = ["ls-files", "-z", "-o", "--exclude-standard"];
+        let index = self.git_dir.join("no-index");
+        self.run_in(folder, &index, &args, call).await
+    }
+
+    async fn run_in(
+        &self,
+        work_tree: &Path,
+        index: &Path,
+        args: &[&str],
+        call: Call,
+    ) -> Result<GitOutput> {
         let mut env = git_base_environment();
-        let index = self.index_file();
         for (name, value) in [
             ("GIT_DIR", self.git_dir.as_os_str()),
-            ("GIT_WORK_TREE", self.work_tree.as_os_str()),
+            ("GIT_WORK_TREE", work_tree.as_os_str()),
             ("GIT_INDEX_FILE", index.as_os_str()),
             ("GIT_CONFIG_NOSYSTEM", OsStr::new("1")),
             ("GIT_CONFIG_GLOBAL", OsStr::new("/dev/null")),
             ("GIT_OPTIONAL_LOCKS", OsStr::new("0")),
             ("GIT_TERMINAL_PROMPT", OsStr::new("0")),
             ("GIT_LITERAL_PATHSPECS", OsStr::new("1")),
+            // These win over the settings file, which something may rewrite while we run.
+            ("GIT_CONFIG_COUNT", OsStr::new("2")),
+            ("GIT_CONFIG_KEY_0", OsStr::new("core.fsmonitor")),
+            ("GIT_CONFIG_VALUE_0", OsStr::new("false")),
+            ("GIT_CONFIG_KEY_1", OsStr::new("core.hooksPath")),
+            ("GIT_CONFIG_VALUE_1", OsStr::new("/dev/null")),
         ] {
             env.insert(name.to_owned(), value.to_owned());
         }
@@ -92,16 +116,27 @@ impl ShadowGit {
             deadline: call.deadline,
             max_output: call.max_output,
         };
-        run_git(OsStr::new("git"), args, &self.work_tree, &env, call).await
+        run_git(OsStr::new("git"), args, work_tree, &env, call).await
     }
 
-    /// Creates the repository once; false when git is missing or cannot make it.
-    pub async fn ensure(&self, deadline: Instant) -> Result<bool> {
-        if self.git_dir.join("HEAD").exists() {
-            return Ok(true);
+    /// Creates the repository, or sets up an existing one anew: a folder that came with the project
+    /// may name programs in its settings. Its objects stay. False when git is missing or cannot
+    /// make it.
+    pub async fn ensure(&self, deadline: Instant, sha256: bool) -> Result<bool> {
+        if fs::symlink_metadata(&self.git_dir).is_ok_and(|found| found.is_symlink()) {
+            fs::remove_file(&self.git_dir).map_err(file_error(&self.git_dir))?;
+        }
+        // Without `HEAD` git takes the folder for a new one and writes the settings itself.
+        for name in ["HEAD", "config", "config.worktree", "commondir"] {
+            crate::objects::remove_if_there(&self.git_dir.join(name))?;
         }
         fs::create_dir_all(&self.git_dir).map_err(file_error(&self.git_dir))?;
-        let init = self.run(&["init", "--quiet"], Call::until(deadline)).await;
+        // It reads the objects and the index of the user's repository, so it names them as that does.
+        let mut args = vec!["init", "--quiet"];
+        if sha256 {
+            args.push("--object-format=sha256");
+        }
+        let init = self.run(&args, Call::until(deadline)).await;
         if !init.is_ok_and(|out| out.code == 0) {
             return Ok(false);
         }
@@ -119,11 +154,25 @@ impl ShadowGit {
         }
     }
 
-    /// Mirrors the user's exclude file, so both repositories ignore the same files.
-    pub fn write_excludes(&self, user_git_dir: Option<&Path>, own: &[&str]) -> Result<()> {
-        let mut text: String = own.iter().map(|line| format!("{line}\n")).collect();
-        let user = user_git_dir.and_then(|dir| fs::read(dir.join("info").join("exclude")).ok());
-        text.push_str(&String::from_utf8_lossy(&user.unwrap_or_default()));
+    /// Mirrors what the user's git ignores, so both repositories ignore the same files: the list
+    /// of the person, the rules of a repository around the workspace and the exclude file.
+    pub fn write_excludes(
+        &self,
+        person: Option<&Path>,
+        user_git_dir: Option<&Path>,
+        own: &[&str],
+    ) -> Result<()> {
+        let read = |path: PathBuf| {
+            String::from_utf8_lossy(&fs::read(path).unwrap_or_default()).into_owned()
+        };
+        // Later lines win, as the nearer rules of git do.
+        let mut text = person.map(|path| read(path.to_owned())).unwrap_or_default();
+        text.push('\n');
+        text.push_str(&rules_above(&self.work_tree));
+        text.extend(own.iter().map(|line| format!("{line}\n")));
+        if let Some(dir) = user_git_dir {
+            text.push_str(&read(dir.join("info").join("exclude")));
+        }
         let path = self.git_dir.join("info").join("exclude");
         fs::write(&path, text).map_err(file_error(&path))
     }
@@ -149,12 +198,83 @@ impl ShadowGit {
     }
 }
 
+/// The ignore rules that a repository around `work_tree` has for it. Git reads none from above the
+/// work tree of the shadow repository. A rule without a path holds at any depth; one with a path
+/// is kept when it leads into the workspace.
+fn rules_above(work_tree: &Path) -> String {
+    let Some(top) = work_tree
+        .ancestors()
+        .find(|folder| folder.join(".git").exists())
+    else {
+        return String::new();
+    };
+    // A repository of dot files in the home folder says nothing about the projects below it.
+    let home = std::env::var_os("HOME");
+    if top == work_tree || home.is_some_and(|home| Path::new(&home) == top) {
+        return String::new();
+    }
+    let mut folders: Vec<&Path> = work_tree
+        .ancestors()
+        .skip(1)
+        .take_while(|folder| folder.starts_with(top))
+        .collect();
+    folders.reverse();
+    let mut rules = String::new();
+    for folder in folders {
+        let Ok(inside) = work_tree.strip_prefix(folder) else {
+            continue;
+        };
+        let inside = format!("{}/", inside.to_string_lossy().replace('\\', "/"));
+        let text = fs::read_to_string(folder.join(".gitignore")).unwrap_or_default();
+        for line in text.lines().filter(|line| !line.starts_with('#')) {
+            let (not, pattern) = match line.strip_prefix('!') {
+                Some(pattern) => ("!", pattern),
+                None => ("", line),
+            };
+            if pattern.trim_end_matches('/').contains('/') {
+                let from_folder = pattern.strip_prefix('/').unwrap_or(pattern);
+                if let Some(rest) = from_folder.strip_prefix(&inside)
+                    && !rest.is_empty()
+                {
+                    rules.push_str(&format!("{not}/{rest}\n"));
+                }
+            } else {
+                rules.push_str(&format!("{line}\n"));
+            }
+        }
+    }
+    rules
+}
+
+/// The ignore list the person keeps for every repository.
+pub(crate) async fn person_excludes(work_tree: &Path, deadline: Instant) -> Option<PathBuf> {
+    let call = GitCall {
+        deadline: Some(deadline.min(Instant::now() + Duration::from_secs(2))),
+        ..GitCall::default()
+    };
+    let args = ["config", "--global", "--path", "--get", "core.excludesfile"];
+    let env = git_base_environment();
+    let out = run_git(OsStr::new("git"), &args, work_tree, &env, call)
+        .await
+        .ok()?;
+    let named = out.text().trim().to_owned();
+    if out.code == 0 && !named.is_empty() {
+        return Some(resolve_from(work_tree, Path::new(&named)));
+    }
+    let config = std::env::var_os("XDG_CONFIG_HOME")
+        .filter(|folder| !folder.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".config")))?;
+    Some(config.join("git").join("ignore"))
+}
+
 /// Where the user's repository keeps its objects and index.
 pub(crate) struct UserRepo {
     pub git_dir: PathBuf,
     pub common_dir: PathBuf,
     /// Its settings make a copied index unsafe as a byte-exact cache.
     pub converts: bool,
+    pub sha256: bool,
 }
 
 fn same_root(left: &str, right: &Path) -> bool {
@@ -183,6 +303,7 @@ pub(crate) async fn find_user_repo(work_tree: &Path, deadline: Instant) -> Optio
         "--show-toplevel",
         "--git-dir",
         "--git-common-dir",
+        "--show-object-format",
     ];
     let out = run_git(git, &args, work_tree, &quiet, each()).await.ok()?;
     if out.code != 0 {
@@ -191,6 +312,7 @@ pub(crate) async fn find_user_repo(work_tree: &Path, deadline: Instant) -> Optio
     let text = out.text();
     let mut lines = text.lines().filter(|line| !line.is_empty());
     let (top, git_dir, common_dir) = (lines.next()?, lines.next()?, lines.next()?);
+    let sha256 = lines.next() == Some("sha256");
     if !same_root(top, work_tree) {
         return None;
     }
@@ -201,6 +323,7 @@ pub(crate) async fn find_user_repo(work_tree: &Path, deadline: Instant) -> Optio
         git_dir: resolve_from(work_tree, Path::new(git_dir)),
         common_dir: resolve_from(work_tree, Path::new(common_dir)),
         converts,
+        sha256,
     })
 }
 

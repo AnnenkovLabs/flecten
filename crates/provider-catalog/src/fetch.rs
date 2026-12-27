@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use bytes::Bytes;
 use fl_base::{Abort, Result, json};
-use fl_provider_wire::{HeaderMap, HeaderValue, HttpRequest, ProviderFetch};
+use fl_provider_wire::{HeaderMap, HeaderValue, HttpRequest, ProviderFetch, Redirect};
 use serde_json::Value;
 
 pub(crate) enum Reply {
@@ -42,6 +42,7 @@ pub(crate) async fn get_json(
         None => HttpRequest::get(url),
     };
     request.headers = headers.clone();
+    request.redirect = Redirect::SameHost;
     request
         .headers
         .entry("accept")

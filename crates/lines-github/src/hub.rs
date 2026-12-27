@@ -8,6 +8,7 @@ use fl_base::{Abort, Error, Result, env, time};
 use fl_lines::{Line, LinesRuntime};
 use indexmap::IndexMap;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::app::GitHubApp;
@@ -36,7 +37,8 @@ impl Default for Bases {
 
 /// Where the turn of a line began: the issue or pull request, and what the person's authority covers
 /// there.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct Origin {
     pub repo: String,
     pub number: i64,
@@ -53,12 +55,14 @@ pub(crate) struct Hub {
     pub app: GitHubApp,
     pub git: String,
     pub progress: Mutex<ProgressState>,
-    /// Turn origins by the dedupe key of the event that started the turn.
-    pub origins: Mutex<HashMap<String, Origin>>,
     pub owners: Mutex<(i64, IndexMap<String, Owner>)>,
     /// Events that are being handled now.
     pub claimed: Mutex<HashSet<String>>,
     pub permissions: Mutex<HashMap<String, (String, i64)>>,
+    /// The head of each pull request as a chat last read it, which is what its review is of.
+    pub read_heads: Mutex<HashMap<String, String>>,
+    /// Why the last look at GitHub failed, for the settings to show.
+    pub failed: Mutex<Option<String>>,
     pub comment_writes: tokio::sync::Mutex<()>,
     pub polling: Mutex<Option<Abort>>,
     pub polled: AtomicI64,
@@ -146,7 +150,7 @@ impl Hub {
 
     pub fn origin_of(&self, line: &Line) -> Option<Origin> {
         let key = lock(&line.book).current()?.dedupe_key.clone()?;
-        lock(&self.origins).get(&key).cloned()
+        self.app.store.data().origins.get(&key).cloned()
     }
 
     /// One request with the token of the repository's installation.
@@ -191,6 +195,16 @@ impl Hub {
             return Err(Error::invalid(errors.join(" ")));
         }
         Ok(answer["data"].take())
+    }
+
+    pub fn saw_head(&self, chat: &str, repo: &str, number: i64, sha: &str) {
+        let key = format!("{chat}/{repo}#{number}");
+        lock(&self.read_heads).insert(key, sha.to_owned());
+    }
+
+    pub fn seen_head(&self, chat: &str, repo: &str, number: i64) -> Option<String> {
+        let key = format!("{chat}/{repo}#{number}");
+        lock(&self.read_heads).get(&key).cloned()
     }
 
     pub fn default_branch(&self, repo: &str) -> String {

@@ -15,6 +15,7 @@ fn tool_set() -> TwinToolSet {
     TwinToolSet {
         bash: fl_tools_shell::bash_tool(),
         read: fl_tools_fs::read_tool(false),
+        media_read: fl_tools_fs::media_read_tool(),
         grep: fl_tools_fs::grep_tool(),
         glob: fl_tools_fs::glob_tool(),
     }
@@ -73,7 +74,7 @@ impl Desk {
 async fn without_a_sandbox_only_file_tools_exist_and_they_keep_the_limits() {
     let root = project();
     let desk = Desk::new(&workspace(&root, SandboxKind::None));
-    assert_eq!(desk.names(), ["read", "grep", "glob"]);
+    assert_eq!(desk.names(), ["read", "media_read", "grep", "glob"]);
     let read = |path: &str| desk.run("read", json!({ "path": path }));
     assert!(read("app.ts").await.output.contains("42"));
     assert!(!read(".env").await.ok);
@@ -95,7 +96,7 @@ async fn the_shell_reads_the_project_and_writes_only_to_the_desk() {
     }
     let root = project();
     let desk = Desk::new(&workspace(&root, kind));
-    assert_eq!(desk.names(), ["bash", "read"]);
+    assert_eq!(desk.names(), ["bash", "read", "media_read"]);
     let shell = |command: &str| desk.run("bash", json!({ "command": command }));
     assert!(shell("cat app.ts").await.output.contains("42"));
     let changed = shell("echo changed > app.ts; cat app.ts").await;

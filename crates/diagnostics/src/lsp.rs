@@ -1,32 +1,36 @@
 //! One language server, kept running; its requests go one after another.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use fl_base::{Abort, BoxFuture};
-use fl_ports::{DiagnosticItem, DiagnosticSeverity};
-use serde_json::{Map, Value, json};
-use tokio::time::Instant;
-
+use crate::health::Health;
+use crate::inner::read;
 use crate::lsp_items::published_items;
 use crate::lsp_spec::LspServerSpec;
 use crate::peer::{NoReply, Peer, Want, file_uri};
+use fl_base::{Abort, BoxFuture};
+use fl_ports::{DiagnosticItem, DiagnosticSeverity};
+use serde_json::{Map, Value, json};
 
 const COLD_TIMEOUT: Duration = Duration::from_secs(15);
 const WARM_TIMEOUT: Duration = Duration::from_secs(3);
-const MAX_FAILURES: u32 = 3;
-const COOLDOWN: Duration = Duration::from_secs(60);
+
+/// A document the server holds: it answers from this text, never from the disk.
+struct Document {
+    file: PathBuf,
+    version: i64,
+    hash: [u8; 32],
+}
 
 #[derive(Default)]
 struct State {
     peer: Option<Peer>,
     next_id: i64,
-    versions: HashMap<String, i64>,
-    failures: u32,
-    cooldown_until: Option<Instant>,
+    documents: HashMap<String, Document>,
+    health: Health,
 }
 
 pub(crate) struct LspClient {
@@ -36,38 +40,30 @@ pub(crate) struct LspClient {
     disposed: AtomicBool,
 }
 
-/// Why an operation gave nothing: the signal stopped it, or the server is at fault.
+/// Why an operation gave nothing.
 enum Stop {
     Aborted,
+    /// The server ended or cannot be reached.
     Broken,
+    Slow,
+    /// The server said no; it is fine otherwise.
+    Refused,
 }
 
 impl State {
-    fn record_failure(&mut self) {
-        self.failures += 1;
-        if self.failures >= MAX_FAILURES {
-            self.cooldown_until = Some(Instant::now() + COOLDOWN);
+    fn record(&mut self, why: &Stop) {
+        let gone = match why {
+            Stop::Broken => {
+                self.health.fail();
+                true
+            }
+            // A busy server keeps the project it has read; only a silent one goes.
+            Stop::Slow => self.health.fail(),
+            Stop::Aborted | Stop::Refused => false,
+        };
+        if gone {
+            self.peer = None;
         }
-        self.peer = None;
-    }
-
-    fn succeed(&mut self) {
-        self.failures = 0;
-        self.cooldown_until = None;
-    }
-
-    fn usable(&mut self) -> bool {
-        if self.failures < MAX_FAILURES {
-            return true;
-        }
-        if self
-            .cooldown_until
-            .is_some_and(|until| Instant::now() < until)
-        {
-            return false;
-        }
-        self.succeed();
-        true
     }
 }
 
@@ -82,7 +78,7 @@ impl LspClient {
     }
 
     fn usable(&self, state: &mut State, signal: &Abort) -> bool {
-        !self.disposed.load(Ordering::SeqCst) && !signal.is_aborted() && state.usable()
+        !self.disposed.load(Ordering::SeqCst) && !signal.is_aborted() && state.health.usable()
     }
 
     async fn request(
@@ -105,7 +101,9 @@ impl LspClient {
         }
         reply.wait(limit, signal).await.map_err(|why| match why {
             NoReply::Aborted => Stop::Aborted,
-            NoReply::Timeout | NoReply::Failed => Stop::Broken,
+            NoReply::Timeout => Stop::Slow,
+            NoReply::Refused => Stop::Refused,
+            NoReply::Failed => Stop::Broken,
         })
     }
 
@@ -122,12 +120,17 @@ impl LspClient {
         if state.peer.as_mut().is_some_and(Peer::is_alive) {
             return Ok(true);
         }
-        state.versions.clear();
-        state.peer = Some(Peer::spawn(&self.spec.command, &self.cwd).map_err(|_| Stop::Broken)?);
+        state.documents.clear();
+        let environment = self.spec.environment.as_deref();
+        let peer = Peer::spawn(&self.spec.command, &self.cwd, environment);
+        state.peer = Some(peer.map_err(|_| Stop::Broken)?);
         let params = json!({
             "processId": std::process::id(),
             "rootUri": file_uri(&self.cwd),
-            "capabilities": {"textDocument": {"publishDiagnostics": {}}},
+            "capabilities": {
+                "textDocument": {"publishDiagnostics": {}, "synchronization": {"didSave": true}},
+                "window": {"workDoneProgress": true},
+            },
         });
         let ready = async {
             self.request(state, "initialize", params, COLD_TIMEOUT, signal)
@@ -141,14 +144,15 @@ impl LspClient {
         ready.map(|()| false)
     }
 
-    /// Sends the whole text of the document; returns its version.
+    /// Sends the whole text of the document.
     async fn sync(
         &self,
         state: &mut State,
-        uri: &str,
+        file: &Path,
         (language_id, content): (&str, &str),
     ) -> Result<(), Stop> {
-        let version = state.versions.get(uri).copied().unwrap_or(0) + 1;
+        let uri = file_uri(file);
+        let version = state.documents.get(&uri).map_or(0, |known| known.version) + 1;
         if version == 1 {
             let document = json!({
                 "uri": uri,
@@ -165,20 +169,58 @@ impl LspClient {
             });
             self.notify(state, "textDocument/didChange", params).await?;
         }
-        state.versions.insert(uri.to_owned(), version);
+        let document = Document {
+            file: file.to_owned(),
+            version,
+            hash: fl_base::hash::sha256(content.as_bytes()),
+        };
+        state.documents.insert(uri, document);
         Ok(())
     }
 
+    /// Brings the other open documents up to the disk: a command or git may have changed them.
+    async fn refresh(&self, state: &mut State, asked: &Path) -> Result<(), Stop> {
+        let mut gone = HashSet::new();
+        let mut changed = Vec::new();
+        for (uri, document) in &state.documents {
+            if document.file == asked {
+                continue;
+            }
+            match read(&document.file).await {
+                Some(text) if fl_base::hash::sha256(text.as_bytes()) != document.hash => {
+                    changed.push((document.file.clone(), text));
+                }
+                Some(_) => {}
+                None => {
+                    gone.insert(uri.clone());
+                }
+            }
+        }
+        for uri in gone {
+            let params = json!({"textDocument": {"uri": uri}});
+            self.notify(state, "textDocument/didClose", params).await?;
+            state.documents.remove(&uri);
+        }
+        for (file, text) in changed {
+            // Only an open document changes here, so no language id is sent.
+            self.sync(state, &file, ("", &text)).await?;
+        }
+        Ok(())
+    }
+
+    /// `saved`: the content is what the disk holds, so the server may run its own build on it.
     async fn published(
         &self,
         state: &mut State,
         file: &Path,
         document: (&str, &str),
+        saved: bool,
         signal: &Abort,
     ) -> Result<Option<Value>, Stop> {
         self.start(state, signal).await?;
+        self.refresh(state, file).await?;
         let uri = file_uri(file);
-        let limit = if state.versions.contains_key(&uri) {
+        let limit = if state.documents.contains_key(&uri) {
             WARM_TIMEOUT
         } else {
             COLD_TIMEOUT
@@ -186,13 +228,18 @@ impl LspClient {
         let Some(peer) = &state.peer else {
             return Err(Stop::Broken);
         };
-        let reply = peer.expect(Want::Diagnostics(file.to_owned()));
-        self.sync(state, &uri, document).await?;
-        match reply.wait(limit, signal).await {
-            Ok(value) => Ok(Some(value)),
-            // A server that stays silent about a file is not broken.
-            Err(NoReply::Timeout | NoReply::Failed) => Ok(None),
-            Err(NoReply::Aborted) => Err(Stop::Aborted),
+        let progress = peer.progress.clone();
+        progress.watch(file.to_owned());
+        self.sync(state, file, document).await?;
+        if saved {
+            let params = json!({"textDocument": {"uri": uri}});
+            self.notify(state, "textDocument/didSave", params).await?;
+        }
+        // A server that stays silent about a file is not broken.
+        let found = progress.settled(Some(limit), signal).await;
+        match signal.is_aborted() {
+            true => Err(Stop::Aborted),
+            false => Ok(found),
         }
     }
 
@@ -202,6 +249,7 @@ impl LspClient {
         file: PathBuf,
         (language_id, content): (&'static str, String),
         include_warnings: bool,
+        saved: bool,
         signal: Abort,
     ) -> BoxFuture<'static, Option<Vec<DiagnosticItem>>> {
         let work = async move {
@@ -211,11 +259,11 @@ impl LspClient {
             }
             Ok(
                 match self
-                    .published(&mut state, &file, (language_id, &content), &signal)
+                    .published(&mut state, &file, (language_id, &content), saved, &signal)
                     .await
                 {
                     Ok(raw) => {
-                        state.succeed();
+                        state.health.succeed();
                         raw.map(|raw| {
                             let mut items = published_items(&file, &raw, self.spec.id);
                             items.retain(|item| {
@@ -225,9 +273,8 @@ impl LspClient {
                             items
                         })
                     }
-                    Err(Stop::Aborted) => None,
-                    Err(Stop::Broken) => {
-                        state.record_failure();
+                    Err(why) => {
+                        state.record(&why);
                         None
                     }
                 },
@@ -253,8 +300,17 @@ impl LspClient {
             }
             let answer = async {
                 let warm = self.start(&mut state, &signal).await?;
+                self.refresh(&mut state, &file).await?;
                 let uri = file_uri(&file);
-                self.sync(&mut state, &uri, (language_id, &content)).await?;
+                self.sync(&mut state, &file, (language_id, &content))
+                    .await?;
+                // A server that still reads the project would answer with a part of it.
+                if let Some(peer) = &state.peer
+                    && (!warm || peer.progress.busy())
+                {
+                    let progress = peer.progress.clone();
+                    progress.settled(None, &signal).await;
+                }
                 let mut full = Map::new();
                 if method != "workspace/symbol" {
                     full.insert("textDocument".into(), json!({"uri": uri}));
@@ -267,12 +323,11 @@ impl LspClient {
             .await;
             Ok(match answer {
                 Ok(value) => {
-                    state.succeed();
+                    state.health.succeed();
                     Some(value)
                 }
-                Err(Stop::Aborted) => None,
-                Err(Stop::Broken) => {
-                    state.record_failure();
+                Err(why) => {
+                    state.record(&why);
                     None
                 }
             })

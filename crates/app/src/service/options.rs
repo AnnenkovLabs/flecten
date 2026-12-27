@@ -7,8 +7,8 @@ use fl_browser::OnBrowserEvent;
 use fl_ports::ModelProvider;
 use serde_json::Value;
 
-/// Gets the id and the name of a line, and its text for the person.
-pub type LinePush = Arc<dyn Fn(&str, &str, &str) + Send + Sync>;
+/// Gets the id and the name of a line, its text for the person, and whether it asks for an approval.
+pub type LinePush = Arc<dyn Fn(&str, &str, &str, bool) + Send + Sync>;
 
 /// Where the state and the notices of Lines go.
 #[derive(Clone)]
@@ -42,7 +42,7 @@ impl AppOptions {
             on_refresh: Arc::new(|| {}),
             lines: LinesOutput {
                 changed: Arc::new(|_| {}),
-                push: Arc::new(|_, _, _| {}),
+                push: Arc::new(|_, _, _, _| {}),
             },
             on_browser: Arc::new(|_| {}),
             provider: None,

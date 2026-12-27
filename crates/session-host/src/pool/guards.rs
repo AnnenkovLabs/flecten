@@ -58,11 +58,18 @@ impl Drop for LiveRun {
 pub(super) struct Editing {
     pub(super) pool: Arc<Inner>,
     pub(super) session: String,
+    /// Terminals of the closed handle wait for a new one, so there has to be one.
+    pub(super) reopens: bool,
 }
 
 impl Drop for Editing {
     fn drop(&mut self) {
         self.pool.lock().editing.remove(&self.session);
+        if self.reopens {
+            let (pool, session) = (Arc::clone(&self.pool), self.session.clone());
+            let open = async move { drop(pool.open(&session).await) };
+            task::spawn("session with terminals", Box::pin(open));
+        }
     }
 }
 

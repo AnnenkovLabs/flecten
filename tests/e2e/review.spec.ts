@@ -67,7 +67,8 @@ test("suggested scopes arrive on their own; findings are dismissed or handed to 
     const marker = findings.filter({ hasText: MARKER_TITLE });
     await expect(marker.locator("button.review-link")).toHaveText("README.md:3");
     await expect(marker.locator("pre.review-evidence")).toContainText(README_MARKER);
-    await expect(panel.locator(".review-coverage")).toContainText("Files read: 1 of 1");
+    // The mock model says it read the file but never opened it, and only an opened file counts.
+    await expect(panel.locator(".review-coverage")).toContainText("Files read: 0 of 1");
 
     const heading = findings.filter({ hasText: HEADING_TITLE });
     await heading.getByRole("button", { name: "Intended", exact: true }).click();

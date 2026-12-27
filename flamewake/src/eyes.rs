@@ -1,6 +1,6 @@
 //! What the head sees: resize, crop, blank private windows, JPEG. And what counts as new.
 
-use crate::body::{Frame, Look, Rect, WindowId};
+use crate::body::{Frame, Look, Rect, Refused, Window, WindowId};
 #[path = "eyes/jpeg.rs"]
 mod jpeg;
 
@@ -20,6 +20,8 @@ pub struct Pic {
     /// The whole screen or window that this is a part of.
     pub frame: Rect,
     pub window: Option<WindowId>,
+    /// The windows as they stood when the picture was taken.
+    pub windows: Vec<Window>,
     pub jpeg: Vec<u8>,
     /// Same pixels, same number.
     pub hash: u64,
@@ -129,7 +131,28 @@ impl Pic {
             w: w as f64 / sx,
             h: h as f64 / sy,
         };
-        Pic { area, frame: frame.area, window: matches!(frame.look, Look::Window(_)).then(|| window_id(frame.look)), jpeg, hash }
+        Pic { area, frame: frame.area, window: matches!(frame.look, Look::Window(_)).then(|| window_id(frame.look)), windows: Vec::new(), jpeg, hash }
+    }
+    /// Whether what stood at this point of the desktop still does. A press on coordinates read from this picture
+    /// would otherwise go to whatever came there since.
+    pub fn still_at(&self, (x, y): (f64, f64), now: &[Window]) -> Result<(), Refused> {
+        if let Some(id) = self.window {
+            // The press goes to this window even when it is covered: only its own place counts.
+            let place = |list: &[Window]| list.iter().find(|w| w.id == id).map(|w| w.rect);
+            return match place(now) {
+                None => Err(Refused::Gone),
+                there if there == place(&self.windows) => Ok(()),
+                _ => Err(Refused::Moved),
+            };
+        }
+        // Every system lists windows front first, so the first one here is what takes the press.
+        let top = |list: &[Window]| list.iter()
+            .find(|w| w.visible && x >= w.rect.x && x < w.rect.x + w.rect.w && y >= w.rect.y && y < w.rect.y + w.rect.h)
+            .map(|w| (w.id, w.rect));
+        let then = top(&self.windows);
+        if then == top(now) { Ok(()) }
+        else if then.is_some_and(|(id, _)| now.iter().all(|w| w.id != id)) { Err(Refused::Gone) }
+        else { Err(Refused::Moved) }
     }
     /// Thousandths of this picture to desktop coordinates: the middle of that thousandth.
     pub fn to_desktop(&self, x: i32, y: i32) -> (f64, f64) {
@@ -181,6 +204,25 @@ impl Novelty {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_press_wants_what_the_picture_showed() {
+        let rect = Rect { x: 0.0, y: 0.0, w: 100.0, h: 100.0 };
+        let window = |id, x| Window { id, app: String::new(), title: String::new(), rect: Rect { x, ..rect },
+            visible: true, mine: false, user: false, agent: false };
+        let frame = Frame { look: Look::Screen, area: rect, w: 2, h: 2, rgba: vec![0; 16] };
+        let mut pic = Pic::new(&frame, None, &[], None);
+        pic.windows = vec![window(1, 0.0), window(2, 200.0)];
+        let at = (50.0, 50.0);
+        assert_eq!(pic.still_at(at, &[window(1, 0.0), window(2, 300.0)]), Ok(()));
+        assert_eq!(pic.still_at(at, &[window(3, 0.0), window(1, 0.0)]), Err(Refused::Moved));
+        assert_eq!(pic.still_at(at, &[window(1, 60.0)]), Err(Refused::Moved));
+        assert_eq!(pic.still_at(at, &[window(2, 200.0)]), Err(Refused::Gone));
+        pic.window = Some(1);
+        assert_eq!(pic.still_at(at, &[window(3, 0.0), window(1, 0.0)]), Ok(()));
+        assert_eq!(pic.still_at(at, &[window(1, 1.0)]), Err(Refused::Moved));
+        assert_eq!(pic.still_at(at, &[]), Err(Refused::Gone));
+    }
 
     #[test]
     fn coordinates_round_trip_with_a_crop() {

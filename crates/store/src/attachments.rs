@@ -11,8 +11,7 @@ use fl_base::hash::sha256_hex;
 use fl_base::paths::session_paths;
 use fl_base::{BoxFuture, Error, Result, task};
 use fl_events::attachment::{
-    AttachmentMediaType, AttachmentReference, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENT_FILES,
-    distinct_image_labels,
+    AttachmentMediaType, AttachmentReference, distinct_image_labels, max_attachment_bytes,
 };
 use fl_events::{ImagePart, Message, Validate};
 
@@ -25,13 +24,28 @@ pub fn save_session_media(
     session_id: &str,
     parts: Vec<ImagePart>,
 ) -> BoxFuture<'static, Result<Vec<AttachmentReference>>> {
+    save_media_with_limit(
+        cwd,
+        session_id,
+        parts,
+        fl_events::attachment::MAX_ATTACHMENT_FILES,
+    )
+}
+
+/// A user and a tool have different limits on the number of files they can send.
+pub fn save_media_with_limit(
+    cwd: &Path,
+    session_id: &str,
+    parts: Vec<ImagePart>,
+    limit: usize,
+) -> BoxFuture<'static, Result<Vec<AttachmentReference>>> {
     let (cwd, session_id) = (cwd.to_owned(), session_id.to_owned());
     task::blocking(
         "attachments save",
         Box::new(move || {
             let prepared = parts.iter().map(prepare).collect::<Result<Vec<_>>>()?;
             let (references, contents): (Vec<_>, Vec<_>) = prepared.into_iter().unzip();
-            let references = checked(references)?;
+            let references = checked(references, limit)?;
             let folder = session_paths(&cwd, &session_id)?.attachments;
             for (reference, bytes) in references.iter().zip(contents) {
                 write_atomic_sync(&file_of(&folder, reference), &bytes, Some(0o600))?;
@@ -87,9 +101,12 @@ pub fn restore_session_media(
     )
 }
 
-fn checked(mut references: Vec<AttachmentReference>) -> Result<Vec<AttachmentReference>> {
-    if references.len() > MAX_ATTACHMENT_FILES {
-        let message = format!("A message can have at most {MAX_ATTACHMENT_FILES} attachments.");
+fn checked(
+    mut references: Vec<AttachmentReference>,
+    limit: usize,
+) -> Result<Vec<AttachmentReference>> {
+    if references.len() > limit {
+        let message = format!("A message can have at most {limit} attachments.");
         return Err(Error::invalid(message));
     }
     let valid = references.validate("");
@@ -103,8 +120,12 @@ fn file_of(folder: &Path, reference: &AttachmentReference) -> PathBuf {
 }
 
 fn prepare(part: &ImagePart) -> Result<(AttachmentReference, Vec<u8>)> {
-    if part.data.len() as u64 > MAX_ATTACHMENT_BYTES.div_ceil(3) * 4 {
-        return Err(Error::invalid("Attachment exceeds the 10 MiB limit."));
+    let limit = max_attachment_bytes(&part.media_type);
+    if part.data.len() as u64 > limit.div_ceil(3) * 4 {
+        return Err(Error::invalid(format!(
+            "Attachment exceeds the {} MiB limit.",
+            limit >> 20
+        )));
     }
     let bytes = STANDARD
         .decode(part.data.as_bytes())
@@ -118,13 +139,17 @@ fn prepare(part: &ImagePart) -> Result<(AttachmentReference, Vec<u8>)> {
         bytes: bytes.len() as u64,
         inline: part.inline.clone(),
         name: part.name.clone().filter(|name| !name.is_empty()),
+        at_seconds: part.at_seconds,
         estimated_tokens: part.estimated_tokens.filter(|tokens| *tokens > 0),
     };
     Ok((reference, bytes))
 }
 
 fn load(folder: &Path, references: Vec<AttachmentReference>) -> Result<Vec<ImagePart>> {
-    let references = distinct_image_labels(&checked(references)?);
+    let references = distinct_image_labels(&checked(
+        references,
+        fl_events::attachment::MAX_VIDEO_FILES,
+    )?);
     references
         .into_iter()
         .map(|reference| {
@@ -145,6 +170,7 @@ fn load(folder: &Path, references: Vec<AttachmentReference>) -> Result<Vec<Image
                 path: Some(path.to_string_lossy().into_owned()),
                 data: STANDARD.encode(bytes).into(),
                 name: reference.name,
+                at_seconds: reference.at_seconds,
                 estimated_tokens: reference.estimated_tokens,
             })
         })
@@ -156,7 +182,7 @@ fn read_saved(path: &Path, reference: &AttachmentReference) -> Result<Vec<u8>> {
     if !info.is_file() || info.len() != reference.bytes {
         return Err(Error::invalid("saved size does not match"));
     }
-    let bytes = read_bounded(path, MAX_ATTACHMENT_BYTES)?;
+    let bytes = read_bounded(path, max_attachment_bytes(reference.media_type.as_str()))?;
     if sha256_hex(&bytes) != reference.id {
         return Err(Error::invalid("saved checksum does not match"));
     }

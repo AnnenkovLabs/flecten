@@ -90,6 +90,8 @@ pub trait ToolProgress: Send + Sync {
 /// An absent port means that the session has no such ability, and the tool says so to the model.
 #[derive(Clone)]
 pub struct ToolContext {
+    pub native_video: bool,
+    pub modalities: Option<Arc<Vec<String>>>,
     pub session_id: Arc<str>,
     /// Id of the running call.
     pub call_id: Option<Arc<str>>,
@@ -169,6 +171,8 @@ impl ToolContext {
     ) -> Self {
         Self {
             session_id: session_id.into(),
+            native_video: false,
+            modalities: None,
             call_id: None,
             cwd: cwd.into(),
             signal,

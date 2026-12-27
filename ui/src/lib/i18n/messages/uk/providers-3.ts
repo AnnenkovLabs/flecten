@@ -35,6 +35,7 @@ export default {
   "Image input": "Зображення на вході",
   "PDF input": "Документи PDF на вході",
   "Audio input": "Аудіо на вході",
+  "Video input": "Відео на вході",
   Verified: "перевірена",
   "Select model {0}": ["Вибрати модель ", 0],
   "Configure model {0}": ["Налаштувати модель ", 0],

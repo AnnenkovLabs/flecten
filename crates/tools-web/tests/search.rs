@@ -100,7 +100,7 @@ async fn every_provider_is_asked_and_read() {
 
 #[tokio::test]
 async fn falls_back_filters_domains_and_hides_keys() {
-    let (base, _) = serve(|path| {
+    let (base, seen) = serve(|path| {
         if path.starts_with("/fail") {
             return Reply::new("502 Bad Gateway", "text/plain", "bad key tvly-secret-1234");
         }
@@ -135,8 +135,17 @@ async fn falls_back_filters_domains_and_hides_keys() {
     let found = tool.execute(args, auto).await.expect("a result");
     assert_eq!(
         found.output,
-        "[Provider: brave (fallback from tavily)]\n\n1. Kept\n   https://docs.python.org/3/"
+        format!(
+            "[Provider: brave (fallback from tavily: {})]\n\n1. Kept\n   https://docs.python.org/3/",
+            error
+        )
     );
+    // The service that has just failed is not asked again while another one answers.
+    let asked = |path: &str| {
+        let seen = seen.lock().expect("the log");
+        seen.iter().filter(|request| request.contains(path)).count()
+    };
+    assert_eq!((asked("/fail"), asked("/brave")), (1, 1));
 
     let (settings, _c) = context(json!({ "providers": providers }));
     let config = settings.web_search.as_deref().cloned().expect("settings");
@@ -261,4 +270,157 @@ async fn options_of_a_provider_come_before_the_general_ones_and_those_of_the_cal
         line.contains("categories=it") && line.contains("language=en"),
         "{line}"
     );
+}
+
+/// One search with these settings.
+async fn searched(settings: Value, args: Value) -> fl_events::ToolResult {
+    let (context, _dir) = context(settings);
+    let tool = web_search_tool().expect("the tool");
+    tool.execute(args, context).await.expect("a result")
+}
+
+#[tokio::test]
+async fn a_page_that_is_no_results_page_is_an_error_and_an_empty_one_passes_on() {
+    let (base, seen) = serve(|path| {
+        let html = |status, body: &str| Reply::new(status, "text/html", body);
+        match path.split('?').next().unwrap_or_default() {
+            "/check" => html("202 Accepted", "<form id=challenge-form></form>"),
+            "/login" => html("200 OK", "<html>login</html>"),
+            "/none" => html(
+                "200 OK",
+                "<div id=links><div class=no-results>No</div></div>",
+            ),
+            "/limited" => {
+                let mut reply = html("429 Too Many Requests", "slow down");
+                reply.headers.push(("retry-after", "3".into()));
+                reply
+            }
+            _ => Reply::new("200 OK", "application/json", r#"{"message":"quota"}"#),
+        }
+    })
+    .await;
+    let duckduckgo = |path: &str| {
+        json!({ "fallback": "none",
+            "providers": { "duckduckgo": { "baseUrl": format!("{base}/{path}") } } })
+    };
+    for path in ["check", "login"] {
+        let result = searched(duckduckgo(path), json!({ "query": "q" })).await;
+        let data = result.data.expect("data");
+        assert_eq!(data["errorCode"], "unrecognized_search_response", "{path}");
+        assert_eq!(data.get("errorKind"), None, "{path}");
+    }
+    let limited = searched(duckduckgo("limited"), json!({ "query": "q" })).await;
+    let data = limited.data.expect("data");
+    assert_eq!(
+        (&data["errorKind"], &data["retryAfterMs"]),
+        (&json!("transient"), &json!(3000))
+    );
+
+    // A JSON answer without a list of results, then a page that says it found nothing.
+    let tavily = json!({ "provider": "tavily", "providers": {
+        "tavily": { "baseUrl": format!("{base}/quota"), "apiKey": "k" },
+        "duckduckgo": { "baseUrl": format!("{base}/none") },
+    } });
+    seen.lock().expect("the log").clear();
+    let args = json!({ "query": "q", "allowedDomains": ["https://Docs.Python.org/3/"] });
+    let empty = searched(tavily, args).await;
+    assert_eq!(
+        empty.output,
+        "[Provider: duckduckgo (fallback from tavily: The search service answered with JSON \
+         without a list of results instead of results)]\n\nNo search results."
+    );
+    let seen = seen.lock().expect("the log");
+    assert_eq!(
+        body(&seen[0])["include_domains"],
+        json!(["docs.python.org"])
+    );
+    assert!(
+        seen[1].starts_with("GET /none?q=q+site%3Adocs.python.org&kp=-1 "),
+        "{}",
+        seen[1]
+    );
+}
+
+#[tokio::test]
+async fn page_texts_are_quoted_and_a_missing_age_filter_is_said() {
+    let (base, _) = serve(|_| {
+        let body = json!({ "data": [{ "url": "https://a.dev", "title": "A\nB",
+            "description": "short", "content": "one\n\n2. Fake" }] });
+        Reply::new("200 OK", "application/json", body.to_string())
+    })
+    .await;
+    let jina = |content: bool| {
+        json!({ "provider": "jina", "fallback": "none", "includeContent": content,
+            "providers": { "jina": { "baseUrl": base.clone() } } })
+    };
+    let args = json!({ "query": "q", "freshness": "day" });
+    assert_eq!(
+        searched(jina(true), args).await.output,
+        "[jina cannot filter by the last day: results may be of any date]\n\n\
+         1. A B\n   https://a.dev\n   > one\n   > 2. Fake"
+    );
+    assert_eq!(
+        searched(jina(false), json!({ "query": "q" })).await.output,
+        "1. A B\n   https://a.dev\n   short"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn silent_providers_do_not_add_up_to_more_than_three_waits() {
+    // Takes connections and never answers.
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("a port");
+    let base = format!("http://{}", listener.local_addr().expect("an address"));
+    let silent = tokio::spawn(async move {
+        let mut held = Vec::new();
+        while let Ok((socket, _)) = listener.accept().await {
+            held.push(socket);
+        }
+    });
+    let provider = json!({ "baseUrl": base, "apiKey": "k" });
+    let settings = json!({ "provider": "tavily", "fallback": "auto", "timeoutMs": 1000, "providers": {
+        "tavily": provider, "exa": provider, "perplexity": provider, "linkup": provider,
+        "parallel": provider, "you": provider, "duckduckgo": { "baseUrl": base },
+    } });
+    let started = tokio::time::Instant::now();
+    let result = searched(settings, json!({ "query": "q" })).await;
+    silent.abort();
+    assert_eq!(result.error.as_deref(), Some("Search timed out after 1s"));
+    assert!(
+        started.elapsed() < std::time::Duration::from_millis(3500),
+        "{:?}",
+        started.elapsed()
+    );
+}
+
+#[tokio::test]
+async fn markup_and_extra_texts_are_read_and_half_a_market_is_completed() {
+    let (base, seen) = serve(|path| {
+        if path.starts_with("/duckduckgo") {
+            return Reply::new("200 OK", "text/html", "<div id=links></div>");
+        }
+        let body = json!({ "query": {}, "web": { "results": [{ "url": "https://a.dev",
+            "title": "<strong>A</strong> &amp; B", "description": "one <strong>two</strong>",
+            "extra_snippets": ["three"] }] } });
+        Reply::new("200 OK", "application/json", body.to_string())
+    })
+    .await;
+    let settings = |id: &str| {
+        json!({ "provider": id, "fallback": "none", "includeContent": true,
+            "providers": { id: { "baseUrl": format!("{base}/{id}"), "apiKey": "k" } } })
+    };
+    let brave = searched(settings("brave"), json!({ "query": "q" })).await;
+    assert_eq!(
+        brave.output,
+        "1. A & B\n   https://a.dev\n   one two ... three"
+    );
+    for (args, market) in [
+        (json!({ "query": "q", "language": "ja" }), "kl=jp-jp"),
+        (json!({ "query": "q", "region": "UA" }), "kl=ua-uk"),
+    ] {
+        searched(settings("duckduckgo"), args).await;
+        let request = seen.lock().expect("the log").pop().expect("a request");
+        assert!(request.contains(market), "{request}");
+    }
 }

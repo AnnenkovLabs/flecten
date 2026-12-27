@@ -238,6 +238,7 @@ impl SkillSessionPort for SkillScout {
                 let receiver = state.receivers.get_mut(session_id);
                 receiver.map_or_else(Vec::new, |r| std::mem::take(&mut r.picks))
             };
+            self.inner.forget_cut(session_id, history);
             let mut wanted = self.inner.lost(session_id, history);
             if picks.is_empty() && wanted.is_empty() {
                 return Ok(None);

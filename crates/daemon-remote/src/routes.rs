@@ -20,17 +20,28 @@ use crate::cloudflared::{Source, resolve_cloudflared};
 use crate::http::{client, lock};
 use crate::storage::{Mode, Storage};
 use crate::tailscale::{self, route};
+use crate::tunnel_record;
 
 const QUICK: Duration = Duration::from_secs(30);
 const QUICK_POLL: Duration = Duration::from_millis(500);
 /// A tunnel that ends this fast with a failure got credentials Cloudflare does not accept.
 const CREDENTIALS: Duration = Duration::from_secs(10);
+/// How long Tailscale that is not ready yet is asked again; the pause doubles up to the last.
+const TAILSCALE_FIRST: Duration = Duration::from_secs(5);
+const TAILSCALE_MOST: Duration = Duration::from_secs(300);
+
+/// What a tunnel is started with: port, mode, token and host name.
+type Wanted = (u16, Mode, Option<String>, Option<String>);
 
 struct State {
     abort: Abort,
     blocked: bool,
     tail: RemoteRoute,
     cloud: RemoteRoute,
+    /// The settings of the tunnel that runs or is on its way.
+    tunnel: Option<Wanted>,
+    /// Ends the asking for Tailscale that the last settings began.
+    tail_retry: Abort,
     restart: RestartPolicy,
     /// The running tunnel: its number and what stops it.
     child: Option<(u64, Abort)>,
@@ -64,18 +75,26 @@ fn metrics_port() -> std::io::Result<u16> {
         .port())
 }
 
+async fn metrics(port: u16, path: &str) -> Option<reqwest::Response> {
+    let url = format!("http://127.0.0.1:{port}/{path}");
+    let response = client().ok()?.get(url).send().await.ok()?;
+    response.status().is_success().then_some(response)
+}
+
+/// Returns once the tunnel is connected: /ready answers 200 from then on.
+async fn connected(port: u16) {
+    while metrics(port, "ready").await.is_none() {
+        sleep(QUICK_POLL).await;
+    }
+}
+
 /// The name of a quick tunnel, once it has connected.
 async fn quick(port: u16) -> Option<String> {
-    let get = async |path: &str| {
-        let url = format!("http://127.0.0.1:{port}/{path}");
-        let response = client().ok()?.get(url).send().await.ok()?;
-        response.status().is_success().then_some(response)
-    };
     let poll = async {
         loop {
-            // The name is known before the tunnel connects; /ready answers 200 once it has.
-            if get("ready").await.is_some()
-                && let Some(response) = get("quicktunnel").await
+            // The name is known before the tunnel connects.
+            connected(port).await;
+            if let Some(response) = metrics(port, "quicktunnel").await
                 && let Ok(body) = response.bytes().await
                 && let Ok(tunnel) = fl_base::json::from_slice::<Tunnel>(&body)
                 && !tunnel.hostname.is_empty()
@@ -118,6 +137,7 @@ fn tunnel_command(binary: &Path, args: &[String], token: Option<&str>) -> Comman
 impl Routes {
     /// Must be created inside a tokio runtime.
     pub(crate) fn new(storage: Arc<Storage>, changed: Arc<dyn Fn() + Send + Sync>) -> Arc<Self> {
+        tunnel_record::reap(&storage.profile);
         Arc::new(Self {
             storage,
             changed,
@@ -126,6 +146,8 @@ impl Routes {
                 blocked: false,
                 tail: route(RouteKind::Tailscale, Status::Off, None),
                 cloud: route(RouteKind::CloudflareQuick, Status::Off, None),
+                tunnel: None,
+                tail_retry: Abort::new(),
                 restart: RestartPolicy::new(Handle::current()),
                 child: None,
                 started: 0,
@@ -169,20 +191,53 @@ impl Routes {
         lock(&self.state).cloud = cloud;
     }
 
-    /// Brings the routes in line with the settings; `blocked` says the port was taken.
+    /// Brings the routes in line with the settings; `blocked` says the port was taken. A tunnel
+    /// whose settings did not change keeps running, and with it its address.
     pub(crate) async fn configure(self: &Arc<Self>, blocked: bool) {
         let config = self.storage.config();
-        let signal = {
+        let (signal, published) = {
             let mut state = lock(&self.state);
             state.blocked = blocked;
-            state.abort.clone()
+            state.tail_retry.cancel();
+            state.tail_retry = state.abort.child();
+            (state.tail_retry.clone(), state.tail.status == Status::On)
         };
         self.configure_cloud();
         let url = format!("http://127.0.0.1:{}", config.port);
         let active = config.enabled && !blocked && config.tailscale;
+        if published && !active {
+            tailscale::withdraw(&Abort::new()).await;
+        }
         let tail = tailscale::configure(active, &url, &signal).await;
+        let not_ready = tail.status == Status::Error || tail.detail == Some(Detail::NotLoggedIn);
         lock(&self.state).tail = tail;
         (self.changed)();
+        if active && not_ready {
+            task::spawn(
+                "tailscale retry",
+                Arc::clone(self).publish_later(url, signal),
+            );
+        }
+    }
+
+    /// At login the daemon may be up before Tailscale is; the route appears once it is.
+    fn publish_later(self: Arc<Self>, url: String, signal: Abort) -> BoxFuture<'static, ()> {
+        Box::pin(async move {
+            let mut pause = TAILSCALE_FIRST;
+            while signal.sleep(pause).await.is_ok() {
+                let tail = tailscale::configure(true, &url, &signal).await;
+                if signal.is_aborted() {
+                    return;
+                }
+                let published = tail.status == Status::On;
+                lock(&self.state).tail = tail;
+                (self.changed)();
+                if published {
+                    return;
+                }
+                pause = (pause * 2).min(TAILSCALE_MOST);
+            }
+        })
     }
 
     fn wanted(&self, state: &State) -> Option<Mode> {
@@ -193,8 +248,23 @@ impl Routes {
 
     fn configure_cloud(self: &Arc<Self>) {
         let mut state = lock(&self.state);
-        let kind = cloud_kind(self.storage.config().cloudflare.mode);
-        if self.wanted(&state).is_none() {
+        let config = self.storage.config();
+        let kind = cloud_kind(config.cloudflare.mode);
+        let wanted = self.wanted(&state).map(|mode| {
+            let named = mode == Mode::Named;
+            let token = self.storage.secrets().cloudflare_token.filter(|_| named);
+            let hostname = config.cloudflare.hostname.filter(|_| named);
+            (config.port, mode, token, hostname)
+        });
+        // What runs or is planned belongs to the old settings.
+        if wanted != state.tunnel {
+            state.restart.cancel();
+            if let Some((_, stop)) = state.child.take() {
+                stop.abort(Error::cancelled());
+            }
+            state.tunnel.clone_from(&wanted);
+        }
+        if wanted.is_none() {
             state.cloud = route(kind, Status::Off, None);
             return;
         }
@@ -258,14 +328,15 @@ impl Routes {
             return;
         }
         let mut args = vec!["tunnel".to_owned(), "--no-autoupdate".to_owned()];
-        let metrics = if named { None } else { metrics_port().ok() };
+        let metrics = metrics_port().ok();
         if let Some(port) = metrics {
-            let url = format!("http://127.0.0.1:{}", config.port);
-            args.extend(
-                ["--metrics", &format!("127.0.0.1:{port}"), "--url", &url].map(str::to_owned),
-            );
-        } else {
+            args.extend(["--metrics".to_owned(), format!("127.0.0.1:{port}")]);
+        }
+        if named {
             args.push("run".to_owned());
+        } else {
+            let url = format!("http://127.0.0.1:{}", config.port);
+            args.extend(["--url".to_owned(), url]);
         }
         self.set_cloud(route(kind, Status::Starting, None));
         (self.changed)();
@@ -285,15 +356,20 @@ impl Routes {
             state.child = Some((state.started, stop.clone()));
             state.started
         };
-        if let Some(hostname) = &hostname {
-            self.ready(kind, hostname, number);
+        if let Some(pid) = child.id() {
+            tunnel_record::remember(&self.storage.profile, pid);
         }
         let this = Arc::clone(self);
         let watch = async move {
             let found = async {
-                match metrics {
-                    Some(port) => quick(port).await,
-                    None => std::future::pending().await,
+                match (metrics, hostname) {
+                    // A named tunnel keeps trying by itself and is on once it got through.
+                    (Some(port), Some(hostname)) => {
+                        connected(port).await;
+                        Some(hostname)
+                    }
+                    (Some(port), None) => quick(port).await,
+                    (None, _) => std::future::pending().await,
                 }
             };
             tokio::pin!(found);
@@ -381,6 +457,7 @@ impl Routes {
             state.abort.abort(Error::cancelled());
             state.abort = Abort::new();
             state.restart.cancel();
+            state.tunnel = None;
             (state.child.take(), state.tail.status == Status::On)
         };
         if let Some((_, stop)) = child {

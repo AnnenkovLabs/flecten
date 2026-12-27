@@ -47,8 +47,12 @@ pub(super) struct Inner {
     pub history: History,
     pub child: Option<Child>,
     pub enabled: bool,
+    /// The engine has a model to think with.
+    pub set_up: bool,
     pub restarts: RestartPolicy,
     pub needs: String,
+    /// A key that replaces a saved one once the engine says that it works.
+    pub new_key: Option<String>,
     /// The streams whose page is in front of the person.
     pub homes: HashSet<usize>,
     pub secrets: Vec<(String, SecretGuard)>,
@@ -103,8 +107,10 @@ impl Flamewake {
                     history: History::default(),
                     child: None,
                     enabled: false,
+                    set_up: false,
                     restarts: RestartPolicy::new(runtime),
                     needs: String::new(),
+                    new_key: None,
                     homes: HashSet::new(),
                     secrets: Vec::new(),
                 }),

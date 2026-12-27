@@ -87,7 +87,7 @@ pub struct State {
     pub direct: Mutex<Vec<String>>,
     pub renamed: Mutex<Vec<(String, String)>>,
     config: Arc<HarnessConfig>,
-    peeks: Mutex<HashMap<String, SessionPeek>>,
+    pub peeks: Mutex<HashMap<String, SessionPeek>>,
     open: Mutex<HashMap<String, oneshot::Sender<RunResult>>>,
     listeners: Mutex<BTreeMap<u64, EventListener>>,
 }

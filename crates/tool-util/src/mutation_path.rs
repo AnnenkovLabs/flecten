@@ -23,6 +23,14 @@ fn missing(error: &Error) -> bool {
         .is_some_and(|io| io.kind() == ErrorKind::NotFound)
 }
 
+/// The file a path leads to. A change is written there, so that a link stays a link.
+pub fn link_target(path: &Path) -> PathBuf {
+    let link = fs::symlink_metadata(path).is_ok_and(|info| info.file_type().is_symlink());
+    link.then(|| canonical_existing_path(path).ok())
+        .flatten()
+        .unwrap_or_else(|| path.to_owned())
+}
+
 /// Resolves `input` for a change and refuses reserved names and links that leave `cwd` and `roots`.
 pub fn mutation_path(
     cwd: &Path,

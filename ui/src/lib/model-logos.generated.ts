@@ -104,3 +104,32 @@ export const MODEL_LOGO_IDS: ReadonlySet<string> = new Set([
   "zai-angry",
   "zhipu",
 ]);
+
+/** Drawn in one light ink: shown as a mask in the text color, so that they are seen on any palette. */
+export const ONE_INK_LOGO_IDS: ReadonlySet<string> = new Set([
+  "agnes",
+  "alephalpha",
+  "anthropic",
+  "apple",
+  "baai",
+  "elevenlabs",
+  "flux",
+  "grok",
+  "ideogram",
+  "inception",
+  "inflection",
+  "kwaikat",
+  "liquid",
+  "midjourney",
+  "moonshot",
+  "nousresearch",
+  "openai",
+  "perceptron",
+  "phind",
+  "recraft",
+  "reka",
+  "relace",
+  "suno",
+  "xai",
+  "zai",
+]);

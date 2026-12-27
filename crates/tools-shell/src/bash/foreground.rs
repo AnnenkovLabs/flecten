@@ -9,7 +9,7 @@ use fl_events::ToolResult;
 use fl_events::job::seconds;
 use fl_exec::{
     CommandEnd, CommandRun, OutputSink, ProcessOutputLog, SandboxKind, SandboxedOutput,
-    SandboxedRun, clean_terminal_stream_text, default_terminal_settings, detect_sandbox,
+    SandboxedRun, Unmade, clean_terminal_stream_text, default_terminal_settings, detect_sandbox,
     resolve_shell, run_command, run_sandboxed, shell_command,
 };
 use fl_ports::{
@@ -40,6 +40,9 @@ struct CommandData<'a> {
     duration_ms: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     resource_error: Option<String>,
+    /// Lines were folded away that only the full log still has.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    folded: bool,
 }
 
 /// Runs `command` in `cwd` until it ends, takes too long or the call is aborted.
@@ -74,6 +77,9 @@ pub(super) async fn run_foreground(
         )
         .await?,
     );
+    let unmade = confinement
+        .as_ref()
+        .map(|policy| Unmade::of(&with_scratch(policy, context)));
     let started = Instant::now();
     let step = Step {
         command,
@@ -101,6 +107,7 @@ pub(super) async fn run_foreground(
         sandboxed: false,
         duration_ms: 0,
         resource_error: None,
+        folded: false,
     };
     let result = match ended {
         Err(error) => ToolResult {
@@ -110,6 +117,7 @@ pub(super) async fn run_foreground(
         Ok(ended) => {
             let code = ended.exit_code;
             data.output = clean_terminal_stream_text(&ended.output, code.map(i64::from));
+            data.folded = data.output.lines().count() < ended.output.trim_end().lines().count();
             data.exit_code = code;
             data.truncated = ended.truncated;
             data.timed_out = ended.timed_out;
@@ -120,6 +128,9 @@ pub(super) async fn run_foreground(
             if protection.is_some() && data.truncated {
                 // A secret can stand across the gap, where nothing would find it.
                 PROTECTED_OUTPUT_TRUNCATED.clone_into(&mut data.output);
+            }
+            if let Some(note) = unmade.as_ref().and_then(Unmade::note) {
+                data.output.push_str(&note);
             }
             ToolResult {
                 full_output_path: path,

@@ -55,7 +55,6 @@ impl PullService {
             link.head_at = None;
             link.unavailable = Some(false);
             link.generation = Some(hash::uuid());
-            link.wake_head = Some(link.pull.head_sha.clone());
         });
         let links = inner.links.update(session_id, &key, edit).await?;
         inner.watch.refresh(session_id, &key);

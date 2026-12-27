@@ -55,6 +55,31 @@ test.describe("flexure theme", () => {
       await expect(page.getByTestId("twin-page")).toBeHidden();
       await expect(page.locator(".thread")).toBeVisible();
 
+      // The other places keep the sidebar and bring their own list into it.
+      const open = async (place: string) => {
+        await side.getByRole("button", { name: "Разделы" }).click();
+        await side.locator(`.places [data-service="${place}"]`).click();
+      };
+      await open("ide");
+      await expect(side.locator(".ide-activity [role=tab]")).toHaveCount(4);
+      await expect(side.locator(".tree-row").first()).toBeVisible();
+      await open("atlas");
+      await expect(side.locator(".atlas-side .places")).toBeVisible();
+      await expect(side.locator(".tree-row").first()).toBeHidden();
+      await open("agent");
+      await expect(page.locator(".thread")).toBeVisible();
+
+      // A settled chat goes to the shelf at the bottom and comes back.
+      await side.locator(".chats .task").hover();
+      await side.getByRole("button", { name: /^В завершённые: / }).click();
+      await expect(side.locator(".chats .task-row")).toHaveCount(0);
+      const shelf = side.getByRole("button", { name: /^Завершённые/ });
+      await expect(shelf).toHaveAttribute("aria-expanded", "false");
+      await shelf.click();
+      await side.locator(".settled .task").hover();
+      await side.getByRole("button", { name: /^Вернуть в список: / }).click();
+      await expect(side.locator(".chats .task-row")).toHaveCount(1);
+
       const edge = page.getByRole("separator", { name: "Свернуть панель проектов" });
       await edge.focus();
       await page.keyboard.press("Enter");

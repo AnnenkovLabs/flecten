@@ -24,10 +24,19 @@ pub(crate) fn private_address(ip: IpAddr) -> bool {
             if let Some(mapped) = ip.to_ipv4_mapped() {
                 return private_v4(mapped);
             }
-            let head = ip.segments()[0];
+            let parts = ip.segments();
+            let inner = |high: u16, low: u16| {
+                let ([a, b], [c, d]) = (high.to_be_bytes(), low.to_be_bytes());
+                private_v4(Ipv4Addr::new(a, b, c, d))
+            };
+            let head = parts[0];
             ip.is_unspecified()
                 || ip.is_loopback()
                 || head & 0xfe00 == 0xfc00
+                // An IPv4 address inside NAT64, also a network's own, and inside 6to4.
+                || (parts[..6] == [0x64, 0xff9b, 0, 0, 0, 0] && inner(parts[6], parts[7]))
+                || parts[..3] == [0x64, 0xff9b, 1]
+                || (head == 0x2002 && inner(parts[1], parts[2]))
                 || head & 0xffc0 == 0xfe80
                 || head & 0xff00 == 0xff00
         }
@@ -90,11 +99,18 @@ pub(crate) async fn check_target(
         return Ok(open);
     }
     let port = open.url.port_or_known_default().unwrap_or(80);
-    // An address that does not resolve fails in the request, which says why.
-    let Ok(found) = tokio::net::lookup_host((host.as_str(), port)).await else {
-        return Ok(open);
+    let found = tokio::net::lookup_host((host.as_str(), port)).await;
+    let addresses: Vec<SocketAddr> = match found.map(Iterator::collect) {
+        Ok(addresses) => addresses,
+        // Behind a proxy a computer often resolves no outside names: the proxy does it.
+        Err(_) if has_proxy() => return Ok(open),
+        Err(error) => {
+            return Err(Failure::new(
+                format!("Could not resolve \"{hostname}\": {error}"),
+                json!({ "errorKind": "network" }),
+            ));
+        }
     };
-    let addresses: Vec<SocketAddr> = found.collect();
     if let Some(address) = addresses
         .iter()
         .find(|address| private_address(address.ip()))
@@ -108,6 +124,13 @@ pub(crate) async fn check_target(
         pinned: Some((host, addresses)),
         ..open
     })
+}
+
+fn has_proxy() -> bool {
+    ["HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY"]
+        .iter()
+        .flat_map(|name| [(*name).to_owned(), name.to_lowercase()])
+        .any(|name| std::env::var_os(name).is_some_and(|value| !value.is_empty()))
 }
 
 #[cfg(test)]
@@ -132,12 +155,17 @@ mod tests {
             "fc00::1",
             "fe80::1",
             "ff02::1",
+            "64:ff9b::a9fe:a9fe",
+            "64:ff9b:1::1",
+            "2002:7f00:1::",
         ];
         let public = [
             "8.8.8.8",
             "172.32.0.1",
             "100.128.0.1",
             "2606:4700::1",
+            "64:ff9b::808:808",
+            "2002:808:808::1",
             "::ffff:8.8.8.8",
         ];
         for ip in private {

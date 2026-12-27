@@ -128,10 +128,13 @@ export class KanbanStore {
     );
   }
 
+  /** Cards whose chat is on its way: a second press would pay for a second run. */
+  #starting = new Set<string>();
+
   async openInChat(boardId: string, cardId: string): Promise<boolean> {
     const board = this.boards.find((b) => b.id === boardId);
     const card = board?.cards.find((c) => c.id === cardId);
-    if (!board || !card) return false;
+    if (!board || !card || this.#starting.has(cardId)) return false;
     try {
       if (card.sessionId) {
         await this.host.openSession(card.projectPath, card.sessionId);
@@ -141,6 +144,7 @@ export class KanbanStore {
         toast.show(t("Save or close modified files in the IDE before switching projects"));
         return false;
       }
+      this.#starting.add(cardId);
       const prompt = card.description ? `${card.title}\n\n${card.description}` : card.title;
       const attachments = [...card.attachments];
       for (const mention of card.mentions) {
@@ -180,6 +184,9 @@ export class KanbanStore {
     } catch (error) {
       toast.error(t("Could not open chat: {0}", [errorMessage(error)]));
       return false;
+    } finally {
+      // A card that got its chat opens it from now on, so only a failed start reaches here again.
+      this.#starting.delete(cardId);
     }
   }
 

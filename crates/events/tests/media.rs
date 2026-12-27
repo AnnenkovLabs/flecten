@@ -65,7 +65,7 @@ fn files_reserve_room_in_the_context() {
     assert_eq!(estimate_media(b"?", "image/webp"), 2048);
     assert_eq!(estimate_media(b"%PDF-1.7", "application/pdf"), 4096);
     assert_eq!(estimate_media(&[0; 30_001], "application/pdf"), 10_001);
-    assert_eq!(estimate_media(&[0; 250_001], "audio/ogg"), 2001);
+    assert_eq!(estimate_media(&[0; 250_001], "audio/ogg"), 626);
 
     let part = |media_type: &str, length: usize| ImagePart {
         media_type: media_type.into(),
@@ -73,11 +73,12 @@ fn files_reserve_room_in_the_context() {
         path: None,
         data: "A".repeat(length).into(),
         name: None,
+        at_seconds: None,
         estimated_tokens: None,
     };
     assert_eq!(media_tokens(&part("image/png", 9)), 1024);
     assert_eq!(media_tokens(&part("application/pdf", 40_001)), 10_001);
-    assert_eq!(media_tokens(&part("audio/wav", 1_024_001)), 2001);
+    assert_eq!(media_tokens(&part("audio/wav", 1_024_001)), 1921);
     assert_eq!(
         media_tokens(&ImagePart {
             estimated_tokens: Some(7),

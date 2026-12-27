@@ -66,12 +66,14 @@ impl Inner {
             );
             let ended = news.ended.is_some();
             let suppress = ended && (inner.options.suppress_end)(&session, &key);
-            let running = snapshot.detail.checks.iter().any(|check| {
-                matches!(
-                    check.state,
-                    PullCheckState::Pending | PullCheckState::ActionRequired
-                )
-            });
+            // A failing summary hides a pending check, and a pending one may have none.
+            let running = pull.checks == PullChecks::Pending
+                || snapshot.detail.checks.iter().any(|check| {
+                    matches!(
+                        check.state,
+                        PullCheckState::Pending | PullCheckState::ActionRequired
+                    )
+                });
             let delay = if running { PENDING } else { IDLE };
             let _ = timing.send((delay, now + if include_checks { delay } else { PENDING }));
             link.pending = Some(if suppress {
@@ -85,9 +87,6 @@ impl Inner {
             link.watching = !ended;
             link.seen = Some(news.seen);
             link.head_at = head_at;
-            if moved {
-                link.rounds = Some(0);
-            }
         });
         self.options
             .links

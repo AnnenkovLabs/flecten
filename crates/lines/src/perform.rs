@@ -314,7 +314,10 @@ fn command(request: &TaskRequest, task: Option<&LinesTask>) -> Result<(&'static 
     let session_id = &request.session_id;
     let text = request.text.as_deref().filter(|text| !text.is_empty());
     Ok(match request.operation {
-        TaskOperation::Steer => ("steer", json!({ "sessionId": session_id, "text": text })),
+        TaskOperation::Steer => (
+            "steer",
+            json!({ "sessionId": session_id, "text": text, "origin": "lines" }),
+        ),
         TaskOperation::Continue => {
             let title = task
                 .map(|task| task.title.as_str())

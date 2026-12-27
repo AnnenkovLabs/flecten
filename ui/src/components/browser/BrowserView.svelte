@@ -1,10 +1,12 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import type { BrowserInput, BrowserState } from "../../../../shared/browser";
-  import { fitPage, keyInput, pagePoint } from "../../lib/browser/input";
+  import { fitPage, keyInput, pagePoint, textParts } from "../../lib/browser/input";
   import type { BrowserFrame, BrowserStore } from "../../lib/browser/store.svelte";
   import { t } from "../../lib/i18n.svelte";
+  import { macPlatform } from "../../lib/platform";
   import DrawBoard from "./DrawBoard.svelte";
+  import FileChoice from "./FileChoice.svelte";
 
   interface Props {
     store: BrowserStore;
@@ -241,6 +243,13 @@
       }
       escapedAt = now;
     }
+    // The page has a clipboard of its own, so the selected text is brought to this computer's.
+    const copying = (macPlatform ? event.metaKey : event.ctrlKey) && !event.altKey && !event.shiftKey;
+    if (copying && (event.code === "KeyC" || event.code === "KeyX")) {
+      event.preventDefault();
+      void store.copy(sessionId, event.code === "KeyX" ? "cut" : "copy");
+      return;
+    }
     const value = keyInput(event);
     if (!value) return;
     event.preventDefault();
@@ -248,11 +257,12 @@
   }
 
   function type(text: string): void {
-    if (text) input({ kind: "text", text: text.slice(0, 100_000) });
+    void store.type(sessionId, textParts(text));
   }
 </script>
 
 <div class="stage" bind:this={stage}>
+  <FileChoice {store} state={browser} />
   <div class="sheet" class:is-agent={browser.control === "agent"} style:width={`${sheet.width}px`} style:height={`${sheet.height}px`}>
     <!-- svelte-ignore a11y_no_interactive_element_to_noninteractive_role (a picture of the page that takes the pointer) -->
     <canvas

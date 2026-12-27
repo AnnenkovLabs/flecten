@@ -29,6 +29,8 @@ export class IdeSearch {
     wholeWord: boolean;
     replacement: string;
     files: z.infer<typeof PlannedFile>[];
+    /** Files with matches that cannot be written. */
+    skipped: { path: string; reason: string }[];
   } | null>(null);
   query = $state("");
   include = $state("");
@@ -84,8 +86,13 @@ export class IdeSearch {
         { type: "files.replace", action: "preview", ...options },
         15_000,
       );
-      const result = z.object({ files: z.array(PlannedFile) }).parse(response.replacement);
-      if (ticket === this.#ticket) this.plan = { ...options, files: result.files };
+      const result = z
+        .object({
+          files: z.array(PlannedFile),
+          skipped: z.array(z.object({ path: z.string(), reason: z.string() })).default([]),
+        })
+        .parse(response.replacement);
+      if (ticket === this.#ticket) this.plan = { ...options, ...result };
     } catch (error) {
       if (ticket === this.#ticket) this.error = String(error);
     } finally {
@@ -102,8 +109,9 @@ export class IdeSearch {
     const ticket = ++this.#ticket;
     this.error = null;
     try {
+      const { skipped: _, ...plan } = $state.snapshot(this.plan);
       const response = await requestAgent(
-        { type: "files.replace", action: "apply", ...$state.snapshot(this.plan) },
+        { type: "files.replace", action: "apply", ...plan },
         30_000,
       );
       const result = z

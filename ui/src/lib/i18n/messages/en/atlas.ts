@@ -54,7 +54,6 @@ export default {
   "Nothing yet. Agents save decisions and preferences here as they work.":
     "Nothing yet. Agents save decisions and preferences here as they work.",
   "Zoom to 100%": "Zoom to 100%",
-  "This page was also changed outside Flecten": "This page was also changed outside Flecten",
   "Load that version": "Load that version",
   "A board keeps tasks in columns, and each task can start a chat.":
     "A board keeps tasks in columns, and each task can start a chat.",
@@ -95,4 +94,15 @@ export default {
     "Deleted pages, boards and tasks wait here until you restore them.",
   "A milestone is a date to reach, with the pages and tasks that lead to it.":
     "A milestone is a date to reach, with the pages and tasks that lead to it.",
+  "Discard your changes?": "Discard your changes?",
+  "Keep editing": "Keep editing",
+  "Discard changes": "Discard changes",
+  "These task files could not be read: {0}": "These task files could not be read: {0}",
+  "The other version is in the trash": "The other version is in the trash",
+  "Unsaved text was saved to your personal pages": "Unsaved text was saved to your personal pages",
+  "This file could not be saved. Your text is now in {0}":
+    "This file could not be saved. Your text is now in {0}",
+  "Show differences": "Show differences",
+  "Open image": "Open image",
+  "This page was also changed elsewhere": "This page was also changed elsewhere",
 } as const;

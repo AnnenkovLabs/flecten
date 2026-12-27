@@ -1,6 +1,8 @@
 import { MediaQuery } from "svelte/reactivity";
 
 export const phone = new MediaQuery("(width < 720px)");
+/** A screen keyboard has no Shift+Enter, so there Enter makes the new line. */
+export const touch = new MediaQuery("(hover: none) and (pointer: coarse)");
 
 export function phoneViewport(node: HTMLElement) {
   const view = window.visualViewport;

@@ -15,7 +15,6 @@ import type { Vault } from "./vault";
 
 const NAVIGATE_MS = 30_000;
 const SHOT_HEIGHT = 8_000;
-const TEXT_FRAMES = 10;
 
 export interface CallArgs {
   go: { url?: string | undefined; to?: "back" | "forward" | "reload" | undefined };
@@ -92,24 +91,28 @@ export async function navigate(
 ): Promise<{ note?: string; error?: string }> {
   const options = { waitUntil: "domcontentloaded" as const, timeout: NAVIGATE_MS };
   let response: Response | null = null;
+  const dialog = tab.dialogOpens();
   try {
     if (tab.dialog) {
       await tab.dialog.dismiss().catch(() => undefined);
       tab.dialog = undefined;
     }
-    if (args.url) response = await tab.page.goto(args.url, options);
-    else if (args.to === "reload") response = await tab.page.reload(options);
+    let going: Promise<Response | null> = Promise.resolve(null);
+    if (args.url) going = tab.page.goto(args.url, options);
+    else if (args.to === "reload") going = tab.page.reload(options);
     else if (args.to) {
       tab.moving = args.to;
-      response = await (args.to === "back"
-        ? tab.page.goBack(options)
-        : tab.page.goForward(options));
+      going = args.to === "back" ? tab.page.goBack(options) : tab.page.goForward(options);
     }
+    going.catch(() => undefined);
+    // A dialog during the load holds the page until it is answered.
+    response = await Promise.race([going, dialog.opened.then(() => null)]);
   } catch (error) {
     signal.throwIfAborted();
     const reason = (error instanceof Error ? error.message : String(error)).split("\n")[0] ?? "";
     return { error: `The page did not open. ${reason}` };
   } finally {
+    dialog.stop();
     tab.moving = undefined;
   }
   await settle(tab, signal);
@@ -321,17 +324,15 @@ async function read(context: CallContext, { ref, whole }: CallArgs["read"]): Pro
     const part = await tab.locator(ref).evaluate(readPart, { site });
     return reply(tab, header(tab), { texts: [{ url: tab.page.url(), ...part }] });
   }
+  // Every frame: the core cuts the text into parts, and empty ones must not take places.
   const frames = await Promise.all(
-    tab.page
-      .frames()
-      .slice(0, TEXT_FRAMES)
-      .map(async (frame) => {
-        const read = frame.evaluate(readFrame, { site, whole });
-        // A frame may be gone or closed to scripts; the page itself has to be readable.
-        const own = frame === tab.page.mainFrame();
-        const part = own ? await read : await read.catch(() => ({ text: "", partial: false }));
-        return { url: frame.url(), ...part };
-      }),
+    tab.page.frames().map(async (frame) => {
+      const read = frame.evaluate(readFrame, { site, whole });
+      // A frame may be gone or closed to scripts; the page itself has to be readable.
+      const own = frame === tab.page.mainFrame();
+      const part = own ? await read : await read.catch(() => ({ text: "", partial: false }));
+      return { url: frame.url(), ...part };
+    }),
   );
   return reply(tab, header(tab), { texts: frames.filter((frame) => frame.text) });
 }

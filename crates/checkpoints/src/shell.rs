@@ -119,11 +119,13 @@ impl ShellCheckpoints for ShellCheckpointService {
                     break;
                 }
             }
+            let unsaved = snapshots.unsaved(paths, deadline).await?;
             let files = files.len() as u64;
             Ok(IgnoredFiles {
                 files,
                 bytes,
                 over: partial || files > limits.max_files || bytes > limits.max_bytes,
+                unsaved,
             })
         })
     }

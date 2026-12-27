@@ -7,7 +7,7 @@ use crate::inline_images::is_image_label;
 use crate::{Issue, Validate, parsed, str_enum};
 
 str_enum!(HistoryAttachmentKind {
-    Audio = "audio", Image = "image", Pdf = "pdf", Text = "text", Folder = "folder", File = "file",
+    Audio = "audio", Video = "video", Image = "image", Pdf = "pdf", Text = "text", Folder = "folder", File = "file",
 });
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

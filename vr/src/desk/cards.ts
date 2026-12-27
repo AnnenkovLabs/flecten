@@ -1,5 +1,5 @@
 import { Group } from "three";
-import type { Card, Touch } from "../contracts";
+import type { Card, CardChoice, Touch } from "../contracts";
 import {
   CORAL,
   createArrival,
@@ -23,6 +23,8 @@ import { tap } from "./sound";
 const WIDTH = 300;
 const CONTENT = WIDTH - 2 * FRAME - 2 * PAD;
 const HOLD = 1;
+/** Lines of the command or the plan on one page. */
+const PAGE = 8;
 /** Tipped back towards the eyes of a seated person. */
 const LEAN = 0.58;
 /** Where the lower edge stands on the table. */
@@ -34,6 +36,7 @@ const TONE: Record<Card["choices"][number]["tone"], Tone> = {
 };
 const TITLE = `800 ${TYPE.heading + 1}px ${SANS}`;
 const COMMAND = `500 13px ${MONO}`;
+const PROSE = `600 ${TYPE.body}px ${SANS}`;
 const RISK = `800 ${TYPE.body}px ${SANS}`;
 const CHOICE = `800 ${TYPE.strong}px ${SANS}`;
 const NOTE = `600 ${TYPE.small}px ${SANS}`;
@@ -63,18 +66,26 @@ interface Choice {
 function compose(card: Card) {
   const title = lines(card.title, TITLE, CONTENT);
   // First the exact thing to be allowed, then in plain words why it needs care.
-  const [subject, ...reasons] = card.detail?.split("\n") ?? [];
-  const command = subject ? lines(subject, COMMAND, CONTENT - 16, 4) : [];
-  const risks = reasons.length ? lines(reasons.join(". "), RISK, CONTENT) : [];
+  const font = card.kind === "approval" ? COMMAND : PROSE;
+  const body = card.detail
+    ? lines(card.detail.replaceAll("\t", "  "), font, CONTENT - 16, Number.POSITIVE_INFINITY)
+    : [];
+  const pages = Math.max(1, Math.ceil(body.length / PAGE));
+  const window = Math.min(PAGE, body.length);
+  const risks = card.risks?.length ? lines(card.risks.join(". "), RISK, CONTENT) : [];
   let y = PAD + title.length * 24 + 6;
   const well = y;
-  if (command.length) y += command.length * 17 + 20;
+  if (window) y += window * 17 + 20;
+  const pager = y;
+  if (pages > 1) y += 38;
   const risk = y;
   if (risks.length) y += risks.length * 17 + 6;
   const stacked = card.choices.length > 2;
   const w = stacked ? CONTENT : (CONTENT - 10) / 2;
   const choices: Choice[] = card.choices.map((choice) => {
     const slow = card.dangerous === true && choice.tone === "yes";
+    // A second line says what a permission still waits for.
+    const noted = slow || (card.kind === "approval" && choice.tone === "yes" && pages > 1);
     const rows = lines(choice.label, CHOICE, w - 14);
     return {
       id: choice.id,
@@ -84,7 +95,7 @@ function compose(card: Card) {
       x: PAD,
       y: 0,
       w,
-      h: Math.max(stacked ? 32 : 46, rows.length * 17 + (slow ? 28 : 16)),
+      h: Math.max(stacked ? 32 : 46, rows.length * 17 + (noted ? 28 : 16)),
     };
   });
   const row = Math.max(0, ...choices.map((choice) => choice.h));
@@ -99,11 +110,27 @@ function compose(card: Card) {
   if (!stacked) y += row + 4;
   const hint = y + 12;
   if (card.kind === "question") y += 16;
-  return { title, command, risks, well, risk, choices, hint, height: y + PAD + 2 * FRAME };
+  return {
+    title,
+    body,
+    font,
+    pages,
+    window,
+    risks,
+    well,
+    pager,
+    risk,
+    choices,
+    hint,
+    height: y + PAD + 2 * FRAME,
+  };
 }
 
 /** Questions and permissions, on a framed board that rises in front of the teammate. */
-export function createCards(touch: Touch, answer: (card: string, choice: string) => void): Cards {
+export function createCards(
+  touch: Touch,
+  answer: (card: string, choice: CardChoice) => void,
+): Cards {
   const queue: Card[] = [];
   const object = new Group();
   const stand = new Group();
@@ -112,12 +139,37 @@ export function createCards(touch: Touch, answer: (card: string, choice: string)
   let unarmed = 0;
   let floating = false;
   let answered = "";
+  let page = 0;
+  /** The last page has been on the board: only then can a permission be given. */
+  let read = false;
+  const picked = new Set<string>();
 
-  function choose(card: Card, choice: string): void {
+  function choose(card: Card, choice: CardChoice & { id: string }): void {
     if (answered === card.id || unarmed > 0) return;
     answered = card.id;
     tap("wood", 0.8);
     answer(card.id, choice);
+  }
+
+  function press(card: Card, id: string): void {
+    if (!card.multiple || id === "skip") {
+      choose(card, { id });
+      return;
+    }
+    if (unarmed > 0) return;
+    if (id === "done") {
+      if (picked.size) choose(card, { id, ids: [...picked] });
+      return;
+    }
+    if (!picked.delete(id)) picked.add(id);
+    board.redraw();
+  }
+
+  function turn(): void {
+    if (!shown) return;
+    page = (page + 1) % shown.pages;
+    read ||= page === shown.pages - 1;
+    board.redraw();
   }
 
   const board = createBoard({
@@ -133,16 +185,31 @@ export function createCards(touch: Touch, answer: (card: string, choice: string)
       shown.title.forEach((line, i) => {
         g.fillText(line, PAD, PAD + 17 + i * 24);
       });
-      if (shown.command.length) {
+      if (shown.window) {
         g.fillStyle = WELL;
         g.beginPath();
-        g.roundRect(PAD, shown.well, w - 2 * PAD, shown.command.length * 17 + 12, 5);
+        g.roundRect(PAD, shown.well, w - 2 * PAD, shown.window * 17 + 12, 5);
         g.fill();
         g.fillStyle = INK;
-        g.font = COMMAND;
-        shown.command.forEach((line, i) => {
+        g.font = shown.font;
+        shown.body.slice(page * PAGE, (page + 1) * PAGE).forEach((line, i) => {
           g.fillText(line, PAD + 8, shown!.well + 18 + i * 17);
         });
+      }
+      if (shown.pages > 1) {
+        button({
+          id: "page",
+          x: PAD,
+          y: shown.pager,
+          w: 130,
+          h: 30,
+          tone: "amber",
+          label: t(page === shown.pages - 1 ? "Back to top" : "Show more"),
+          press: turn,
+        });
+        g.fillStyle = SOFT;
+        g.font = NOTE;
+        g.fillText(`${page + 1} / ${shown.pages}`, PAD + 140, shown.pager + 20);
       }
       g.fillStyle = CORAL;
       g.font = RISK;
@@ -155,43 +222,48 @@ export function createCards(touch: Touch, answer: (card: string, choice: string)
         g.fillText(t("You can also answer by voice"), PAD, shown.hint);
       }
       for (const choice of shown.choices) {
+        const locked = card.kind === "approval" && choice.tone === "moss" && !read;
+        const tone = locked ? "plum" : picked.has(choice.id) ? "moss" : choice.tone;
         const down = button({
           id: choice.id,
           x: choice.x,
           y: choice.y,
           w: choice.w,
           h: choice.h,
-          tone: choice.tone,
-          ...(choice.slow
-            ? {
-                hold(_hand, seconds) {
-                  board.progress(choice.id, Math.max(0.01, seconds / HOLD));
-                  if (seconds >= HOLD) choose(card, choice.id);
-                },
-                release: () => board.progress(choice.id, 0),
-              }
-            : { press: () => choose(card, choice.id) }),
+          tone,
+          ...(locked
+            ? {}
+            : choice.slow
+              ? {
+                  hold(_hand, seconds) {
+                    board.progress(choice.id, Math.max(0.01, seconds / HOLD));
+                    if (seconds >= HOLD) choose(card, { id: choice.id });
+                  },
+                  release: () => board.progress(choice.id, 0),
+                }
+              : { press: () => press(card, choice.id) }),
         });
-        g.fillStyle = TONES[choice.tone].ink;
+        const note = locked
+          ? t("Read to the end first")
+          : choice.slow
+            ? t("Hold for one second")
+            : undefined;
+        g.fillStyle = TONES[tone].ink;
         g.textAlign = "center";
         g.font = CHOICE;
         const top =
           choice.y +
           choice.h / 2 -
           (choice.rows.length - 1) * 8.5 -
-          (choice.slow ? 7 : 0) +
+          (note ? 7 : 0) +
           5 +
           (down ? 0.6 : 0);
         choice.rows.forEach((line, i) => {
           g.fillText(line, choice.x + choice.w / 2, top + i * 17);
         });
-        if (choice.slow) {
+        if (note) {
           g.font = NOTE;
-          g.fillText(
-            t("Hold for one second"),
-            choice.x + choice.w / 2,
-            top + choice.rows.length * 17 - 2,
-          );
+          g.fillText(note, choice.x + choice.w / 2, top + choice.rows.length * 17 - 2);
         }
         g.textAlign = "left";
       }
@@ -221,6 +293,9 @@ export function createCards(touch: Touch, answer: (card: string, choice: string)
       return;
     }
     shown = compose(card);
+    page = 0;
+    read = shown.pages === 1;
+    picked.clear();
     board.progress("allow", 0);
     board.setSize(WIDTH, shown.height);
     place();
@@ -231,6 +306,8 @@ export function createCards(touch: Touch, answer: (card: string, choice: string)
   return {
     object,
     show(card) {
+      // The same card again: its answer did not arrive, so it can be given again.
+      if (answered === card.id) answered = "";
       queue.push(card);
       if (queue.length === 1) present();
     },

@@ -25,7 +25,7 @@ pub use markdown::plain_text;
 pub use memory::{Lines, Memory, render};
 pub use presence::{Activity, Checkins, Presence, Returned, device_words};
 pub use proposals::{Proposal, propose, resolve_skill};
-pub use records::{Channels, DigestRecord, Journal, Say, WatchRecord};
+pub use records::{Channels, DigestRecord, Journal, Owed, Say, WatchRecord};
 pub use rhythm::rhythm_of;
 pub use rules::{code_rules, github_standards, is_github_line, line_prompt, with_code_rules};
 pub use source::{flecten_source, flecten_source_from};

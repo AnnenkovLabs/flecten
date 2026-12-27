@@ -11,12 +11,14 @@
   interface Props {
     checkpoints: AgentCheckpoint[];
     status: Checkpoints["status"];
+    /** The title of the chat a snapshot came from, empty for the chat on screen. */
+    otherChatOf?: ((sessionId: string | undefined) => string) | undefined;
     shell?: AgentInfo["shellCheckpoints"] | undefined;
     onRestore: (id: string, target: "before" | "after") => void;
     onRefresh: () => void;
   }
 
-  let { checkpoints, status, shell, onRestore, onRefresh }: Props = $props();
+  let { checkpoints, status, shell, otherChatOf, onRestore, onRefresh }: Props = $props();
 
   const SHELL_STATE = $derived({
     indexing: t("Preparing shell command snapshots…"),
@@ -62,6 +64,7 @@
   {:else}
     <div class="list" aria-busy={status === "loading"}>
       {#each checkpoints as checkpoint (checkpoint.id)}
+        {@const other = otherChatOf?.(checkpoint.sessionId)}
         <article class="checkpoint">
           <div class="checkpoint-main">
             <span class="checkpoint-label" dir="auto">{checkpoint.label}</span>
@@ -71,6 +74,7 @@
             <span class="checkpoint-meta">
               <time datetime={checkpoint.createdAt}>{timeOf(checkpoint.createdAt)}</time> ·
               {countLabel(checkpoint.files.length, "file")}
+              {#if other}· <span dir="auto">{other}</span>{/if}
             </span>
             {#if checkpoint.gap}
               <span class="checkpoint-gap" data-tooltip={checkpoint.gap.reason}>

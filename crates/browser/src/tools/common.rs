@@ -1,13 +1,15 @@
 //! The tools both modes have. They wait until `browser_open` loads them.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use fl_base::json::read as read_args;
-use fl_base::{BoxFuture, Result};
+use fl_base::{BoxFuture, Error, Result};
 use fl_events::ToolResult;
 use fl_ports::ToolContext;
 use serde::Deserialize;
 use serde_json::{Value, json};
+use tokio::sync::watch;
 
 use super::access::{openable_url, readable_file};
 use super::approve::approve;
@@ -17,6 +19,9 @@ use super::{Parts, alive};
 use crate::logins::AskedLogin;
 use crate::reply::BrowserReply;
 use crate::service::CallOptions;
+
+/// How long the page may work on one call. Waiting for the person does not count.
+const PAGE_WORK: Duration = Duration::from_secs(5 * 60);
 
 type Outcome = BoxFuture<'static, Result<ToolResult>>;
 
@@ -28,9 +33,16 @@ pub(super) async fn call(
     context: &ToolContext,
 ) -> Result<BrowserReply> {
     let asking = context.clone();
+    // The time of the page starts anew after each wait for the person.
+    let (waited, answered) = watch::channel(());
+    let waited = Arc::new(waited);
+    let (alive, beat) = (alive(context), Arc::clone(&waited));
     let options = CallOptions {
         folder: download_folder(context).await?,
-        alive: Some(alive(context)),
+        alive: Some(Arc::new(move || {
+            alive();
+            beat.send_replace(());
+        })),
         approve: Some(Arc::new(move |AskedLogin { site, username }| {
             let context = asking.clone();
             let name = if username.is_empty() {
@@ -39,13 +51,45 @@ pub(super) async fn call(
                 &username
             };
             let target = format!("{name} on {site}");
-            Box::pin(async move { approve(&context, "browser_login", target, Vec::new()).await })
+            let waited = Arc::clone(&waited);
+            Box::pin(async move {
+                let beats = async {
+                    loop {
+                        waited.send_replace(());
+                        tokio::time::sleep(PAGE_WORK / 5).await;
+                    }
+                };
+                tokio::select! {
+                    answer = approve(&context, "browser_login", target, Vec::new()) => answer,
+                    () = beats => unreachable!("the beats go on until the person answers"),
+                }
+            })
         })),
     };
+    let signal = context.signal.child();
     let done = parts
         .service
-        .call(&context.session_id, name, args, &context.signal, options);
-    done.await
+        .call(&context.session_id, name, args, &signal, options);
+    tokio::select! {
+        reply = done => reply,
+        () = silent(answered) => {
+            signal.cancel();
+            Err(Error::invalid(
+                "The page did not answer for 5 minutes: a script on it may never end. Close the tab with browser_tabs, or open another address.",
+            ))
+        }
+    }
+}
+
+/// Ends when nothing has shown for the whole time that the call waits for the person.
+async fn silent(mut answered: watch::Receiver<()>) {
+    while let Ok(beat) = tokio::time::timeout(PAGE_WORK, answered.changed()).await {
+        // The call has let go of the sender: only its own end is left to wait for.
+        if beat.is_err() {
+            tokio::time::sleep(PAGE_WORK).await;
+            return;
+        }
+    }
 }
 
 /// Links of a page are told without its site, so an address may start with a slash.

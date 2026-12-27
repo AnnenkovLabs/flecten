@@ -41,6 +41,8 @@ export default {
   "No devices yet.": "Пока нет устройств.",
   "Keep this computer awake while agents work":
     "Не переводить компьютер в спящий режим, пока агенты работают",
+  "A laptop can still go to sleep when its lid is closed.":
+    "Ноутбук всё равно может уснуть, если закрыть крышку.",
   "Keep Flecten running after closing the window":
     "Оставлять Flecten запущенным после закрытия окна",
   "Remote access stops when you close Flecten.":

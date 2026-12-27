@@ -109,11 +109,13 @@ fn extra_rules(config: &HarnessConfig, source: Option<&Path>) -> Vec<PermissionR
         rules.push(allow());
     }
     if let Some(source) = source {
-        rules.extend(["read", "grep", "glob"].map(|tool| PermissionRule {
-            tool: Some(tool.to_owned()),
-            path_prefix: Some(source.to_string_lossy().into_owned()),
-            ..allow()
-        }));
+        rules.extend(
+            ["read", "media_read", "grep", "glob"].map(|tool| PermissionRule {
+                tool: Some(tool.to_owned()),
+                path_prefix: Some(source.to_string_lossy().into_owned()),
+                ..allow()
+            }),
+        );
     }
     rules
 }
@@ -182,7 +184,7 @@ mod tests {
             .iter()
             .map(|rule| rule.tool.as_deref().unwrap())
             .collect();
-        assert_eq!(tools, ["read", "grep", "glob"]);
+        assert_eq!(tools, ["read", "media_read", "grep", "glob"]);
         assert!(
             rules
                 .iter()

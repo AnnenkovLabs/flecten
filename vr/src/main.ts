@@ -97,7 +97,12 @@ const desk = createDesk({
   },
   stopped: () => director.clear(),
 });
-const voice = createVoice(agent, { mouth: room.mate.mouth, head: camera, caption: desk.caption });
+const voice = createVoice(agent, {
+  mouth: room.mate.mouth,
+  head: camera,
+  caption: desk.caption,
+  present: () => renderer.xr.isPresenting,
+});
 desk.listenTo(voice);
 
 let spokenLanguage: string = language();
@@ -134,6 +139,7 @@ const director = createDirector({
   },
   materials: collectMaterials,
   language: () => spokenLanguage,
+  present: () => renderer.xr.isPresenting,
 });
 
 for (const item of [...room.touchables, room.mate.turnable]) touch.add(item);
@@ -199,9 +205,14 @@ renderer.xr.addEventListener("sessionstart", () => {
   // Only the room listens.
   voice.mute(places.away);
   void audio.resume();
+  const xr = renderer.xr.getSession();
+  xr?.addEventListener("visibilitychange", () =>
+    director.covered(xr.visibilityState !== "visible"),
+  );
 });
 renderer.xr.addEventListener("sessionend", () => {
   session.abort();
+  director.covered(false);
   landing.show(true);
   // Nobody is listening any more, and nobody expects to be heard.
   voice.mute(true);

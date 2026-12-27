@@ -5,13 +5,12 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use fl_ports::{ReadState, ToolContext};
-use fl_text::{PatchFile, PatchOp};
-use fl_tool_util::{Encoding, display_path, mutation_path};
+use fl_text::{Hunk, PatchFile, PatchOp};
+use fl_tool_util::{Encoding, display_path, link_target, mutation_path};
 
 use super::commit::{Change, path_key};
-use super::hunks::apply_hunks;
-use crate::edit::link_target;
-use crate::support::Original;
+use super::hunks::{ambiguous_hunk, apply_hunks};
+use crate::support::{Original, knowledge};
 
 /// What the result says about one file section.
 pub(super) struct Summary {
@@ -59,31 +58,24 @@ fn existing(path: &Path, name: &str) -> Result<Option<Original>, String> {
     Original::read(path).map(Some).map_err(cannot)
 }
 
-/// The file as the model last saw it, or why it must not be touched. `verb` and `gerund` name
-/// what the section does to it.
-fn read_before(
-    context: &ToolContext,
-    path: &Path,
-    name: &str,
-    original: Option<Original>,
-    section: &str,
-    gerund: &str,
-) -> Result<Original, String> {
-    let original = original.ok_or_else(|| format!("{section} File: {name} not found"))?;
-    match context
-        .reads
-        .verify(&path.to_string_lossy(), &original.text)
-    {
-        ReadState::Current => Ok(original),
-        ReadState::Unread if section == "Delete" => {
-            Err(format!("Read {name} before deleting it via apply_patch."))
-        }
-        ReadState::Unread => Err(format!(
-            "Read {name} before {gerund} it. The file must be read in this session."
+/// The new text of a file. Its old lines prove that the model knows the place, so a file that it did
+/// not read, or that changed since, only has to leave no doubt about which place is meant.
+fn patched(name: &str, body: &str, hunks: &[Hunk], known: ReadState) -> Result<String, String> {
+    if hunks.is_empty() {
+        return Ok(body.to_owned());
+    }
+    let reason = match known {
+        ReadState::Current => return apply_hunks(name, body, hunks),
+        ReadState::Unread => "was not read in this session",
+        ReadState::Changed => "changed after it was read",
+    };
+    let text =
+        apply_hunks(name, body, hunks).map_err(|error| format!("{name} {reason}. {error}"))?;
+    match ambiguous_hunk(body, hunks) {
+        Some(number) => Err(format!(
+            "{name} {reason}, and hunk {number} fits more than one place in it. Read the file and rebuild the patch, or add context lines that stand there only once."
         )),
-        ReadState::Changed => Err(format!(
-            "{name} changed after it was read. Read it again before patching."
-        )),
+        None => Ok(text),
     }
 }
 
@@ -132,16 +124,28 @@ pub(super) async fn plan(
                 plan.changes.push(Change {
                     target: path.clone(),
                     path,
-                    display,
                     previous: None,
                     content: Some(text),
                     encoding: Encoding::Utf8,
                     bom_bytes: 0,
                     mode: None,
+                    known: true,
                 });
             }
             PatchOp::Delete => {
-                let original = read_before(context, &path, name, found, "Delete", "deleting")?;
+                let original = found.ok_or_else(|| format!("Delete File: {name} not found"))?;
+                // Nothing in the section shows that the model knows what it deletes.
+                match knowledge(context, &path, name, &original).await? {
+                    ReadState::Current => {}
+                    ReadState::Unread => {
+                        return Err(format!("Read {name} before deleting it via apply_patch."));
+                    }
+                    ReadState::Changed => {
+                        return Err(format!(
+                            "{name} changed after it was read. Read it again before deleting it."
+                        ));
+                    }
+                }
                 plan.summaries.push(Summary {
                     path: display.clone(),
                     from: None,
@@ -149,10 +153,12 @@ pub(super) async fn plan(
                     before: original.text.clone(),
                     after: String::new(),
                 });
-                plan.changes.push(Change::removal(path, display, original));
+                plan.changes.push(Change::removal(path, original));
             }
             PatchOp::Update { move_to, hunks } => {
-                let original = read_before(context, &path, name, found, "Update", "patching")?;
+                let original = found.ok_or_else(|| format!("Update File: {name} not found"))?;
+                let state = knowledge(context, &path, name, &original).await?;
+                let known = state == ReadState::Current;
                 if let Some(refusal) = original.refusal(name) {
                     return Err(refusal);
                 }
@@ -161,11 +167,7 @@ pub(super) async fn plan(
                     .text
                     .strip_prefix('\u{feff}')
                     .unwrap_or(&original.text);
-                let mut text = if hunks.is_empty() {
-                    body.to_owned()
-                } else {
-                    apply_hunks(name, body, hunks)?
-                };
+                let mut text = patched(name, body, hunks, state)?;
                 if bom {
                     text.insert(0, '\u{feff}');
                 }
@@ -180,11 +182,11 @@ pub(super) async fn plan(
                     plan.changes.push(Change {
                         target: link_target(&path),
                         path,
-                        display,
                         content: Some(text),
                         encoding: original.encoding,
                         bom_bytes: original.bom_bytes,
                         mode: original.mode,
+                        known,
                         previous: Some(original),
                     });
                     continue;
@@ -210,14 +212,14 @@ pub(super) async fn plan(
                 let moved = Change {
                     target: target.clone(),
                     path: target,
-                    display: target_display,
                     previous: None,
                     content: Some(text),
                     encoding: original.encoding,
                     bom_bytes: original.bom_bytes,
                     mode: original.mode,
+                    known,
                 };
-                plan.changes.push(Change::removal(path, display, original));
+                plan.changes.push(Change::removal(path, original));
                 plan.changes.push(moved);
             }
         }

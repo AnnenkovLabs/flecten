@@ -44,6 +44,8 @@ pub(super) struct State {
     pub ring: EventRing,
     pub streams: Vec<Arc<Stream>>,
     pub pending: IndexMap<String, Owner>,
+    /// Ids of the newest commands that came over a socket, answered or not.
+    pub arrived: VecDeque<String>,
     /// Lines on the way to the runtime. While it stops they wait for the next one, which answers them.
     pub outbox: VecDeque<Queued>,
     /// Somebody is sending the outbox, so the lines leave in order.
@@ -72,6 +74,7 @@ impl State {
             ring,
             streams: Vec::new(),
             pending: IndexMap::new(),
+            arrived: VecDeque::new(),
             outbox: VecDeque::new(),
             sending: false,
             restarts: RestartPolicy::new(runtime),

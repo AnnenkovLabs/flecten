@@ -65,7 +65,7 @@ export default {
   Failed: "失敗",
   "Matches: {0}": ["一致：", 0],
   "Assigned task": "依頼したタスク",
-  Background: "タスクの背景",
+  "Task background": "タスクの背景",
   "Subagent report": "サブエージェントの報告",
   "Review passed": "レビュー合格",
   "Changes requested": "修正が必要",

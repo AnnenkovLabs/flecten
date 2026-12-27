@@ -256,7 +256,7 @@
 
   .ws-picker-option:hover,
   .ws-picker-option.is-selected {
-    background: rgba(240, 239, 237, 0.06);
+    background: color-mix(in srgb, var(--text) 6%, transparent);
   }
 
   .ws-picker-option-name {

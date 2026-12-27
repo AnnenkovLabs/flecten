@@ -16,6 +16,7 @@ export default {
   "Use chat model": "Usar modelo da conversa",
   "Use main model": "Usar modelo principal",
   "Subagent models": "Modelos de subagentes",
+  "Role issues: {0}": ["Problemas com funções: ", 0],
   "Choose a default for each role. Unset roles inherit the model of the agent that starts them.":
     "Escolha um modelo para cada papel. Papéis não configurados herdam o modelo do agente que os inicia.",
   "Use parent model": "Usar modelo do agente pai",

@@ -1,6 +1,6 @@
 //! Reads the frontmatter of a `SKILL.md` and checks its fields.
 
-use fl_base::{json, strings};
+use fl_base::{json, strings, utf16};
 use serde_json::{Map, Value};
 
 /// Splits the frontmatter from the body.
@@ -78,8 +78,28 @@ pub(crate) struct Frontmatter {
     pub(crate) compatibility: Option<String>,
     pub(crate) version: Option<String>,
     pub(crate) argument_hint: Option<String>,
-    pub(crate) metadata_version: Option<String>,
+    /// The entries of `allowed-tools`, as one line.
     pub(crate) allowed_tools: Option<String>,
+    /// Only the user may start it, with `/name`.
+    pub(crate) user_only: bool,
+}
+
+/// An optional field that only informs: a form that cannot be shown is left out, and the skill
+/// stays. A list is shown in brackets, as `argument-hint: [issue]` means.
+fn informative(value: Option<&Value>, max: usize) -> Option<String> {
+    let word = |value: &Value| match value {
+        Value::String(text) => Some(strings::trim(text).to_owned()),
+        Value::Number(number) => Some(json::js_number(number.as_f64().unwrap_or_default())),
+        _ => None,
+    };
+    let text = match value? {
+        Value::Array(items) => {
+            let items: Vec<_> = items.iter().filter_map(word).collect();
+            format!("[{}]", items.join(", "))
+        }
+        value => word(value)?,
+    };
+    Some(utf16::head(&text, max).to_owned()).filter(|text| !text.is_empty())
 }
 
 /// The type of a value as the message about a wrong one names it.
@@ -119,22 +139,34 @@ impl Checker<'_> {
         None
     }
 
-    fn optional(&mut self, key: &'static str, max: usize) -> Option<String> {
-        match self.fields.get(key)? {
-            Value::String(text) => self.bounded(key, text, max),
+    fn required(&mut self, key: &'static str, max: usize) -> String {
+        let text = match self.fields.get(key) {
+            Some(Value::String(text)) => self.bounded(key, text, max),
             other => {
-                self.issues
-                    .push((key.into(), expected("string", Some(other))));
+                self.issues.push((key.into(), expected("string", other)));
                 None
             }
-        }
+        };
+        text.unwrap_or_default()
     }
 
-    fn required(&mut self, key: &'static str, max: usize) -> String {
-        if !self.fields.contains_key(key) {
-            self.issues.push((key.into(), expected("string", None)));
-        }
-        self.optional(key, max).unwrap_or_default()
+    /// `allowed-tools` is a line or a list. Another form is refused: without it the skill would
+    /// have no limit.
+    fn tools(&mut self) -> Option<String> {
+        let key = "allowed-tools";
+        let text = match self.fields.get(key)? {
+            Value::String(text) => text.clone(),
+            Value::Array(items) if items.iter().all(Value::is_string) => {
+                let items: Vec<_> = items.iter().filter_map(Value::as_str).collect();
+                items.join(",")
+            }
+            other => {
+                let message = expected("string or list of strings", Some(other));
+                self.issues.push((key.into(), message));
+                return None;
+            }
+        };
+        Some(text).filter(|text| !strings::trim(text).is_empty())
     }
 }
 
@@ -156,44 +188,17 @@ pub(crate) fn check(raw: &Value) -> Result<Frontmatter, Vec<(String, String)>> {
             "name cannot contain control characters".into(),
         ));
     }
-    front.description = checker.required("description", 4096);
-    checker.optional("license", usize::MAX);
-    front.compatibility = checker.optional("compatibility", 500);
-    front.version = match fields.get("version") {
-        None => None,
-        Some(Value::String(text)) => checker.bounded("version", text, 64),
-        Some(Value::Number(number)) => {
-            let text = json::js_number(number.as_f64().unwrap_or_default());
-            checker.bounded("version", &text, 64)
-        }
-        Some(_) => {
-            checker
-                .issues
-                .push(("version".into(), "Invalid input".into()));
-            None
-        }
-    };
-    front.argument_hint = checker.optional("argument-hint", 256);
-    match fields.get("metadata") {
-        None => {}
-        Some(Value::Object(map)) => {
-            for (key, value) in map {
-                if !value.is_string() {
-                    let message = expected("string", Some(value));
-                    checker.issues.push((format!("metadata.{key}"), message));
-                }
-            }
-            front.metadata_version = map
-                .get("version")
-                .and_then(Value::as_str)
-                .map(str::to_owned);
-        }
-        other => {
-            let message = expected("record", other);
-            checker.issues.push(("metadata".into(), message));
-        }
-    }
-    front.allowed_tools = checker.optional("allowed-tools", usize::MAX);
+    // A long one is shortened in the catalog and warned about, so it needs no limit here.
+    front.description = checker.required("description", usize::MAX);
+    front.compatibility = informative(fields.get("compatibility"), 500);
+    let metadata = fields.get("metadata").and_then(|data| data.get("version"));
+    front.version = informative(fields.get("version").or(metadata), 64);
+    front.argument_hint = informative(fields.get("argument-hint"), 256);
+    front.allowed_tools = checker.tools();
+    // The lenient reading gives the word as text.
+    front.user_only = fields
+        .get("disable-model-invocation")
+        .is_some_and(|value| *value == Value::Bool(true) || value == "true");
     if checker.issues.is_empty() {
         Ok(front)
     } else {

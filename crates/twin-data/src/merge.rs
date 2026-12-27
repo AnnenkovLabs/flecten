@@ -17,8 +17,22 @@ use crate::state::TwinState;
 pub struct TwinAdditions {
     pub candidates: Vec<TwinCandidate>,
     pub digests: Vec<String>,
-    /// Generalizations the user's newer words disprove. The cases under them stay.
-    pub retired: Vec<String>,
+    /// Generalizations that words disprove, each with when those words were said. Newer words
+    /// only: the cases under them stay.
+    pub retired: Vec<(String, i64)>,
+}
+
+/// When the newest words under an entry were said. An old case without that moment was said
+/// before it was saved.
+pub fn words_of_entry_at(entry: &TwinEntry) -> i64 {
+    let said = entry
+        .candidate
+        .evidence
+        .iter()
+        .filter_map(|item| item.said_at);
+    said.max()
+        .or_else(|| time::parse_iso(&entry.updated_at))
+        .unwrap_or_default()
 }
 
 /// The state after learning, and what entered the library.
@@ -51,13 +65,16 @@ pub fn merge_twin_additions(
     max_entries: usize,
     strict_room: bool,
 ) -> Result<TwinMerged> {
-    let retired: HashSet<&str> = learned.retired.iter().map(String::as_str).collect();
+    let is_retired = |entry: &TwinEntry| {
+        let id = &entry.candidate.id;
+        let mut against = learned.retired.iter().filter(|(retired, _)| retired == id);
+        against.any(|(_, said_at)| *said_at >= words_of_entry_at(entry))
+    };
     let mut current: Vec<TwinEntry> = state
         .entries
         .iter()
         .filter(|entry| {
-            !retired.contains(entry.candidate.id.as_str())
-                || matches!(entry.candidate.layer, TwinLayer::Case | TwinLayer::Rule)
+            matches!(entry.candidate.layer, TwinLayer::Case | TwinLayer::Rule) || !is_retired(entry)
         })
         .cloned()
         .collect();
@@ -98,17 +115,25 @@ pub fn merge_twin_additions(
         .collect();
     let mut candidates = state.candidates.clone();
     candidates.extend(waiting.into_iter().filter(|c| listed.insert(c.id.clone())));
-    candidates.truncate(100);
+    let dropped = candidates.split_off(candidates.len().min(100));
     let now = time::now_iso();
     current.extend(additions.iter().map(|candidate| TwinEntry {
         candidate: candidate.clone(),
         revision: 1,
         updated_at: now.clone(),
     }));
-    let processed = if learned.digests.is_empty() {
+    // What found no place is not learned: its words are read again by the next import.
+    let lost: HashSet<&str> = dropped
+        .iter()
+        .flat_map(|candidate| &candidate.evidence)
+        .map(|item| item.digest.as_str())
+        .collect();
+    let mut digests = learned.digests.clone();
+    digests.retain(|digest| !lost.contains(digest.as_str()));
+    let processed = if digests.is_empty() {
         state.processed.clone()
     } else {
-        with_processed(&state.processed, &learned.digests)
+        with_processed(&state.processed, &digests)
     };
     Ok(TwinMerged {
         entries: current,
@@ -207,6 +232,7 @@ pub fn build_taught_twin_candidate(taught: &TwinTeach) -> TwinCandidate {
             digest: digest(&quote),
             quote,
             preceding_assistant: None,
+            said_at: Some(time::now_ms()),
         }],
     }
 }

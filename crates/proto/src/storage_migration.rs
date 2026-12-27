@@ -7,7 +7,16 @@ use crate::{Issue, Validate, parsed, str_enum};
 
 str_enum!(MigrationPhase { Required = "required", Running = "running", Failed = "failed", Complete = "complete" });
 str_enum!(MigrationStep { Inspect = "inspect", Backup = "backup", Merge = "merge", Verify = "verify", Publish = "publish" });
-str_enum!(StorageMigrationCommandKind { Migrate = "storage.migrate", Accept = "storage.accept", Status = "storage.status" });
+str_enum!(StorageMigrationCommandKind { Migrate = "storage.migrate", Accept = "storage.accept", Status = "storage.status", Repair = "storage.repair" });
+
+/// A record of the migration that cannot be read any more.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StorageMigrationDamage {
+    pub path: String,
+    /// Whether `storage.repair` may set it aside.
+    pub can_repair: bool,
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -24,6 +33,8 @@ pub struct StorageMigrationState {
     pub backups: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub damaged: Option<StorageMigrationDamage>,
 }
 
 /// Payload of `storage.migration`.

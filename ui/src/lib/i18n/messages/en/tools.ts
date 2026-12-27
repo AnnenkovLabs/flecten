@@ -66,7 +66,7 @@ export default {
   Failed: "Failed",
   "Matches: {0}": ["Matches: ", 0],
   "Assigned task": "Assigned task",
-  Background: "Background",
+  "Task background": "Background",
   "Subagent report": "Subagent report",
   "Review passed": "Review passed",
   "Changes requested": "Changes requested",

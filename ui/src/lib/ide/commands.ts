@@ -1,5 +1,5 @@
 import { t } from "../i18n.svelte";
-import { modLabel } from "../platform";
+import { macPlatform, modLabel } from "../platform";
 import { browser } from "../remote/state.svelte";
 import type { EditorAction } from "./editor-actions";
 export type CommandId =
@@ -261,13 +261,13 @@ export function ideCommands(): IdeCommand[] {
       id: "back",
       label: t("Previous"),
       group: t("Go"),
-      shortcut: "Alt+←",
+      shortcut: macPlatform ? "⌃+-" : "Alt+←",
     },
     {
       id: "forward",
       label: t("Forward"),
       group: t("Go"),
-      shortcut: "Alt+→",
+      shortcut: macPlatform ? "⌃+Shift+-" : "Alt+→",
     },
     {
       id: "go-line",
@@ -303,12 +303,23 @@ export function ideCommands(): IdeCommand[] {
   return browser ? commands.filter((item) => item.id !== "open-folder") : commands;
 }
 
-export function commandShortcut(event: KeyboardEvent): CommandId | null {
+/** The key by its letter on Latin layouts such as AZERTY, by its place on all others. */
+function keyCode(event: KeyboardEvent): string {
+  const key = event.key?.toLowerCase() ?? "";
+  return key.length === 1 && key >= "a" && key <= "z" ? `Key${key.toUpperCase()}` : event.code;
+}
+
+export function commandShortcut(event: KeyboardEvent, mac = macPlatform): CommandId | null {
   if (event.key === "F1") return "palette";
+  const code = keyCode(event);
+  // On macOS Option with an arrow jumps by words, so going back and forth is on Control+minus.
+  if (mac && event.ctrlKey && !event.altKey && !event.metaKey && event.code === "Minus")
+    return event.shiftKey ? "forward" : "back";
   if (event.altKey && !event.ctrlKey && !event.metaKey) {
-    if (event.code === "KeyZ") return "wrap";
-    if (event.code === "ArrowLeft") return "back";
-    if (event.code === "ArrowRight") return "forward";
+    if (code === "KeyZ") return "wrap";
+    if (mac || event.shiftKey) return null;
+    if (code === "ArrowLeft") return "back";
+    if (code === "ArrowRight") return "forward";
     return null;
   }
   if ((!event.metaKey && !event.ctrlKey) || event.altKey) return null;
@@ -321,7 +332,7 @@ export function commandShortcut(event: KeyboardEvent): CommandId | null {
       Backquote: "new-terminal",
       Tab: "previous-tab",
     };
-    return shifted[event.code] ?? null;
+    return shifted[code] ?? null;
   }
   const plain: Record<string, CommandId> = {
     KeyP: "quick-open",
@@ -336,5 +347,5 @@ export function commandShortcut(event: KeyboardEvent): CommandId | null {
     PageDown: "next-tab",
     Tab: "next-tab",
   };
-  return plain[event.code] ?? null;
+  return plain[code] ?? null;
 }

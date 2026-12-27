@@ -212,6 +212,7 @@ pub(crate) async fn run_scope_suggestions(
     let options = GitOptions {
         signal: signal.clone(),
         max_bytes: Some(8 * 1024),
+        attributes: None,
     };
     let log = git(&deps.cwd, &args, &options).await;
     let commits = if log.ok { trim(&log.stdout) } else { "" };
@@ -223,6 +224,7 @@ pub(crate) async fn run_scope_suggestions(
         system: suggest_system(language),
         prompt: project_map(&files, commits, &offered),
         signal: signal.clone(),
+        on_event: None,
     };
     let report: AgentResult<SuggestOutput> = run_agent(deps, request).await;
     let data = report.data.map_err(Error::internal)?;

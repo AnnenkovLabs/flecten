@@ -64,7 +64,21 @@ export class TaskCommands {
     }
   }
 
-  async editQueued(id: string, text: string): Promise<void> {
+  /** `null` keeps the message from going out while it is rewritten; the result then lets it go. */
+  editQueued(id: string, text: string | null): unknown {
+    return text === null ? this.#holdQueued(id) : this.#saveQueued(id, text);
+  }
+
+  #holdQueued(id: string): () => void {
+    // The release goes to the chat that was asked to hold, whatever is on screen by then.
+    const routed = this.#routed();
+    const hold = (held: boolean) =>
+      requestAgent({ type: "queue.hold", ...routed, id, held }, 10_000);
+    void hold(true).catch((error: unknown) => toast.error(message(error)));
+    return () => void hold(false).catch(() => undefined);
+  }
+
+  async #saveQueued(id: string, text: string): Promise<void> {
     if (text.trim().length === 0) return;
     const current = this.#currentView();
     try {

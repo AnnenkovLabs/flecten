@@ -6,10 +6,12 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use fl_base::paths::{canonical_existing_path, canonical_path, home_dir, read_project_index};
 use fl_base::redact::redact;
 use fl_base::{Abort, Error, Result, env, task};
-use fl_proto::storage_migration::{MigrationPhase, MigrationStep, StorageMigrationState};
+use fl_proto::storage_migration::{
+    MigrationPhase, MigrationStep, StorageMigrationDamage, StorageMigrationState,
+};
 use fl_store::storage_migration::{
-    accept_storage_migration, inspect_storage_migration, interrupted_storage_migration,
-    migrate_storage_roots,
+    accept_storage_migration, damaged_storage_record, inspect_storage_migration,
+    interrupted_storage_migration, migrate_storage_roots, repair_storage_records,
 };
 use indexmap::IndexSet;
 use serde_json::{Map, Value, json};
@@ -18,8 +20,12 @@ use super::output::Output;
 use crate::profile::{SCRATCH_DIR, profile};
 
 /// Commands about the storage, which also work before the project is open.
-pub(super) const STORAGE_COMMANDS: [&str; 3] =
-    ["storage.migrate", "storage.accept", "storage.status"];
+pub(super) const STORAGE_COMMANDS: [&str; 4] = [
+    "storage.migrate",
+    "storage.accept",
+    "storage.status",
+    "storage.repair",
+];
 
 /// The folder of a remembered project. One that is offline or closed to this person waits until it is
 /// opened; any other failure could hide storage that has to move.
@@ -143,14 +149,21 @@ impl StorageGate {
             current_path: None,
             backups: Vec::new(),
             error: None,
+            damaged: None,
         });
         change(state);
         self.emit(state);
     }
 
-    fn failed(&self, error: &Error) {
+    async fn failed(&self, error: &Error) {
         let message = error.to_string();
+        let roots = self.lock().roots.clone();
+        let damaged = damaged_storage_record(&roots).await.ok().flatten();
         self.publish(|state| {
+            state.damaged = damaged.map(|record| StorageMigrationDamage {
+                path: record.path.to_string_lossy().into_owned(),
+                can_repair: record.can_repair,
+            });
             state.phase = MigrationPhase::Failed;
             state.error = Some(redact(&message).into_owned());
         });
@@ -188,7 +201,7 @@ impl StorageGate {
             Ok(())
         };
         if let Err(error) = look.await {
-            self.failed(&error);
+            self.failed(&error).await;
         }
     }
 
@@ -207,6 +220,10 @@ impl StorageGate {
                 self.start();
                 Ok(Map::new())
             }
+            "storage.repair" => {
+                self.repair().await?;
+                Ok(Map::new())
+            }
             "storage.accept" => {
                 self.accept().await?;
                 Ok(Map::new())
@@ -215,6 +232,21 @@ impl StorageGate {
                 "Complete storage migration before opening the core.",
             )),
         }
+    }
+
+    /// The person asked to set the damaged record aside; then the move goes on.
+    async fn repair(self: &Arc<Self>) -> Result<()> {
+        let roots = {
+            let gate = self.lock();
+            let phase = gate.state.as_ref().map(|state| state.phase);
+            if phase != Some(MigrationPhase::Failed) {
+                return Err(Error::invalid("Storage migration has nothing to repair."));
+            }
+            gate.roots.clone()
+        };
+        repair_storage_records(&roots).await?;
+        self.start();
+        Ok(())
     }
 
     async fn accept(&self) -> Result<()> {
@@ -232,7 +264,7 @@ impl StorageGate {
         let accepted = accept_storage_migration(&roots).await;
         match &accepted {
             Ok(()) => self.accepted.cancel(),
-            Err(error) => self.failed(error),
+            Err(error) => self.failed(error).await,
         }
         accepted
     }
@@ -252,13 +284,14 @@ impl StorageGate {
             state.step = MigrationStep::Inspect;
             state.completed = 0;
             state.error = None;
+            state.damaged = None;
         });
         let gate = self.clone();
         let work = async move {
             let moved = gate.migrate().await;
             gate.lock().running = false;
             if let Err(error) = moved {
-                gate.failed(&error);
+                gate.failed(&error).await;
             }
         };
         task::spawn("storage migration", Box::pin(work));

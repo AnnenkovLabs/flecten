@@ -13,7 +13,7 @@
   let { prompt, onResolve, onDismiss }: Props = $props();
 
   const SHOWN = 6;
-  let overwrite = $state(true);
+  let overwrite = $state(false);
   let includeProtected = $state(false);
   const chosen = $derived(
     (overwrite ? prompt.conflicts.length : 0) + (includeProtected ? prompt.protectedPaths.length : 0),

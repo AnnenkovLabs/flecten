@@ -1,6 +1,7 @@
 //! A server of its own is needed here: a script stands for `tsserver` of the project.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
 use fl_base::{Abort, codes};
@@ -43,7 +44,7 @@ async fn only_errors_the_edit_brought_arrive_later() {
     let paths: [PathBuf; 1] = [cwd.join("a.ts")];
     std::fs::write(&paths[0], "// bad\n").unwrap();
 
-    let service = DiagnosticsService::new(cwd, true);
+    let service = DiagnosticsService::new(cwd, Arc::new(|| true));
     let before = service.before_write(&paths, Abort::new()).await.unwrap();
     std::fs::write(&paths[0], "// bad bad\n").unwrap();
     service
@@ -69,7 +70,7 @@ async fn a_file_without_a_server_is_no_empty_answer() {
     let cwd: &std::path::Path = &dir;
     let file = cwd.join("note.txt");
     std::fs::write(&file, "text\n").unwrap();
-    let service = DiagnosticsService::new(cwd, true);
+    let service = DiagnosticsService::new(cwd, Arc::new(|| true));
     let answer = service
         .query_lsp(
             &file,

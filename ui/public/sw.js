@@ -38,6 +38,9 @@ function payload(data) {
   };
 }
 
+// The page that was open when the script arrived is otherwise out of reach of `navigate`.
+self.addEventListener("activate", event => event.waitUntil(self.clients.claim()));
+
 self.addEventListener("push", event => {
   let message;
   try { message = payload(event.data); } catch { /* Even malformed pushes must be visible. */ }

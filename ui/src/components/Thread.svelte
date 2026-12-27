@@ -6,6 +6,7 @@
   import { type Snippet, onDestroy, onMount, tick, untrack } from "svelte";
   import { isInnerScrollable, restoredThreadTop, saveThreadPosition, threadPosition } from "../lib/thread-position";
   import { listenThreadSearch, selectedThreadText } from "../lib/thread-shortcuts";
+  import { EndGlide } from "../lib/thread-glide";
   import { ThreadViewport } from "../lib/thread-viewport.svelte";
   import { threadMinimapTurns, threadRevision, threadRowKeys } from "../lib/thread-window";
   import { NewLine, openAtLine, watchReading } from "../lib/new-line.svelte";
@@ -157,6 +158,7 @@
     following = false;
     seenMessages = messageCount;
   }
+  const glide = new EndGlide(() => ({ scroller, content: threadInner }), () => following, (top) => { lastTop = top; viewport.scroll(); });
   function followEnd(): void {
     if (!scroller || scroller.clientHeight === 0) return;
     // A resize or render can run before the browser delivers the user's queued scroll event.
@@ -164,9 +166,7 @@
       onScroll();
       return;
     }
-    scroller.scrollTop = scroller.scrollHeight;
-    viewport.scroll();
-    lastTop = scroller.scrollTop;
+    glide.follow(lastTop);
   }
   function releaseFollowOnScrollUp(): boolean {
     if (scroller.scrollTop >= lastTop - 1 || distanceToEnd() <= 1) return false;
@@ -299,9 +299,7 @@
       if (currentTask !== nextTask || !scroller) return;
       viewport.refreshInset();
       const anchored = saved?.anchor && !saved.atEnd ? viewport.restore(saved.anchor) : undefined;
-      scroller.scrollTop = anchored ?? restoredThreadTop(saved, scroller.scrollHeight, scroller.clientHeight);
-      viewport.scroll();
-      lastTop = scroller.scrollTop;
+      glide.jump(anchored ?? restoredThreadTop(saved, scroller.scrollHeight, scroller.clientHeight));
       restoring = false;
     });
   });
@@ -364,6 +362,7 @@
     );
     return () => {
       element.removeEventListener("wheel", onWheel);
+      glide.stop();
       detach();
     };
   });

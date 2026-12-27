@@ -166,7 +166,7 @@ impl LinesRuntime {
         line.event(wake).await
     }
 
-    async fn wake_for_task(
+    pub(crate) async fn wake_for_task(
         self: &Arc<Self>,
         line: Arc<Line>,
         task: LinesTask,
@@ -237,7 +237,7 @@ impl LinesRuntime {
         if matches!(pending, Pending::Approval { .. }) {
             let name = lock(&line.book).line.name.clone();
             let text = format!("Waiting for your approval: {}", task.title);
-            (self.options.push)(&line.id, &name, &text);
+            (self.options.push)(&line.id, &name, &text, true);
         }
     }
 

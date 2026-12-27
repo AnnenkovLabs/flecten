@@ -5,11 +5,12 @@ use fl_base::json::quote;
 use fl_base::paths::{canonical_path, home_dir, resolve_from};
 use fl_ports::OsSandbox;
 
-use super::{is_inside, isolated, protection, unique};
+use super::{is_inside, isolated, opens, protection, toolchains, unique};
 
-const SYSTEM_READ_PATHS: [&str; 13] = [
+const SYSTEM_READ_PATHS: [&str; 14] = [
     "/System",
     "/Library",
+    "/Applications/Xcode.app",
     "/usr/lib",
     "/usr/local",
     "/usr/local/lib",
@@ -43,12 +44,18 @@ const HEAD: &str = "(version 1)
 // Extend it only with tests on macOS, since the order of rules is no documented contract.
 pub(super) fn profile(policy: &OsSandbox) -> String {
     let temporary = policy.temporary_directory.iter();
+    // An isolated command sees nothing of the home folder.
+    let home = (!policy.isolated).then(home_dir);
+    let everywhere = opens(&policy.writable_paths, "/");
+    let caches = home.iter().filter(|_| !everywhere);
+    let caches = caches.flat_map(|home| toolchains::caches(home));
     let writable = unique(
         [&policy.workspace_root]
             .into_iter()
             .chain(&policy.writable_paths)
             .chain(temporary)
-            .flat_map(|path| [path.clone(), real(path)]),
+            .flat_map(|path| [path.clone(), real(path)])
+            .chain(caches),
     );
     let protection = protection::protection(policy);
     let read_only = &protection.read_only;
@@ -59,6 +66,7 @@ pub(super) fn profile(policy: &OsSandbox) -> String {
             .map(PathBuf::from)
             .chain([policy.workspace_root.clone()])
             .chain(git_folders(&policy.workspace_root))
+            .chain(home.iter().flat_map(|home| toolchains::home_tools(home)))
             .chain(writable.iter().cloned())
             .chain(read_only.iter().cloned()),
     );
@@ -147,7 +155,13 @@ pub(super) fn profile(policy: &OsSandbox) -> String {
             .read_denied
             .iter()
             .cloned()
-            .chain(isolated.iter().map(|path| real(path))),
+            .chain(isolated.iter().map(|path| real(path)))
+            .chain(
+                protection::closed(policy)
+                    .into_iter()
+                    .filter(|place| place.opened.is_empty())
+                    .map(|place| place.path),
+            ),
     );
     if !denied.is_empty() {
         rule(
@@ -170,7 +184,7 @@ fn real(path: &Path) -> PathBuf {
 }
 
 /// The folders of git outside a linked worktree.
-fn git_folders(workspace: &Path) -> Vec<PathBuf> {
+pub(crate) fn git_folders(workspace: &Path) -> Vec<PathBuf> {
     let read = |path: &Path| fs::read_to_string(path).ok();
     let Some(link) = read(&workspace.join(".git")) else {
         return Vec::new();

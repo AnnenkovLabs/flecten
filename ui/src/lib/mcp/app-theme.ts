@@ -108,7 +108,8 @@ export function hostContext(at: {
   viewState: Record<string, unknown> | null;
 }): HostContext {
   return {
-    theme: "dark",
+    // Custom palettes may be light; widgets that pick their look by name must hear it.
+    theme: getComputedStyle(document.documentElement).colorScheme === "light" ? "light" : "dark",
     styles: { variables: at.styles, css: { fonts: at.fonts } },
     locale: i18n.locale,
     timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,

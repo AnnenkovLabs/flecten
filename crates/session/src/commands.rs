@@ -6,7 +6,8 @@ use fl_base::time::now_ms;
 use fl_base::{Abort, BoxFuture, Error, Result};
 use fl_events::approval::ApprovalChoice;
 use fl_events::command::{RestoreCommand, RestoreTarget, StopMode};
-use fl_events::{Command, Event, EventKind};
+use fl_events::event::NoticeApplied;
+use fl_events::{Command, Event, EventKind, Message, UserMessage};
 use fl_policy::{Hold, approved_plan, is_held, set_approved_plan, set_hold};
 use fl_ports::{ApprovalDecision, CheckpointTarget, RestoreOptions, SubagentHost};
 use futures_util::future::join_all;
@@ -35,6 +36,7 @@ pub(crate) fn dispatch(runtime: &Arc<Runtime>, command: Command) -> Answer {
         Command::Stop { mode, worker_only } => now(Ok(stop(runtime, mode, worker_only))),
         Command::QueueAdd(add) => queue::add(runtime, *add),
         Command::QueueEdit { id, text } => queue::edit(runtime, &id, &text),
+        Command::QueueHold { id, held } => queue::hold(runtime, &id, held),
         Command::QueueRemove { id } => queue::remove(runtime, &id),
         Command::QueueSend { id } => queue::send(runtime, &id),
         Command::ApprovalRespond {
@@ -127,6 +129,10 @@ fn stop(runtime: &Runtime, mode: Option<StopMode>, worker_only: bool) -> Value {
         }
         _ => {
             active.controller.abort(stopped());
+            // A stop during the hooks of the end ends them too.
+            if let Some(hooks) = active.closing.get() {
+                hooks.abort(stopped());
+            }
             "force"
         }
     };
@@ -163,6 +169,10 @@ fn set_plan(runtime: &Runtime, active: bool, approved: Option<String>) -> Result
 }
 
 async fn restore(runtime: Arc<Runtime>, command: RestoreCommand) -> Result<Value> {
+    // A run writes the same files.
+    if runtime.busy() {
+        return Err(Error::invalid("Stop the agent before restoring files."));
+    }
     let options = runtime.options();
     let restored = match &options.checkpoints {
         Some(checkpoints) => {
@@ -184,5 +194,57 @@ async fn restore(runtime: Arc<Runtime>, command: RestoreCommand) -> Result<Value
     // The model has to read the files again before it changes them.
     let session_id = runtime.state().session_id.clone().unwrap_or_default();
     runtime.reads.of(&session_id, &options).clear();
+    // And it has to hear that what it remembers of them is out of date.
+    if let Some(text) = restored_note(&restored).filter(|_| !session_id.is_empty()) {
+        runtime.state().history.push(restored_message(&text));
+        runtime.emit(Event::new(
+            &session_id,
+            EventKind::NoticeApplied(Box::new(NoticeApplied {
+                text,
+                internal: Some(true),
+                ..NoticeApplied::default()
+            })),
+        ));
+    }
     Ok(restored)
+}
+
+/// What a model is told after `restored`, the answer of a restore; `None` when no file changed.
+pub fn restored_note(restored: &Value) -> Option<String> {
+    const NOTE: &str = include_str!("../../../prompts/files-restored.md");
+    let listed = |key: &str, what: &'static str| {
+        let paths = restored.get(key).and_then(Value::as_array);
+        let paths = paths.into_iter().flatten().filter_map(Value::as_str);
+        paths.map(move |path| format!("- {path} ({what})"))
+    };
+    let files: Vec<String> = listed("restored", "rewritten")
+        .chain(listed("removed", "deleted"))
+        .collect();
+    (!files.is_empty()).then(|| NOTE.trim_end().replace("{files}", &files.join("\n")))
+}
+
+/// The note as a message of the history.
+pub fn restored_message(text: &str) -> Message {
+    UserMessage {
+        content: text.to_owned(),
+        synthetic: true,
+        ..UserMessage::default()
+    }
+    .into()
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    #[test]
+    fn a_restore_names_the_files_it_changed_and_says_nothing_otherwise() {
+        let restored = json!({ "restored": ["a.rs"], "removed": ["new.rs"], "unchanged": ["b"] });
+        let note = super::restored_note(&restored).unwrap_or_default();
+        assert!(note.contains("- a.rs (rewritten)\n- new.rs (deleted)\n</system-reminder>"));
+        assert_eq!(
+            super::restored_note(&json!({ "restored": [], "skipped": [] })),
+            None
+        );
+    }
 }

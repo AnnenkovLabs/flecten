@@ -1,33 +1,47 @@
-//! The results page of DuckDuckGo.
+//! The results page of DuckDuckGo, and the visible text of HTML.
 
 use fl_proto::web_search::WebSearchHit;
+use url::Url;
 
-use crate::html::{Scanner, Token, collapse_inline, decode_entities, is_space};
+use crate::html::{Token, collapse_inline, is_space, tokens};
 
 const BLOCKS: &str = "address article aside blockquote br dd div dl dt fieldset figcaption figure \
     footer form h1 h2 h3 h4 h5 h6 header hr li main nav ol p pre section table td th tr ul";
 
 /// The title and the visible text of a piece of HTML, one block per line.
 pub fn html_to_text(html: &str) -> (String, String) {
-    let mut scanner = Scanner::new(html);
+    let tokens = tokens(html);
+    visible(&tokens, 0, tokens.len())
+}
+
+/// `html_to_text` of the tokens between `from` and `to`.
+fn visible(tokens: &[Token], from: usize, to: usize) -> (String, String) {
     let mut title = String::new();
     let mut out = String::new();
-    while let Some(token) = scanner.next() {
+    let mut at = from;
+    while at < to {
+        let token = &tokens[at];
+        at += 1;
         let tag = match token {
-            Token::Text(raw) => {
-                out.push_str(&decode_entities(raw));
+            Token::Text(text) => {
+                out.push_str(text);
                 continue;
             }
             Token::Tag(tag) => tag,
         };
         let name = tag.name.as_str();
-        if !tag.closing
-            && !tag.self_closing
-            && ["script", "style", "noscript", "template"].contains(&name)
-        {
-            scanner.take_element(name);
-        } else if !tag.closing && name == "title" {
-            title = collapse_inline(&decode_entities(scanner.take_element("title")));
+        let opens = !tag.closing && !tag.self_closing;
+        if opens && ["script", "style", "noscript", "template"].contains(&name) {
+            match tag.end {
+                Some(end) => at = end + 1,
+                // As in a browser, what follows an open script is all code.
+                None if matches!(name, "script" | "style") => break,
+                None => {}
+            }
+        } else if opens && name == "title" {
+            let end = tag.end.unwrap_or(to);
+            title = collapse_inline(&visible(tokens, at, end).1);
+            at = end;
         } else if BLOCKS.split_ascii_whitespace().any(|block| block == name) {
             out.push('\n');
         }
@@ -42,13 +56,22 @@ pub fn html_to_text(html: &str) -> (String, String) {
 
 /// The results of a DuckDuckGo HTML page, at most `max`.
 pub fn parse_search_results(html: &str, max: usize) -> Vec<WebSearchHit> {
-    let mut scanner = Scanner::new(html);
+    read_results_page(html, max).unwrap_or_default()
+}
+
+/// Nothing when the page is not a results page: a bot check, a login form, a changed layout.
+pub(crate) fn read_results_page(html: &str, max: usize) -> Option<Vec<WebSearchHit>> {
+    let tokens = tokens(html);
     let mut results = Vec::new();
     let mut pending: Option<WebSearchHit> = None;
+    // The list of results, which the page has also when it found nothing.
+    let mut listed = false;
+    let mut at = 0;
     while results.len() < max {
-        let Some(token) = scanner.next() else {
+        let Some(token) = tokens.get(at) else {
             break;
         };
+        at += 1;
         let Token::Tag(tag) = token else {
             continue;
         };
@@ -57,25 +80,41 @@ pub fn parse_search_results(html: &str, max: usize) -> Vec<WebSearchHit> {
         }
         let class = tag.attribute("class").unwrap_or_default();
         let has = |wanted: &str| class.split(is_space).any(|name| name == wanted);
-        if has("result__a") {
-            results.extend(pending.take());
-            let title = collapse_inline(&html_to_text(scanner.take_element(&tag.name)).1);
-            let url = result_url(&tag.attribute("href").unwrap_or_default());
-            pending = Some(WebSearchHit {
-                title,
-                url,
-                snippet: String::new(),
-            });
+        listed |= tag.attribute("id") == Some("links") || has("no-results");
+        let end = tag.end.unwrap_or(tokens.len());
+        let text = || collapse_inline(&visible(&tokens, at, end).1);
+        if has("result--ad") {
+            at = end;
+        } else if has("result__a") {
+            listed = true;
+            let url = result_url(tag.attribute("href").unwrap_or_default());
+            let title = text();
+            at = end;
+            if !is_ad(&url) {
+                results.extend(pending.take());
+                pending = Some(WebSearchHit {
+                    title,
+                    url,
+                    snippet: String::new(),
+                });
+            }
         } else if has("result__snippet")
             && let Some(mut hit) = pending.take()
         {
-            hit.snippet = collapse_inline(&html_to_text(scanner.take_element(&tag.name)).1);
+            hit.snippet = text();
+            at = end;
             results.push(hit);
         }
     }
     results.extend(pending);
     results.truncate(max);
-    results
+    listed.then_some(results)
+}
+
+/// Ads go through their own redirect of DuckDuckGo.
+fn is_ad(url: &str) -> bool {
+    Url::parse(url)
+        .is_ok_and(|url| url.host_str() == Some("duckduckgo.com") && url.path() == "/y.js")
 }
 
 /// DuckDuckGo links through itself; the target is in `uddg`.

@@ -39,6 +39,8 @@ pub struct Socket(Arc<Outbox<Message>>);
 pub trait SocketHandler: Send {
     fn text(&mut self, text: &str);
     fn binary(&mut self, data: &[u8]);
+    /// Something arrived, pings and their answers included.
+    fn heard(&mut self) {}
     /// The last call, with the close code of the peer.
     fn closed(&mut self, code: u16);
 }
@@ -172,6 +174,7 @@ async fn run(socket: WebSocket, open: OpenSocket, stop: Abort) {
                 Ok(Some(Ok(message))) => message,
             };
             seen();
+            handler.heard();
             match message {
                 Message::Close(frame) => return frame.map_or(NO_STATUS, |frame| frame.code),
                 Message::Text(text) if !outbox.is_ended() => handler.text(&text),

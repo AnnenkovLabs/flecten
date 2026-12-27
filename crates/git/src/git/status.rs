@@ -7,6 +7,7 @@ use fl_base::{BoxFuture, Result, task};
 use fl_proto_services::git::{GitFile, GitHubAccess, GitOperation, GitRemote, GitStatus};
 
 use super::changes::{Change, changed_files, numstat, untracked_lines};
+use super::origin::through_ssh_config;
 use super::{
     Binary, GitDirs, RunOptions, Upstream, default_branch, git_dirs, git_error, parse_origin,
     repo_top, run, selected_remote,
@@ -121,6 +122,16 @@ pub fn read_git_state<'a>(
         };
         let (Some(top), Some(dirs)) = (top, dirs) else {
             options.signal.check()?;
+            // With a repository on the disk, the failure is git's to explain, not an absence.
+            let there =
+                |folder: &Path| folder.join(".git/HEAD").exists() || folder.join(".git").is_file();
+            if cwd.ancestors().any(there) {
+                let args = ["rev-parse", "--show-toplevel"];
+                let found = run(Binary::Git, cwd, &args, options).await;
+                if !found.ok {
+                    return Err(git_error(&found));
+                }
+            }
             let (files, top, dirs, remote, upstream) = Default::default();
             let state = GitState {
                 status,
@@ -220,15 +231,16 @@ pub fn read_git_state<'a>(
         status.repository = true;
         status.branch = branch.map(str::to_owned);
         status.default_branch = base;
-        status.remote = url.filter(|url| url.ok).and_then(|url| {
-            let origin = parse_origin(&url.stdout)?;
-            let name = remote?.to_owned();
-            Some(GitRemote {
-                name,
+        let url = url.filter(|url| url.ok);
+        let parsed = url.as_ref().and_then(|url| parse_origin(&url.stdout));
+        if let (Some(url), Some(origin), Some(name)) = (url, parsed, remote) {
+            let origin = through_ssh_config(&top, &url.stdout, origin, options).await;
+            status.remote = Some(GitRemote {
+                name: name.to_owned(),
                 host: origin.host,
                 repo: origin.repo,
-            })
-        });
+            });
+        }
         status.has_remote = selected.has_remote;
         status.has_upstream =
             selected.upstream.is_some() || headers.contains_key("branch.upstream");

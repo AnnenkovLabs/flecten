@@ -38,6 +38,7 @@ fn image(data: &str, inline: Option<InlineImage>) -> ImagePart {
         path: None,
         data: data.into(),
         name: None,
+        at_seconds: None,
         estimated_tokens: None,
     }
 }

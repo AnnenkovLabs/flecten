@@ -4,6 +4,8 @@ use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
 
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
 use fl_atlas::{AtlasCode, CardInput, Space, atlas_error, card_path, valid_path};
 use fl_base::json::JsonObject;
 use fl_base::{Abort, Error, Result, time};
@@ -131,6 +133,16 @@ fn pages(commands: &mut Commands) {
         let path = call.space()?.restore(id, &call.signal).await?;
         Ok(json!({ "path": path }))
     });
+    on(commands, "atlas.image.add", |call| async move {
+        let bytes = STANDARD
+            .decode(call.required("data")?)
+            .map_err(|error| Error::invalid(error.to_string()))?;
+        let name = call.required("name")?;
+        let space = call.space()?;
+        let added = space.add_image(call.path()?, name, bytes, &call.signal);
+        let added = added.await?;
+        Ok(json!({ "name": added }))
+    });
     on(commands, "atlas.link", |call| async move {
         let session = call.required("sessionId")?;
         let space = call.space()?;
@@ -147,8 +159,8 @@ fn boards(commands: &mut Commands) {
     on(commands, "atlas.board.save", |call| async move {
         let board = AtlasBoardMeta::parse(call.value("board"))?;
         let space = call.space()?;
-        space.save_board(call.path()?, board, &call.signal).await?;
-        Ok(json!({}))
+        let revision = space.save_board(call.path()?, board, &call.signal).await?;
+        Ok(json!({ "revision": revision }))
     });
     on(commands, "atlas.card.save", |call| async move {
         let card = CardInput::Whole(Box::new(AtlasCard::parse(call.value("card"))?));

@@ -9,7 +9,7 @@ use base64::engine::{DecodePaddingMode, GeneralPurpose, GeneralPurposeConfig};
 use fl_base::hash::sha256_hex;
 use fl_base::{Error, Result};
 use fl_config::Protocol;
-use fl_events::attachment::MAX_ATTACHMENT_BYTES;
+use fl_events::attachment::max_attachment_bytes;
 use fl_events::image::{base64, image_media_type};
 use fl_events::media::image_dimensions;
 use fl_events::provider::ModelRequest;
@@ -134,6 +134,7 @@ fn scaled_part(
     let apply = |scaled: Scaled| ImagePart {
         data: scaled.data,
         media_type: scaled.media_type.to_owned(),
+        at_seconds: part.at_seconds,
         estimated_tokens: Some(scaled.estimated_tokens),
         ..part.clone()
     };
@@ -143,7 +144,7 @@ fn scaled_part(
     let resized = resize_encoded_image(&bytes, &actual, target.width, target.height, max_bytes);
     let Some((encoded, media_type)) = resized
         .filter(|(encoded, _)| !encoded.is_empty())
-        .filter(|(encoded, _)| encoded.len() as u64 <= MAX_ATTACHMENT_BYTES)
+        .filter(|(encoded, _)| encoded.len() as u64 <= max_attachment_bytes("image/jpeg"))
     else {
         return corrected;
     };

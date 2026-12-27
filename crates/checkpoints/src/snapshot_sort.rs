@@ -6,6 +6,7 @@ use std::path::Path;
 
 use tokio::time::Instant;
 
+use crate::paths::mode_of;
 use crate::snapshot_types::SnapshotLimits;
 use crate::snapshots::{TIME_LIMIT, WORKSPACE_LIMIT};
 
@@ -19,9 +20,19 @@ pub(crate) struct Sorted {
     stamps: HashMap<String, String>,
     pub stale: HashMap<String, String>,
     pub forced: Vec<String>,
+    /// The files looked at, with their permissions when not everyone may read them.
+    pub modes: Vec<(String, Option<u32>)>,
 }
 
 impl Sorted {
+    fn look_at_mode(&mut self, path: &str, info: &Option<fs::Metadata>) {
+        let Some(info) = info.as_ref().filter(|info| info.is_file()) else {
+            return;
+        };
+        let private = mode_of(info).filter(|mode| cfg!(unix) && mode & 0o004 == 0);
+        self.modes.push((path.to_owned(), private));
+    }
+
     pub(crate) fn give_up(&mut self, path: &str) {
         let stamp = self.stamps.get(path).cloned();
         self.stale.insert(
@@ -32,7 +43,7 @@ impl Sorted {
 }
 
 /// The size of what is there when it is a file, and its stamp.
-fn look(work_tree: &Path, path: &str) -> (Option<fs::Metadata>, String) {
+pub(crate) fn look(work_tree: &Path, path: &str) -> (Option<fs::Metadata>, String) {
     // A trailing slash is a nested repository.
     let info = (!path.ends_with('/'))
         .then(|| fs::symlink_metadata(work_tree.join(path)).ok())
@@ -77,6 +88,7 @@ pub(crate) fn sort_out(
             return Err(WORKSPACE_LIMIT);
         }
         sorted.stamps.insert(path.clone(), stamp.clone());
+        sorted.look_at_mode(&path, &info);
         if unfit(&path, &info) {
             sorted.stale.insert(path, stamp);
         } else {
@@ -103,6 +115,7 @@ pub(crate) fn sort_out(
             continue;
         }
         bytes += size;
+        sorted.look_at_mode(&path, &info);
         sorted.ready.push(path.clone());
         sorted.forced.push(path);
     }

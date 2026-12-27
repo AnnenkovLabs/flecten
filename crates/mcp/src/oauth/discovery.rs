@@ -74,7 +74,8 @@ async fn metadata(http: &Http, issuer: &str, address: &Url) -> Result<Option<Met
         }
         let metadata: Metadata = body(response).await?;
         // Another issuer would get the credentials of this one.
-        if metadata.issuer != issuer && Some(metadata.issuer.as_str()) != issuer.strip_suffix('/') {
+        let named = metadata.issuer.trim_end_matches('/');
+        if !is_issuer(named, issuer.trim_end_matches('/')) {
             return Err(failed(format!(
                 "Issuer mismatch in authorization server metadata (RFC 8414 §3.3): expected {issuer:?}, received {:?}",
                 metadata.issuer
@@ -83,6 +84,21 @@ async fn metadata(http: &Http, issuer: &str, address: &Url) -> Result<Option<Met
         return Ok(Some(metadata));
     }
     Ok(None)
+}
+
+/// Whether `named` is the issuer `asked` for. Entra answers for every tenant at once with
+/// `{tenantid}` in the place of the one that was asked for.
+pub(super) fn is_issuer(named: &str, asked: &str) -> bool {
+    if named == asked {
+        return true;
+    }
+    let Some((head, tail)) = named.split_once("{tenantid}") else {
+        return false;
+    };
+    let tenant = asked
+        .strip_prefix(head)
+        .and_then(|rest| rest.strip_suffix(tail));
+    tenant.is_some_and(|tenant| !tenant.is_empty() && !tenant.contains('/'))
 }
 
 /// Asks the server for its sign-in service, and the service for its addresses. A server that says
@@ -115,6 +131,15 @@ pub(super) async fn discover(http: &Http, given: Option<&Url>) -> Result<Service
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_issuer_may_stand_for_every_tenant() {
+        let template = "https://login.example/{tenantid}/v2.0";
+        assert!(is_issuer(template, "https://login.example/common/v2.0"));
+        assert!(!is_issuer(template, "https://login.example/a/b/v2.0"));
+        assert!(!is_issuer(template, "https://other.example/common/v2.0"));
+        assert!(!is_issuer("https://a.example", "https://a.example/tenant"));
+    }
 
     #[test]
     fn well_known_addresses_keep_the_path_and_the_query() {

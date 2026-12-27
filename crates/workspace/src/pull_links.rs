@@ -28,8 +28,6 @@ pub struct StoredLink {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rounds: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub wake_head: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub generation: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub head_at: Option<i64>,
@@ -185,7 +183,6 @@ impl PullLinkStore {
                     seen: None,
                     pending: None,
                     rounds: None,
-                    wake_head: None,
                     generation: None,
                     head_at: None,
                     unavailable: None,

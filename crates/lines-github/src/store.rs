@@ -8,6 +8,7 @@ use fl_base::{Error, Result};
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 
+use crate::hub::Origin;
 use crate::lock;
 
 const FILE: &str = "github.json";
@@ -126,6 +127,8 @@ pub(crate) struct Data {
     pub labelled: IndexMap<String, Vec<i64>>,
     /// Events already handled, by id and time.
     pub seen: IndexMap<String, i64>,
+    /// Turn origins by the dedupe key of the event that started the turn.
+    pub origins: IndexMap<String, Origin>,
     /// `repo#number`: the head and base commits last examined for a merge conflict.
     pub heads: IndexMap<String, String>,
     pub described: Vec<String>,

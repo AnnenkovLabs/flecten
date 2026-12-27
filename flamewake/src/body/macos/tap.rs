@@ -112,6 +112,11 @@ unsafe extern "C-unwind" fn lock_event(_: *mut CFNotificationCenter, data: *mut 
                                        _: *const c_void, _: *const CFDictionary) {
     let tap = unsafe { &*data.cast::<Tap>() };
     let locked = unsafe { &*name }.to_string() == "com.apple.screenIsLocked";
+    if locked {
+        // A talk key that was latched or held does not survive the lock.
+        let mut keys = tap.keys.lock().unwrap();
+        *keys = Keys { talk: keys.talk, ..Keys::default() };
+    }
     let mut input = tap.input.lock().unwrap();
     input.locked = locked;
     if locked { input.release() }

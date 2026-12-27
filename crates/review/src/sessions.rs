@@ -11,7 +11,12 @@ use fl_ports::SessionLogs;
 use serde_json::Value;
 
 const WRITE_TOOLS: [&str; 4] = ["write", "edit", "apply_patch", "notebook_edit"];
-const PATCH_MARKS: [&str; 3] = ["*** Add File: ", "*** Update File: ", "*** Move to: "];
+const PATCH_MARKS: [&str; 4] = [
+    "*** Add File: ",
+    "*** Update File: ",
+    "*** Move to: ",
+    "*** Delete File: ",
+];
 const MAX_PROMPTS: usize = 12;
 const SESSIONS_SCANNED: u64 = 16;
 const CACHED_SESSIONS: usize = 64;
@@ -48,7 +53,7 @@ fn leaf(kind: &EventKind) -> &EventKind {
     }
 }
 
-fn project_path(cwd: &Path, raw: &str) -> Option<String> {
+pub(crate) fn project_path(cwd: &Path, raw: &str) -> Option<String> {
     let raw_path = Path::new(raw);
     let relative = match raw_path.has_root() {
         true => raw_path

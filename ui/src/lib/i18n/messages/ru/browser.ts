@@ -140,4 +140,5 @@ export default {
     0,
     "».",
   ],
+  "The chosen files are larger than 50 MB.": "Выбранные файлы больше 50 МБ.",
 } as const;

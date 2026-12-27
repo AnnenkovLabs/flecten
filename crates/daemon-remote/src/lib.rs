@@ -25,10 +25,12 @@ mod server;
 mod share;
 mod storage;
 mod tailscale;
+mod tunnel_record;
 mod turn;
 mod web_push;
 
 pub use awake::SystemAwake;
+pub use background::retire_orphaned_service;
 pub use control::{RemoteControl, RemoteOptions};
 pub use github::GitHubHook;
 pub use server::host::{ServerHost, ServerHostOptions, server_name};

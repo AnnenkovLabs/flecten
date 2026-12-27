@@ -160,31 +160,41 @@ impl Parser {
     }
 }
 
+/// Only for what is harmless a little off: drawings, the area to look at, the guess of an aim.
 fn coord(n: i32) -> i32 { n.clamp(0, 999) }
 
-fn parse_step(step: &Json) -> Option<Step> {
-    let Json::Object(obj) = step else { return None };
-    let [(key, value)] = obj.as_slice() else { return None };
-    Some(match (key.as_ref(), value) {
+/// The longest pause between two steps. What takes longer is for the wait tool, which holds nothing up.
+const LONGEST_WAIT: i64 = 60_000;
+
+/// Why a step cannot be done, for the model.
+fn parse_step(step: &Json) -> Result<Step, &'static str> {
+    const WRONG: &str = "invalid step";
+    let Json::Object(obj) = step else { return Err(WRONG) };
+    let [(key, value)] = obj.as_slice() else { return Err(WRONG) };
+    Ok(match (key.as_ref(), value) {
         ("down", Json::Str(s)) => Step::Down(s.to_string()),
         ("up", Json::Str(s)) => Step::Up(s.to_string()),
         ("aim", Json::Object(aim)) => {
             let get = |name: &str| aim.iter().find(|(k, _)| k == name).map(|(_, v)| v);
-            let (Some(Json::Str(what)), Some(Json::Array(near))) = (get("what"), get("box")) else { return None };
+            let (Some(Json::Str(what)), Some(Json::Array(near))) = (get("what"), get("box")) else { return Err(WRONG) };
             let near: Vec<i32> = near.iter().filter_map(|n| match n { Json::Int(n) => Some((*n).clamp(0, 999) as i32), _ => None }).collect();
-            Step::Aim { what: what.to_string(), near: near.try_into().ok()? }
+            Step::Aim { what: what.to_string(), near: near.try_into().map_err(|_| WRONG)? }
         }
-        ("wait", Json::Int(n)) => Step::Wait((*n).try_into().ok()?),
+        ("wait", Json::Int(n)) if *n > LONGEST_WAIT => return Err("invalid step: a wait between steps is at most 60000 ms, for longer use the wait tool"),
+        ("wait", Json::Int(n)) => Step::Wait((*n).try_into().map_err(|_| WRONG)?),
         (key, Json::Array(pair)) => {
-            let [Json::Int(x), Json::Int(y)] = pair.as_slice() else { return None };
+            let [Json::Int(x), Json::Int(y)] = pair.as_slice() else { return Err(WRONG) };
+            let int = |n: i64| i32::try_from(n).map_err(|_| WRONG);
             match key {
-                "move" => Step::Move((*x).clamp(0, 999) as i32, (*y).clamp(0, 999) as i32),
-                "by" => Step::By((*x).try_into().ok()?, (*y).try_into().ok()?),
-                "wheel" => Step::Wheel((*x).try_into().ok()?, (*y).try_into().ok()?),
-                _ => return None,
+                // Moved to the edge instead, the press after it would hit whatever stands there.
+                "move" if !(0..1000).contains(x) || !(0..1000).contains(y) => return Err("invalid step: move takes coordinates from 0 to 999"),
+                "move" => Step::Move(int(*x)?, int(*y)?),
+                "by" => Step::By(int(*x)?, int(*y)?),
+                "wheel" => Step::Wheel(int(*x)?, int(*y)?),
+                _ => return Err(WRONG),
             }
         }
-        _ => return None,
+        _ => return Err(WRONG),
     })
 }
 
@@ -274,7 +284,7 @@ impl Call {
                         new.extend([Step::Confirm(act.into()), Step::Down(press.to_string()), Step::Up(press.to_string())].map(Part::Step));
                         self.committed = true;
                     }
-                    _ => new.push(Part::Step(parse_step(step).ok_or("invalid step")?)),
+                    _ => new.push(Part::Step(parse_step(step)?)),
                 }
                 if !whole { break }
                 self.sent += 1;
@@ -294,11 +304,14 @@ impl Call {
 
 /// Yields what is new in a text that is still arriving.
 /// TrailingStrings leaves out unfinished escapes, including half of a surrogate pair.
+/// Every line break comes out as one `\n`: a system that presses Enter for `\r` too would send a form twice.
 fn stream(text: &str, typed: &mut usize, out: &mut Vec<Part>) {
-    if text.len() > *typed {
-        out.push(Part::Step(Step::Text(text[*typed..].into())));
-        *typed = text.len();
-    }
+    if text.len() <= *typed { return }
+    let mut new = &text[*typed..];
+    // The `\r` of this break was the end of the piece before.
+    if text[..*typed].ends_with('\r') { new = new.strip_prefix('\n').unwrap_or(new) }
+    *typed = text.len();
+    if !new.is_empty() { out.push(Part::Step(Step::Text(new.replace("\r\n", "\n").replace('\r', "\n")))) }
 }
 
 #[test]
@@ -354,5 +367,25 @@ fn null_is_absent_and_a_wrong_field_is_named() {
     for (args, names) in [(r#"{"id":"a"}"#, "missing field `kind`"), (r#"{"id":"a","kind":"box","seconds":"five"}"#, "expected u32")] {
         let wrong = feed("show", args);
         assert!(matches!(&wrong[..], [Part::Bad { why, .. }] if why.starts_with(BAD) && why.contains(names) && !why.contains('\n')), "{wrong:?}");
+    }
+}
+
+#[test]
+fn a_line_break_is_one_and_a_step_out_of_range_is_refused() {
+    let text = r#"{"text":"a\r\nb\rc\n\r\n"}"#;
+    for width in [1, 3, text.len()] {
+        let mut parser = Parser::new();
+        let mut typed = String::new();
+        for (i, piece) in text.as_bytes().chunks(width).enumerate() {
+            for part in parser.feed(0, (i == 0).then_some("dictate"), std::str::from_utf8(piece).unwrap()) {
+                if let Part::Step(Step::Text(t)) = part { typed.push_str(&t) }
+            }
+        }
+        assert_eq!(typed, "a\nb\nc\n\n", "{width}");
+    }
+    for (step, names) in [(r#"{"move":[1500,500]}"#, "0 to 999"), (r#"{"move":[5,-1]}"#, "0 to 999"), (r#"{"wait":60001}"#, "at most 60000")] {
+        let args = format!(r#"{{"seen":"","doing":"","irreversible":"","steps":[{step},{{"down":"left"}}]}}"#);
+        let parts = Parser::new().feed(0, Some("hand"), &args);
+        assert!(matches!(&parts[..], [Part::Open { .. }, Part::Bad { why, .. }] if why.contains(names)), "{parts:?}");
     }
 }

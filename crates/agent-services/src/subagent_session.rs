@@ -125,7 +125,10 @@ pub(crate) async fn child_options(
     let built = build_prompt(
         &cwd,
         BuildPromptOptions {
-            project_root: runtime.project_root.clone(),
+            project_root: match request.ignores_project_rules {
+                true => Some(None),
+                false => runtime.project_root.clone(),
+            },
             tools: Some(tools.specs()),
             read_only_memory: true,
             max_prompt_tokens: Some(config.context.prompt_budget),
@@ -208,6 +211,7 @@ pub(crate) async fn child_options(
         reasoning: child_config.reasoning,
         reasoning_levels: None,
         variant: child_config.variant.clone(),
+        audio_types: fl_config::audio_types(child_config),
         modalities: input_modalities(child_config).map(Arc::new),
         preflight: false,
         shadow_verify: false,
@@ -218,7 +222,7 @@ pub(crate) async fn child_options(
         budgets: fl_ports::BudgetLimits {
             max_tokens: budget.max_tokens,
             max_cost_usd: budget.max_cost,
-            max_wall_clock_ms: None,
+            max_wall_clock_ms: budget.max_wall_clock_ms,
         },
         price: Some(usage_price(child_config)),
         price_for: Some(price_source(child_config)),
@@ -262,7 +266,8 @@ pub(crate) async fn child_options(
         permission_intent: request.permission_intent.clone(),
         boundary,
         security: Some(security),
-        reads: request.parent_reads.clone(),
+        // What another agent has read is not in the context of this one.
+        reads: None,
         diagnostics: None,
         checkpoints: Some(checkpoints.unwrap_or_else(|| runtime.checkpoints.clone())),
         shell_checkpoints,

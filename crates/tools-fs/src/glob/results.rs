@@ -43,8 +43,15 @@ pub(super) fn finish(
     let entries = args.mode == Some(Mode::Entries);
     let mode = if entries { "entries" } else { "files" };
     if results.is_empty() {
+        let text = if capped {
+            format!(
+                "No match in the files looked at: the list was capped at {MAX_COLLECT} bytes before the end. Search a narrower path."
+            )
+        } else {
+            "No files found matching pattern".to_owned()
+        };
         return succeeded(
-            "No files found matching pattern".into(),
+            text,
             json!({
                 "kind": "glob", "pattern": args.pattern, "mode": mode, "count": 0,
                 "offset": offset, "total": if capped { None } else { Some(0) },

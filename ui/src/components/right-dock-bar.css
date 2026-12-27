@@ -63,7 +63,7 @@
 }
 
 .dock-tab:hover {
-  background: rgba(240, 239, 237, 0.05);
+  background: color-mix(in srgb, var(--text) 5%, transparent);
   color: var(--text-2);
 }
 
@@ -167,7 +167,7 @@
 }
 
 .dock-tab-close:hover {
-  background: rgba(240, 239, 237, 0.1);
+  background: color-mix(in srgb, var(--text) 10%, transparent);
   color: var(--text);
 }
 

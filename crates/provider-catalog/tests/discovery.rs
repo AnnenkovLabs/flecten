@@ -74,7 +74,9 @@ async fn auto_discovery_counts_a_route_that_rejects_an_empty_body() {
     let base = serve(Arc::new(|line, request| {
         let anthropic = request.contains("x-api-key");
         match line {
-            "GET /v1/models" if anthropic => ok(r#"{"data":[{"id":"claude-sonnet-5"}]}"#),
+            "GET /v1/models?limit=1000" if anthropic => {
+                ok(r#"{"data":[{"id":"claude-sonnet-5"}]}"#)
+            }
             "GET /v1/models" => ok(r#"{"data":[{"id":"gpt-6-luna"}]}"#),
             "POST /v1/responses" | "POST /v1/messages" => status(400),
             _ => status(404),
@@ -101,11 +103,23 @@ async fn a_list_that_cannot_be_used_is_refused_with_the_reason() {
     let dir = temp_dir();
     write_cache(&dir, "models-dev.json", r#"{"openai":{"models":{"g":{}}}}"#);
     write_cache(&dir, "agent-one.json", r#"{"x":{}}"#);
+    let twice = r#"{"data":[{"id":"same"},{"id":"SAME"}]}"#;
+    let base = serve(Arc::new(move |_, _| ok(twice))).await;
+    let input = DiscoverInput {
+        protocol: Some(Protocol::OpenaiChat),
+        base_url: format!("{base}/v1"),
+        ..Default::default()
+    };
+    let found = discover_provider(&dir, input).await.expect("a list");
+    assert_eq!(found.models.keys().collect::<Vec<_>>(), ["same"]);
+    assert!(
+        found
+            .warnings
+            .iter()
+            .any(|w| w.contains("duplicate model id"))
+    );
+
     for (answer, reason) in [
-        (
-            r#"{"data":[{"id":"same"},{"id":"SAME"}]}"#,
-            "duplicate model id",
-        ),
         (r#"{"data":"nope"}"#, "unexpected response schema"),
         (r#"{"data":[]}"#, "returned an empty list"),
     ] {
@@ -203,6 +217,33 @@ async fn lm_studio_tells_more_about_its_models() {
     );
 }
 
+#[tokio::test]
+async fn the_window_a_local_server_runs_wins_over_the_one_a_model_could_have() {
+    let _lock = catalog_lock().await;
+    let dir = temp_dir();
+    write_cache(&dir, "models-dev.json", r#"{"openai":{"models":{"g":{}}}}"#);
+    write_cache(&dir, "agent-one.json", r#"{"x":{}}"#);
+    let base = serve(Arc::new(|line, _| match line {
+        "GET /v1/models" => ok(r#"{"data":[{"id":"loaded"},{"id":"set"}]}"#),
+        "GET /api/tags" => ok(r#"{"models":[{"name":"loaded"},{"name":"set"}]}"#),
+        "GET /api/ps" => ok(r#"{"models":[{"name":"loaded","context_length":4096}]}"#),
+        "POST /api/show" => ok(
+            r#"{"parameters":"stop \"x\"\nnum_ctx                        8192",
+            "model_info":{"llama.context_length":131072}}"#,
+        ),
+        _ => status(404),
+    }))
+    .await;
+    let input = DiscoverInput {
+        protocol: Some(Protocol::OpenaiChat),
+        base_url: format!("{base}/v1"),
+        ..Default::default()
+    };
+    let found = discover_provider(&dir, input).await.expect("discovery");
+    assert_eq!(found.models["loaded"].context, Some(4096));
+    assert_eq!(found.models["set"].context, Some(8192));
+}
+
 /// One address can speak three protocols, each with models of its own.
 #[tokio::test]
 async fn every_model_of_a_shared_address_goes_to_its_own_protocol() {
@@ -211,11 +252,11 @@ async fn every_model_of_a_shared_address_goes_to_its_own_protocol() {
     write_cache(&dir, "models-dev.json", r#"{"openai":{"models":{"g":{}}}}"#);
     write_cache(&dir, "agent-one.json", r#"{"x":{}}"#);
     let base = serve(Arc::new(|line, request| match line {
-        "GET /v1/models" if request.contains("x-api-key") => {
+        "GET /v1/models?limit=1000" if request.contains("x-api-key") => {
             ok(r#"{"data":[{"id":"claude-sonnet-5-5"}]}"#)
         }
         "GET /v1/models" => ok(r#"{"data":[{"id":"deepseek-v4-pro"},{"id":"gpt-6-luna"}]}"#),
-        "GET /v1beta/models" => ok(r#"{"models":[{"name":"models/gemini-2.5-pro",
+        "GET /v1beta/models?pageSize=1000" => ok(r#"{"models":[{"name":"models/gemini-2.5-pro",
             "supportedGenerationMethods":["generateContent"]}]}"#),
         "POST /v1/chat/completions" | "POST /v1/messages" => status(400),
         _ => status(404),

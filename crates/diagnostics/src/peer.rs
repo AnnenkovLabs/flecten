@@ -2,7 +2,7 @@
 //! with a `Content-Length` header.
 
 use std::ffi::OsString;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -13,6 +13,8 @@ use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWriteExt, BufRead
 use tokio::process::{Child, ChildStdin, Command};
 use tokio::sync::oneshot;
 
+use crate::progress::Progress;
+
 const MAX_FRAME_BYTES: usize = 64 << 20;
 const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -22,15 +24,15 @@ pub(crate) enum Want {
     Response(i64),
     /// The response to the `tsserver` request with this sequence number.
     TsResponse(i64),
-    /// The next diagnostics published for this file.
-    Diagnostics(PathBuf),
 }
 
 /// Why no answer came.
 pub(crate) enum NoReply {
     Aborted,
     Timeout,
-    /// The server ended or refused the request.
+    /// The server answered that it cannot do this; nothing is wrong with it.
+    Refused,
+    /// The server ended.
     Failed,
 }
 
@@ -41,6 +43,7 @@ pub(crate) struct Peer {
     child: Child,
     input: Input,
     slot: Slot,
+    pub(crate) progress: Arc<Progress>,
 }
 
 /// An answer that is still to come.
@@ -52,7 +55,8 @@ impl Reply {
             biased;
             answer = tokio::time::timeout(limit, self.0) => match answer {
                 Ok(Ok(Some(value))) => Ok(value),
-                Ok(_) => Err(NoReply::Failed),
+                Ok(Ok(None)) => Err(NoReply::Refused),
+                Ok(Err(_)) => Err(NoReply::Failed),
                 Err(_) => Err(NoReply::Timeout),
             },
             _ = signal.cancelled() => Err(NoReply::Aborted),
@@ -67,7 +71,12 @@ fn locked(
 }
 
 impl Peer {
-    pub(crate) fn spawn(command: &[OsString], cwd: &Path) -> std::io::Result<Self> {
+    /// `environment`: a Python environment whose programs come before those of the machine.
+    pub(crate) fn spawn(
+        command: &[OsString],
+        cwd: &Path,
+        environment: Option<&Path>,
+    ) -> std::io::Result<Self> {
         let (program, args) = command
             .split_first()
             .ok_or(std::io::ErrorKind::InvalidInput)?;
@@ -79,6 +88,14 @@ impl Peer {
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .kill_on_drop(true);
+        if let Some(environment) = environment {
+            let programs = environment.join(if cfg!(windows) { "Scripts" } else { "bin" });
+            let path = std::env::var_os("PATH").unwrap_or_default();
+            let paths = std::iter::once(programs).chain(std::env::split_paths(&path));
+            if let Ok(path) = std::env::join_paths(paths) {
+                command.env("PATH", path).env("VIRTUAL_ENV", environment);
+            }
+        }
         #[cfg(windows)]
         command.creation_flags(0x0800_0000);
         let mut child = command.spawn()?;
@@ -87,11 +104,22 @@ impl Peer {
         };
         let input: Input = Arc::new(tokio::sync::Mutex::new(input));
         let slot: Slot = Arc::default();
+        let progress: Arc<Progress> = Arc::default();
         fl_base::task::spawn(
             "language-server-output",
-            Box::pin(read_loop(output, input.clone(), slot.clone())),
+            Box::pin(read_loop(
+                output,
+                input.clone(),
+                slot.clone(),
+                progress.clone(),
+            )),
         );
-        Ok(Self { child, input, slot })
+        Ok(Self {
+            child,
+            input,
+            slot,
+            progress,
+        })
     }
 
     /// Whether the process still runs.
@@ -163,7 +191,12 @@ async fn read_frame<R: AsyncRead + Unpin>(reader: &mut BufReader<R>) -> Option<V
     }
 }
 
-async fn read_loop<R: AsyncRead + Unpin>(output: R, input: Input, slot: Slot) {
+async fn read_loop<R: AsyncRead + Unpin>(
+    output: R,
+    input: Input,
+    slot: Slot,
+    progress: Arc<Progress>,
+) {
     let mut reader = BufReader::new(output);
     while let Some(body) = read_frame(&mut reader).await {
         let Ok(message) = serde_json::from_slice::<Value>(&body) else {
@@ -172,6 +205,10 @@ async fn read_loop<R: AsyncRead + Unpin>(output: R, input: Input, slot: Slot) {
         // A request of the server: its ids are its own, so it is told apart by the method.
         if message["method"].is_string() && !message["id"].is_null() {
             write(&input, frame(&answer(&message))).await;
+            continue;
+        }
+        if message["method"].is_string() {
+            progress.take(&message, names);
             continue;
         }
         let mut waiting = locked(&slot);
@@ -185,6 +222,7 @@ async fn read_loop<R: AsyncRead + Unpin>(output: R, input: Input, slot: Slot) {
         }
     }
     locked(&slot).take();
+    progress.end();
 }
 
 /// The answer to a request of a server: nothing is configured here.
@@ -218,13 +256,6 @@ fn take(want: &Want, message: &Value) -> Option<Option<Value>> {
         Want::TsResponse(seq) => (message["type"] == "response"
             && message["request_seq"].as_i64() == Some(*seq))
         .then(|| (message["success"] != false).then(|| message["body"].clone())),
-        Want::Diagnostics(file) => {
-            let params = &message["params"];
-            (message["method"] == "textDocument/publishDiagnostics"
-                && params["diagnostics"].is_array()
-                && params["uri"].as_str().is_some_and(|uri| names(uri, file)))
-            .then(|| Some(params["diagnostics"].clone()))
-        }
     }
 }
 

@@ -19,7 +19,8 @@ export async function pastedFiles(
   event.preventDefault();
   const { accepted, unsent } = await describeDroppedFiles(pasted);
   // A file that could not be sent is already reported: the clipboard is not read in its place.
-  if (accepted.length > 0 || unsent > 0) return accepted;
+  const read = accepted.filter((file) => file !== undefined);
+  if (read.length > 0 || unsent > 0) return read;
   const image = await pasteImage();
   if (image) return image;
   if (hasImage) toast.error(t("Clipboard image format is not supported."));

@@ -1,4 +1,4 @@
-use fl_base::redact::Redactor;
+use fl_base::redact::{Redactor, is_sensitive_key};
 use fl_base::utf16;
 use fl_config::{HarnessConfig, McpServerConfig, ProviderConfig};
 use fl_proto::hooks::HookName;
@@ -18,6 +18,25 @@ pub(crate) fn add_secret_headers(values: &mut Secrets, headers: Option<&IndexMap
     }
 }
 
+/// A path or a word of a setting says nothing secret, and masking it would hide it everywhere.
+fn is_secret(name: &str, value: &str) -> bool {
+    let is_path = value.starts_with(['/', '~', '.', '\\']) || value.contains(":\\");
+    let looks_random = utf16::len(value) >= 16
+        && !value.contains(char::is_whitespace)
+        && value.contains(|char: char| char.is_ascii_digit())
+        && value.contains(|char: char| char.is_ascii_alphabetic());
+    is_sensitive_key(name) || is_secret_header(name) || (looks_random && !is_path)
+}
+
+fn add_named(values: &mut Secrets, named: Option<&IndexMap<String, String>>) {
+    let named = named.into_iter().flatten();
+    values.extend(
+        named
+            .filter(|(name, value)| is_secret(name, value))
+            .map(|(_, value)| value.clone()),
+    );
+}
+
 /// Short values would mask ordinary words.
 fn long_enough(values: Secrets) -> Vec<String> {
     values
@@ -32,8 +51,14 @@ pub fn provider_secrets(definition: &ProviderConfig) -> Vec<String> {
     values.extend(definition.api_key.clone().filter(|key| !key.is_empty()));
     add_secret_headers(&mut values, Some(&definition.headers));
     if let Some(auth) = &definition.auth {
-        values.insert(auth.command.clone());
-        values.extend(auth.args.iter().cloned());
+        // `--token abc`: the argument before a value names it.
+        let mut name = "";
+        for argument in &auth.args {
+            if is_secret(name, argument) {
+                values.insert(argument.clone());
+            }
+            name = argument;
+        }
     }
     let baseline = definition
         .model_metadata_baseline
@@ -59,18 +84,18 @@ pub fn config_secrets(config: &HarnessConfig) -> Vec<String> {
     }
     for server in config.mcp.servers.values() {
         match server {
-            McpServerConfig::Stdio(server) => values.extend(server.env.values().cloned()),
+            McpServerConfig::Stdio(server) => add_named(&mut values, Some(&server.env)),
             McpServerConfig::Http(server) => {
-                values.extend(server.env.iter().flat_map(IndexMap::values).cloned());
-                values.extend(server.headers.values().cloned());
+                add_named(&mut values, server.env.as_ref());
+                add_named(&mut values, Some(&server.headers));
                 values.extend(server.oauth.as_ref().and_then(|o| o.client_secret.clone()));
             }
         }
     }
     for &event in HookName::ALL {
         for hook in config.hooks.get(event) {
-            values.extend(hook.headers.iter().flat_map(IndexMap::values).cloned());
-            values.extend(hook.env.iter().flat_map(IndexMap::values).cloned());
+            add_named(&mut values, hook.headers.as_ref());
+            add_named(&mut values, hook.env.as_ref());
         }
     }
     collect_web_search_secrets(config.web_search.as_ref(), &mut values);

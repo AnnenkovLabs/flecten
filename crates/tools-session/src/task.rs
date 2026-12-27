@@ -17,6 +17,8 @@ use crate::task_log::task_log;
 use crate::util::{self, fail};
 
 const WAIT: u64 = 60_000;
+/// More at once cost money without anybody having asked for it.
+const MAX_WORKING: usize = 10;
 
 pub fn task_tool() -> Arc<dyn Tool> {
     Arc::new(Task(util::spec(&fl_base::schema!("tools/task.json"))))
@@ -254,6 +256,17 @@ async fn run(args: Value, context: ToolContext) -> Result<ToolResult> {
     let invocation = factory(&context);
     let parent_context = util::text(&args, "context").map(str::to_owned);
     if let Some(host) = &context.subagents {
+        let working = host.list().as_array().map_or(0, |list| {
+            let ended = ["succeeded", "failed", "stopped"];
+            list.iter()
+                .filter(|task| !ended.contains(&task["state"].as_str().unwrap_or_default()))
+                .count()
+        });
+        if working >= MAX_WORKING {
+            return Ok(fail(format!(
+                "{working} subagents already work. Wait for one of them or stop one first."
+            )));
+        }
         let call_id = context
             .call_id
             .as_deref()

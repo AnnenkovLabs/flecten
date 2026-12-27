@@ -3,7 +3,7 @@
   import { t } from "../../lib/i18n.svelte";
   import type { IdeWorkspace } from "../../lib/ide.svelte";
   import { type IdeDocument, isDirty } from "../../lib/ide-document";
-  import { fileIcon } from "../../lib/ide/editor";
+  import { fileIcon, hasMixedEol } from "../../lib/ide/editor";
   import type { EditorAction } from "../../lib/ide/editor-actions";
   import {
     isDualModeKind,
@@ -12,8 +12,11 @@
   } from "../../lib/ide/media-url";
   import { modLabel } from "../../lib/platform";
   import Icon from "../Icon.svelte";
+  import { toast } from "../../lib/toast.svelte";
+  import type { AgentFilePreview } from "../../lib/types";
   import TwinCorrection from "../twin/TwinCorrection.svelte";
   import CodeEditor, { type CursorDetail } from "./CodeEditor.svelte";
+  import CompareView from "./CompareView.svelte";
   import CsvViewer from "./viewers/CsvViewer.svelte";
   import ImageViewer from "./viewers/ImageViewer.svelte";
   import MediaViewer from "./viewers/MediaViewer.svelte";
@@ -43,6 +46,19 @@
 
   let activeSymbol = $state<string | null>(null);
   let viewMode = $state<"preview" | "code">("preview");
+  /** The disk's version while it stands beside the unsaved text. */
+  let compared = $state.raw<AgentFilePreview | null>(null);
+  let located = 0;
+
+  async function compare(): Promise<void> {
+    const { path } = document;
+    try {
+      const disk = await ide.disk(path);
+      if (path === document.path) compared = disk;
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : String(error));
+    }
+  }
 
   const parts = $derived(splitPath(document.path));
   const dirSegments = $derived(parts.dir ? parts.dir.split("/").filter(Boolean) : []);
@@ -56,14 +72,24 @@
       (richBinary || (dualMode && viewMode === "preview")),
   );
   const readOnly = $derived(!document.file?.hash || !!document.file.readOnlyReason);
+  const comparing = $derived(!!compared && isDirty(document));
   const showCodeEditor = $derived(
-    !!document.file && !document.loading && !document.file.binary && !showingRich,
+    !!document.file && !document.loading && !document.file.binary && !showingRich && !comparing,
   );
 
   $effect(() => {
     void document.path;
     viewMode = "preview";
     activeSymbol = null;
+    compared = null;
+  });
+
+  // A place to jump to is in the text, which a table or a rendered image does not show.
+  $effect(() => {
+    const target = ide.location;
+    if (!target || target.token === located || target.path !== document.path) return;
+    located = target.token;
+    viewMode = "code";
   });
 </script>
 
@@ -130,19 +156,35 @@
   {#if document.changedOnDisk}
     <div class="file-notice" role="status">
       {t("The file changed on disk. Your edits are still in the editor.")}
+      <button type="button" onclick={() => void compare()}>{t("Compare")}</button>
       <button type="button" onclick={() => void ide.reload(document.path)}>{t("Reload")}</button>
     </div>
   {/if}
   {#if document.error}
     <div class="file-notice is-error" role="alert">
       {document.error}
+      {#if isDirty(document)}<button type="button" onclick={() => void compare()}>{t("Compare")}</button>{/if}
       <button type="button" onclick={() => void ide.reload(document.path)}>{t("Reload")}</button>
     </div>
   {/if}
   {#if document.file?.readOnlyReason && !richBinary}
     <p class="file-notice">{document.file.readOnlyReason}</p>
   {/if}
-  {#if document.loading}
+  {#if !readOnly && hasMixedEol(document.savedText)}
+    <p class="file-notice">{t("Mixed line endings. Saving will write them all as CRLF.")}</p>
+  {/if}
+  {#if comparing && compared}
+    {@const disk = compared}
+    <CompareView
+      path={document.path}
+      {disk}
+      text={document.text}
+      tabSize={ide.layout.values.tabSize}
+      onChange={(text) => ide.update(document.path, text)}
+      onKeep={disk.hash ? () => { ide.rebase(document.path, disk); compared = null; } : undefined}
+      onClose={() => (compared = null)}
+    />
+  {:else if document.loading}
     <p class="editor-message" role="status">{t("Opening file…")}</p>
   {:else if showingRich && document.file}
     {#if kind === "image" || kind === "svg"}

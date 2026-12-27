@@ -1,10 +1,11 @@
 //! The `flamewake.*` commands, answered by the daemon.
 
+use std::path::Path;
 use std::sync::Arc;
 
 use fl_base::json::JsonObject;
 use fl_base::{Abort, BoxFuture, Result};
-use fl_config::save_secrets;
+use fl_config::{load_secrets, save_secrets};
 use fl_daemon_core::{Stream, wire};
 use fl_ports::CommandInput;
 use fl_proto_services::flamewake::{FlamewakeAsk, FlamewakeSettingName};
@@ -43,6 +44,34 @@ impl Flamewake {
         }))
     }
 
+    pub(super) async fn save(&self, on: bool) -> Result<()> {
+        let data = format!("{}\n", json!({ "enabled": on })).into_bytes();
+        fl_base::fs::write_atomic(&self.settings, data, Some(0o600), &Abort::new()).await
+    }
+
+    /// Flamewake starts together with Flecten only after its setup got to a model: a first run that
+    /// was left in the middle must not come back at every start.
+    pub(super) fn keep(&self, set_up: bool) {
+        self.lock().set_up = set_up;
+        let engine = self.this.clone();
+        fl_base::task::spawn(
+            "flamewake settings",
+            Box::pin(async move {
+                let Some(engine) = engine.upgrade() else {
+                    return;
+                };
+                let _change = engine.changes.lock().await;
+                let (enabled, set_up) = {
+                    let inner = engine.lock();
+                    (inner.enabled, inner.set_up)
+                };
+                if enabled && let Err(error) = engine.save(set_up).await {
+                    engine.log(&error.to_string());
+                }
+            }),
+        );
+    }
+
     async fn answer(
         &self,
         command: &CommandInput,
@@ -55,8 +84,10 @@ impl Flamewake {
             let Some(on) = command.get("on").and_then(Value::as_bool) else {
                 return failed("Choose on or off.");
             };
-            let data = format!("{}\n", json!({ "enabled": on })).into_bytes();
-            fl_base::fs::write_atomic(&self.settings, data, Some(0o600), &Abort::new()).await?;
+            // On is saved when the engine says that it has a model: see `keep`.
+            if !on {
+                self.save(false).await?;
+            }
             self.enable(on).await;
         }
         if command.kind() == "flamewake.ask" {
@@ -83,14 +114,15 @@ impl Flamewake {
                     return failed("Enter a key.");
                 };
                 self.register(key);
-                let (updates, deletes) = match key {
-                    "" => (Default::default(), vec![KEY.to_owned()]),
-                    key => (
-                        [(KEY.to_owned(), key.to_owned())].into_iter().collect(),
-                        Vec::new(),
-                    ),
-                };
-                save_secrets(&self.options.profile, updates, deletes).await?;
+                let saved = load_secrets(&self.options.profile, vec![KEY.to_owned()]).await;
+                let has_other = saved
+                    .get(KEY)
+                    .is_some_and(|old| !old.is_empty() && old != key);
+                let waits = has_other && !key.is_empty();
+                self.lock().new_key = waits.then(|| key.to_owned());
+                if !waits {
+                    save_key(&self.options.profile, key).await?;
+                }
             }
             if ask == FlamewakeAsk::Clear {
                 self.lock().history.clear_talk();
@@ -140,4 +172,16 @@ fn object(value: Value) -> JsonObject {
         Value::Object(fields) => fields,
         _ => JsonObject::new(),
     }
+}
+
+/// Keeps the key for the next start; an empty one is forgotten.
+pub(super) async fn save_key(profile: &Path, key: &str) -> Result<()> {
+    let (updates, deletes) = match key {
+        "" => (Default::default(), vec![KEY.to_owned()]),
+        key => (
+            [(KEY.to_owned(), key.to_owned())].into_iter().collect(),
+            Vec::new(),
+        ),
+    };
+    save_secrets(profile, updates, deletes).await.map(drop)
 }

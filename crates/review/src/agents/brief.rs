@@ -37,6 +37,7 @@ pub(crate) async fn find_brief_paths(
         system: brief_system(),
         prompt: sections.join("\n\n"),
         signal: signal.clone(),
+        on_event: None,
     };
     let report: AgentResult<BriefOutput> = run_agent(deps, request).await;
     add_usage(&mut lock(run), &report.usage);

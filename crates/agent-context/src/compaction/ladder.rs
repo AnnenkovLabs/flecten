@@ -13,7 +13,8 @@ use super::life::CompactionLife;
 use super::summarize::{PageSummarizer, Written};
 use crate::history::ChatHistory;
 use crate::microcompact::{
-    MicrocompactOptions, PRUNE_MINIMUM_TOKENS, PRUNE_PROTECT_TOKENS, apply, plan,
+    MicrocompactOptions, PRUNE_MINIMUM_TOKENS, PRUNE_PROTECT_TOKENS, apply, has_too_many_pictures,
+    plan,
 };
 use crate::options::{CompactionCause, CompactionOptions, CompactionRequest, CompactionResult};
 use crate::sizes::deep_keep_tokens;
@@ -95,12 +96,14 @@ impl Pass<'_> {
         self.frame.unchanged(self.estimate, Some(reason))
     }
 
-    /// Turns older tool results into previews when that is worth it.
+    /// Turns older tool results into previews when that is worth it, and drops pictures beyond what
+    /// a request can hold.
     async fn trim(&mut self) -> Result<()> {
         let frame = self.frame;
         let limit = frame.limit;
         let overflow = self.overflow();
-        if !overflow && self.estimate * 10 <= limit * 8 {
+        let crowded = has_too_many_pictures(&frame.history.messages());
+        if !overflow && !crowded && self.estimate * 10 <= limit * 8 {
             return Ok(());
         }
         let over = overflow || self.estimate > limit;

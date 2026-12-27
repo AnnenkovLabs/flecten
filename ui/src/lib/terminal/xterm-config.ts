@@ -23,6 +23,7 @@ export function buildTerminalTheme(host: HTMLElement): ITheme {
   const tokens = getComputedStyle(host);
   const bg = tokens.getPropertyValue("--bg").trim() || "#171717";
   const fg = tokens.getPropertyValue("--text-body").trim() || "rgba(240, 239, 237, 0.86)";
+  const text = tokens.getPropertyValue("--text").trim() || "#f0efed";
   const cursor = tokens.getPropertyValue("--primary").trim() || "#b7a1e8";
   const onPrimary = tokens.getPropertyValue("--on-primary").trim() || "#1b1422";
   const activeTheme = host.ownerDocument?.documentElement?.dataset.theme;
@@ -45,9 +46,9 @@ export function buildTerminalTheme(host: HTMLElement): ITheme {
     cursorAccent: onPrimary,
     selectionBackground,
     selectionInactiveBackground,
-    scrollbarSliderBackground: "rgba(240, 239, 237, 0.14)",
-    scrollbarSliderHoverBackground: "rgba(240, 239, 237, 0.26)",
-    scrollbarSliderActiveBackground: "rgba(240, 239, 237, 0.38)",
+    scrollbarSliderBackground: `${text}24`,
+    scrollbarSliderHoverBackground: `${text}42`,
+    scrollbarSliderActiveBackground: `${text}61`,
     black: "#1b1b1d",
     red: "#e28b8b",
     green: "#97c48f",
@@ -88,7 +89,8 @@ export function buildTerminalOptions(
     fontFamily: mono,
     scrollback: 10_000,
     screenReaderMode: false,
-    macOptionIsMeta: true,
+    // Option types the characters of the layout, such as `@` or `{` on many European ones.
+    macOptionIsMeta: false,
     scrollOnUserInput: true,
     altClickMovesCursor: true,
     rightClickSelectsWord: false,
@@ -211,18 +213,58 @@ function scanFileLinks(
   return links;
 }
 
+const MAX_CLIPBOARD_REQUEST = 1024 * 1024;
+
+/** The text an OSC 52 sequence asks to copy; null for a request to read and for what is over 1 MB. */
+export function osc52Text(data: string): string | null {
+  const at = data.indexOf(";");
+  const payload = data.slice(at + 1);
+  if (at < 0 || payload === "?" || payload.length > MAX_CLIPBOARD_REQUEST) return null;
+  try {
+    return new TextDecoder().decode(Uint8Array.from(atob(payload), (char) => char.charCodeAt(0)));
+  } catch {
+    return null;
+  }
+}
+
+/** A pasted escape could close the bracket around a paste and run the rest of it. */
+export function plainPaste(text: string): string {
+  return text.replaceAll("\u001b", "").replaceAll("\u009b", "");
+}
+
+/** The whole line that `row` is a piece of, and where each of its characters stands. */
+function wrappedLine(terminal: Terminal, row: number) {
+  const buffer = terminal.buffer.active;
+  let first = row;
+  while (first > 0 && buffer.getLine(first)?.isWrapped) first -= 1;
+  const starts: number[] = [];
+  let text = "";
+  let last = first;
+  for (;;) {
+    const goesOn = buffer.getLine(last + 1)?.isWrapped === true;
+    starts.push(text.length);
+    text += buffer.getLine(last)?.translateToString(!goesOn) ?? "";
+    if (!goesOn) break;
+    last += 1;
+  }
+  const at = (index: number): { row: number; col: number } => {
+    const piece = starts.findLastIndex((start) => start <= index);
+    return { row: first + piece, col: index - (starts[piece] ?? 0) };
+  };
+  return { text, last, at };
+}
+
 export function createTerminalLinkProvider(
   terminal: Terminal,
   handlers: TerminalLinkHandlers,
 ): ILinkProvider {
   return {
     provideLinks(bufferLineNumber, callback) {
-      const line = terminal.buffer.active.getLine(bufferLineNumber - 1);
-      if (!line) {
+      if (!terminal.buffer.active.getLine(bufferLineNumber - 1)) {
         callback(undefined);
         return;
       }
-      const text = line.translateToString(true);
+      const { text, at } = wrappedLine(terminal, bufferLineNumber - 1);
       if (!text.trim()) {
         callback(undefined);
         return;
@@ -231,7 +273,20 @@ export function createTerminalLinkProvider(
       if (handlers.onFile) {
         links.push(...scanFileLinks(text, bufferLineNumber, handlers.onFile));
       }
-      callback(links.length > 0 ? links : undefined);
+      // Found in the joined text: put each end back on its row and keep those that reach this one.
+      const cell = (index: number) => {
+        const place = at(index);
+        return { x: place.col + 1, y: place.row + 1 };
+      };
+      const here = links
+        .map((link) => ({
+          ...link,
+          range: { start: cell(link.range.start.x - 1), end: cell(link.range.end.x - 1) },
+        }))
+        .filter(
+          ({ range }) => range.start.y <= bufferLineNumber && range.end.y >= bufferLineNumber,
+        );
+      callback(here.length > 0 ? here : undefined);
     },
   };
 }
@@ -247,16 +302,15 @@ export function searchTerminalBuffer(
   const buffer = terminal.buffer.active;
   const matches: TerminalMatch[] = [];
   for (let row = 0; row < buffer.length; row += 1) {
-    const line = buffer.getLine(row);
-    if (!line) continue;
-    const raw = line.translateToString(true);
-    if (!raw) continue;
-    const haystack = caseSensitive ? raw : raw.toLowerCase();
+    const { text, last, at } = wrappedLine(terminal, row);
+    row = last;
+    if (!text) continue;
+    const haystack = caseSensitive ? text : text.toLowerCase();
     let offset = 0;
     while (offset <= haystack.length - needle.length) {
       const found = haystack.indexOf(needle, offset);
       if (found < 0) break;
-      matches.push({ row, col: found, length: query.length });
+      matches.push({ ...at(found), length: query.length });
       offset = found + Math.max(1, needle.length);
     }
   }

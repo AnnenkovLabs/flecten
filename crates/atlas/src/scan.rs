@@ -12,7 +12,7 @@ use fl_proto_services::atlas::{AtlasCanvas, AtlasEntry, AtlasKind, AtlasSpace};
 use crate::boards::{board_meta, parse_json};
 use crate::catalog::{Catalog, page_names};
 use crate::excerpt::page_excerpt;
-use crate::files::{checked_path, children, text};
+use crate::files::{checked_path, children, text, utf8_text};
 use crate::frontmatter::file_page;
 use crate::links::{PageLinks, page_links};
 
@@ -91,7 +91,11 @@ fn blank(path: &str, kind: AtlasKind, title: String) -> AtlasEntry {
 }
 
 fn parse_file(path: &str, file: &Path, stamp: (u64, u128, u64)) -> Result<Parsed> {
-    let source = text(file)?;
+    // Text in another encoding is shown as far as it reads; nothing rewrites it.
+    let (source, utf8) = match utf8_text(file) {
+        Ok(source) => (source, true),
+        Err(_) => (text(file)?, false),
+    };
     if let Some(stem) = path.strip_suffix(".canvas") {
         let title = stem.rsplit('/').next().unwrap_or(stem);
         let entry = blank(path, AtlasKind::Canvas, title.to_owned());
@@ -118,7 +122,7 @@ fn parse_file(path: &str, file: &Path, stamp: (u64, u128, u64)) -> Result<Parsed
         ..blank(path, AtlasKind::Page, meta.title)
     };
     // A page with an invalid header is listed, but a move must not try to rewrite its links.
-    let links = page.valid.then(|| page_links(path, &page.body));
+    let links = (page.valid && utf8).then(|| page_links(path, &page.body));
     Ok(Parsed {
         stamp,
         entry,
@@ -211,8 +215,14 @@ impl Scan<'_> {
             .insert(path.clone(), known.text.clone());
         if let Some(links) = &known.links {
             self.catalog.pages.insert(path.clone(), links.clone());
+        }
+        if known.entry.kind == AtlasKind::Page {
             for name in page_names(&known.entry) {
-                self.catalog.names.insert(name, path.clone());
+                let name = name.to_lowercase();
+                self.catalog
+                    .names
+                    .entry(name)
+                    .or_insert_with(|| path.clone());
             }
         }
     }

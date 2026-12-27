@@ -65,6 +65,16 @@ impl Entry {
             reasoning: Some(true),
             reasoning_mode: Some(ReasoningMode::Effort),
             reasoning_levels: Some(levels),
+            audio: self
+                .input_modalities
+                .iter()
+                .any(|kind| kind == "audio")
+                .then_some(true),
+            video: self
+                .input_modalities
+                .iter()
+                .any(|kind| kind == "video")
+                .then_some(true),
             vision: Some(self.input_modalities.iter().any(|kind| kind == "image")),
             modalities: Some(Modalities {
                 input: Some(self.input_modalities),

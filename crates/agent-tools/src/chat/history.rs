@@ -101,8 +101,8 @@ pub(super) struct Context {
 #[derive(Default)]
 pub(super) struct Spent {
     pub(super) choice: Option<Choice>,
-    /// Tokens by `provider/model`.
-    pub(super) models: IndexMap<String, (Choice, Usage)>,
+    /// The requests by `provider/model`; a long one can have its own price.
+    pub(super) models: IndexMap<String, (Choice, Vec<Usage>)>,
     pub(super) unreported: u64,
     pub(super) context: Option<Context>,
     pub(super) compactions: u64,
@@ -157,15 +157,8 @@ impl Spent {
                     model: named(model, |choice| &choice.model),
                 };
                 let key = format!("{}/{}", choice.provider, choice.model);
-                let (_, total) = self
-                    .models
-                    .entry(key)
-                    .or_insert_with(|| (choice, Usage::default()));
-                total.input += usage.input;
-                total.output += usage.output;
-                total.cached += usage.cached;
-                let written = total.cache_write.unwrap_or(0) + usage.cache_write.unwrap_or(0);
-                total.cache_write = Some(written);
+                let entry = self.models.entry(key);
+                entry.or_insert_with(|| (choice, Vec::new())).1.push(*usage);
             }
             EventKind::UsageUnavailable { .. } => self.unreported += 1,
             EventKind::ContextUsage {

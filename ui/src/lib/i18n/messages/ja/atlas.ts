@@ -54,7 +54,6 @@ export default {
   "Nothing yet. Agents save decisions and preferences here as they work.":
     "まだ何もありません。エージェントは作業中の決定や好みをここに保存します。",
   "Zoom to 100%": "100% に戻す",
-  "This page was also changed outside Flecten": "このページは Flecten の外でも変更されました",
   "Load that version": "そのバージョンを読み込む",
   "A board keeps tasks in columns, and each task can start a chat.":
     "ボードはタスクを列で管理し、各タスクからチャットを始められます。",
@@ -95,4 +94,15 @@ export default {
     "削除したページ、ボード、タスクは、復元するまでここに残ります。",
   "A milestone is a date to reach, with the pages and tasks that lead to it.":
     "マイルストーンは目標の日付と、そこまでのページやタスクをまとめます。",
+  "Discard your changes?": "変更を破棄しますか？",
+  "Keep editing": "編集を続ける",
+  "Discard changes": "変更を破棄",
+  "These task files could not be read: {0}": "読み込めなかったタスクファイル: {0}",
+  "The other version is in the trash": "もう一方の版はゴミ箱にあります",
+  "Unsaved text was saved to your personal pages": "未保存のテキストは個人ページに保存されました",
+  "This file could not be saved. Your text is now in {0}":
+    "このファイルは保存できませんでした。入力した内容は {0} にあります",
+  "Show differences": "違いを表示",
+  "Open image": "画像を開く",
+  "This page was also changed elsewhere": "このページは別の場所でも変更されました",
 } as const;

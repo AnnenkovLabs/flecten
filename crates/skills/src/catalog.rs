@@ -47,7 +47,7 @@ pub fn list_skill_commands(skills: &[Skill]) -> Vec<SkillCommand> {
 fn render(skills: &[Skill], moments: Option<&HashMap<String, String>>, space: usize) -> String {
     let offered: Vec<&Skill> = skills
         .iter()
-        .filter(|skill| skill.trust == SkillTrust::Trusted)
+        .filter(|skill| skill.offered_to_model())
         .collect();
     if offered.is_empty() {
         return String::new();
@@ -98,9 +98,9 @@ fn render(skills: &[Skill], moments: Option<&HashMap<String, String>>, space: us
     text.join("\n")
 }
 
-/// Skills the user does not trust cannot be loaded, so they are not offered. Every other one is
-/// named, whatever the space, with the moment to open it, or its author's description until that
-/// line is written.
+/// Skills the user does not trust cannot be loaded, and those only the user starts are not for the
+/// model to choose, so neither is offered. Every other one is named, whatever the space, with the
+/// moment to open it, or its author's description until that line is written.
 pub fn render_skill_catalog(
     skills: &[Skill],
     moments: Option<&HashMap<String, String>>,

@@ -12,4 +12,7 @@ export default {
   "Brought in a chat's work": "合并了对话的成果",
   "Show {0} chats": ["显示 ", 0, " 个对话"],
   "Hide {0} chats": ["隐藏 ", 0, " 个对话"],
+  Settled: "已完成",
+  Settle: "移到已完成",
+  "Return to the list": "移回列表",
 } as const;

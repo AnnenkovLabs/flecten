@@ -48,4 +48,10 @@ pub trait McpSecureStore: Send + Sync {
 
     /// The person signed out: copies of the sign-in kept elsewhere must not come back.
     fn signed_out(&self) -> BoxFuture<'static, Result<()>>;
+
+    /// Held while a token is renewed, so that another process with the same secrets waits and
+    /// does not spend the same refresh token. A store of this process only needs none.
+    fn renewal_lock(&self) -> BoxFuture<'static, Result<Box<dyn Send>>> {
+        Box::pin(async { Ok(Box::new(()) as Box<dyn Send>) })
+    }
 }

@@ -59,6 +59,7 @@ export default {
   "Close window": "ウィンドウを閉じる",
   "Dismiss notification": "通知を非表示",
   "Exit code {0}": ["終了コード ", 0],
+  "Cannot be undone: {0}": ["元に戻せません: ", 0],
   "Open {0} in the built-in viewer": [0, " を内蔵ビューアーで開く"],
   "Full log": "ログ全体",
   "Copy output": "出力をコピー",

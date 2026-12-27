@@ -20,6 +20,9 @@ pub(crate) const PRUNE_PROTECT_TOKENS: u64 = 36_000;
 pub(crate) const PRUNE_MINIMUM_TOKENS: u64 = 20_000;
 const KEEP_RECENT_TOOLS: usize = 6;
 const KEEP_RECENT_IMAGE_TURNS: usize = 2;
+/// Above this many pictures a request is refused by some services, whatever its size. Then the older
+/// ones leave at once down to half, so that the prompt cache breaks rarely.
+const MAX_PICTURES: usize = 100;
 const PREVIEW_CHARS: usize = 320;
 const ERROR_PREVIEW_BYTES: usize = 1_600;
 const PRUNED_MARKER: &str = "[microcompacted:";
@@ -81,7 +84,31 @@ fn sizes(result: &ToolMessage) -> (u64, u64) {
     }
 }
 
-/// Finds what can go. Below `minimum_tokens` that is nothing.
+fn pictures(message: &Message) -> usize {
+    let images = message.as_user().and_then(|user| user.images.as_ref());
+    images.map_or(0, Vec::len)
+}
+
+pub(crate) fn has_too_many_pictures(messages: &[Message]) -> bool {
+    messages.iter().map(pictures).sum::<usize>() > MAX_PICTURES
+}
+
+/// Older turns with pictures beyond the newest `MAX_PICTURES / 2`. The newest turn always stays.
+fn crowded(messages: &[Message]) -> Vec<usize> {
+    if !has_too_many_pictures(messages) {
+        return Vec::new();
+    }
+    let mut kept = 0;
+    let turns = messages.iter().enumerate().rev();
+    let turns = turns.filter(|(_, message)| pictures(message) > 0);
+    let gone = turns.enumerate().filter(|(newer, (_, message))| {
+        kept += pictures(message);
+        *newer > 0 && kept > MAX_PICTURES / 2
+    });
+    gone.map(|(_, (at, _))| at).collect()
+}
+
+/// Finds what can go. Below `minimum_tokens` that is only pictures a request cannot hold.
 pub(crate) fn plan(messages: &[Message], options: &MicrocompactOptions) -> MicrocompactPlan {
     let results = messages
         .iter()
@@ -109,7 +136,7 @@ pub(crate) fn plan(messages: &[Message], options: &MicrocompactOptions) -> Micro
     }
     let mut plan = MicrocompactPlan {
         tools,
-        images: Vec::new(),
+        images: crowded(messages),
         reclaimable_tokens,
     };
     if reclaimable_tokens < options.minimum_tokens {
@@ -117,12 +144,11 @@ pub(crate) fn plan(messages: &[Message], options: &MicrocompactOptions) -> Micro
         return plan;
     }
     if let Some(keep) = options.keep_images {
-        let with_images = |(at, message): (usize, &Message)| {
-            let images = message.as_user()?.images.as_ref()?;
-            (!images.is_empty()).then_some(at)
-        };
-        let turns = messages.iter().enumerate().rev().filter_map(with_images);
-        plan.images = turns.skip(keep).collect();
+        let turns = messages.iter().enumerate().rev();
+        let turns = turns.filter(|(_, message)| pictures(message) > 0);
+        let gone: Vec<usize> = turns.skip(keep).map(|(at, _)| at).collect();
+        plan.images.retain(|at| !gone.contains(at));
+        plan.images.extend(gone);
     }
     plan
 }
@@ -265,6 +291,7 @@ mod tests {
             path: None,
             data: "AAAA".into(),
             name: None,
+            at_seconds: None,
             estimated_tokens: None,
         };
         let look = |text: &str, count: usize| -> Message {
@@ -318,5 +345,33 @@ mod tests {
             "{text}"
         );
         assert!(text.len() < 3_000);
+    }
+
+    #[test]
+    fn more_pictures_than_a_request_holds_leave_from_the_oldest_turn() {
+        let picture = ImagePart {
+            media_type: "image/png".to_owned(),
+            inline: None,
+            path: None,
+            data: "AAAA".into(),
+            name: None,
+            at_seconds: None,
+            estimated_tokens: None,
+        };
+        let look = |count: usize| -> Message {
+            UserMessage {
+                images: Some(vec![picture.clone(); count]),
+                ..UserMessage::default()
+            }
+            .into()
+        };
+        let gone = |counts: &[usize]| {
+            let messages: Vec<Message> = counts.iter().map(|count| look(*count)).collect();
+            plan(&messages, &MicrocompactOptions::proactive()).images
+        };
+        assert!(gone(&[50, 50]).is_empty());
+        assert_eq!(gone(&[60, 1, 30, 20]), [1, 0]);
+        // What the person has just sent goes out whatever its size.
+        assert!(gone(&[120]).is_empty());
     }
 }

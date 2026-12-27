@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import {
@@ -27,7 +27,29 @@ async function events(record, signal, emit) {
   }
 }
 
-export function remoteBridge({ ipcMain, isTrusted, record, window, handoff, appImage, restart, whenIdle }) {
+/**
+ * An AppImage service runs from a copy in the profile; `resources` is null elsewhere. Brings the
+ * copy to this app and says whether it was behind.
+ */
+export async function refreshRuntimeCopy({ profile, version, resources }, signal) {
+  if (!resources) return false;
+  const copied = await readFile(join(profile, "runtime", "version"), "utf8").catch((error) => {
+    if (error.code !== "ENOENT") throw error;
+  });
+  if (copied?.trim() === version) return false;
+  await copyAppImageRuntime(profile, join(resources, "flecten-agent"), process.env.FLECTEN_UI_DIR, version, signal);
+  return true;
+}
+
+/** The service removes itself once this file is gone; an update may have renamed it. */
+export async function rememberAppImage({ profile, appImage }) {
+  if (!appImage) return;
+  await writeFile(join(profile, "runtime", "appimage"), appImage).catch((error) => {
+    if (error.code !== "ENOENT") throw error;
+  });
+}
+
+export function remoteBridge({ ipcMain, isTrusted, record, window, handoff, installed, restart, whenIdle }) {
   let controller;
   let current;
   let background;
@@ -35,17 +57,9 @@ export function remoteBridge({ ipcMain, isTrusted, record, window, handoff, appI
   let lastInput = 0;
 
   async function refreshService(host, signal) {
-    const { profile, version, resources } = appImage;
-    if (!host.owned) {
-      const installed = await readFile(join(profile, "runtime", "version"), "utf8").catch((error) => {
-        if (error.code !== "ENOENT") throw error;
-      });
-      if (installed?.trim() !== version) {
-        await copyAppImageRuntime(
-          profile, join(resources, "flecten-agent"), process.env.FLECTEN_UI_DIR, version, signal,
-        );
-      } else if (host.version === version) return;
-    }
+    const behind = !host.owned && await refreshRuntimeCopy(installed, signal);
+    await rememberAppImage(installed);
+    if (!host.owned && !behind && host.version === installed.version) return;
     async function apply() {
       if (signal.aborted || !background) return;
       if (host.owned) {
@@ -75,7 +89,7 @@ export function remoteBridge({ ipcMain, isTrusted, record, window, handoff, appI
     background = state.background;
     if (startup && current) {
       startup = false;
-      if (background && appImage) void refreshService(current, controller.signal).catch(reportUpdateError);
+      if (background && installed) void refreshService(current, controller.signal).catch(reportUpdateError);
     }
     const win = window();
     if (win && !win.isDestroyed()) win.webContents.send("remote:state", state);

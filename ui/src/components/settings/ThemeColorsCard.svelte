@@ -32,6 +32,7 @@
     rose: t("Rose"),
     cyan: t("Cyan"),
     monochrome: t("Monochrome"),
+    dark: t("Dark"),
     daylight: t("Daylight"),
   });
 

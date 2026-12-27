@@ -5,9 +5,10 @@ use std::path::Path;
 
 use fl_base::hash::sha256_hex;
 use fl_base::testing::temp_dir;
+use fl_store::storage_migration::{damaged_storage_record, repair_storage_records};
 use serde_json::{Value, json};
 
-use crate::migration::{accept, current, kept, migrate};
+use crate::migration::{accept, current, is_required, kept, migrate, migrate_until};
 use crate::support::{put, read_json, text};
 
 /// A plan of the first version, which hashed the caches too.
@@ -130,4 +131,52 @@ async fn a_damaged_or_hostile_record_is_refused() {
         assert_eq!(text(&kept(&dir, "state.json")), record);
         assert_eq!(text(&current(&dir, "memory.json")), "original memory");
     }
+}
+
+#[tokio::test]
+async fn a_damaged_record_is_set_aside_only_where_no_chat_can_get_lost() {
+    let find = async |root: &Path| damaged_storage_record(&[root.to_owned()]).await.unwrap();
+    let repair = |root: &Path| repair_storage_records(&[root.to_owned()]);
+
+    // The stores still stand: the copies made so far are kept and the move starts again.
+    let dir = temp_dir();
+    old_store(&dir);
+    migrate_until(&dir, "backed-up").await;
+    put(&kept(&dir, "state.json"), "{broken");
+    assert!(find(&dir).await.unwrap().can_repair);
+    repair(&dir).await.unwrap();
+    assert_eq!(text(&kept(&dir, "damaged-1/state.json")), "{broken");
+    let copy = kept(&dir, "damaged-1/originals/current/memory.json");
+    assert_eq!(text(&copy), "original memory");
+    migrate(&[&dir]).await.unwrap();
+
+    // The store is published: used since then, it only gets its mark again.
+    put(&kept(&dir, "state.json"), "{broken");
+    put(&current(&dir, "memory.json"), "newer memory");
+    repair(&dir).await.unwrap();
+    assert!(!is_required(&dir).await);
+    put(&kept(&dir, "accepted.json"), "");
+    assert_eq!(
+        find(&dir).await.unwrap().path.file_name().unwrap(),
+        "accepted.json"
+    );
+    repair(&dir).await.unwrap();
+    assert!(!is_required(&dir).await);
+    assert_eq!(text(&current(&dir, "memory.json")), "newer memory");
+    assert_eq!(find(&dir).await, None);
+
+    // In the middle of the move nothing is touched.
+    let dir = temp_dir();
+    old_store(&dir);
+    migrate_until(&dir, "retired").await;
+    put(&kept(&dir, "state.json"), "{broken");
+    assert!(!find(&dir).await.unwrap().can_repair);
+    repair(&dir).await.unwrap_err();
+    assert_eq!(text(&kept(&dir, "state.json")), "{broken");
+
+    // The folder of the report: a broken record and nothing else.
+    let dir = temp_dir();
+    put(&kept(&dir, "state.json"), "{broken");
+    repair(&dir).await.unwrap();
+    assert!(!is_required(&dir).await);
 }

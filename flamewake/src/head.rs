@@ -47,6 +47,8 @@ pub enum Out {
     /// A piece of the visible answer text.
     Text(String),
     Part(Part),
+    /// The answer broke off and is asked for once more: what came of it until now is void.
+    Again,
 }
 
 pub struct Head {
@@ -195,9 +197,19 @@ impl Head {
 
     /// `messages` is the inside of the JSON array, without brackets. Dropping the future cancels the request.
     /// The reasoning effort never changes: another one would lose the prompt cache in the middle of a task.
+    /// A broken answer is asked for once more, unless a tool call of it has already started: that may have been done.
     pub async fn think(&self, messages: &str, out: &mut dyn FnMut(Out)) -> Result<(), Error> {
-        self.request(messages, "low", 8000, true, Some(include_str!("../prompts/tools.json")), out)
-            .await.map(|tokens| self.prompt.set(tokens))
+        let tools = Some(include_str!("../prompts/tools.json"));
+        let mut started = false;
+        let mut answer = self.request(messages, "low", 8000, true, tools, &mut |piece| {
+            started |= matches!(piece, Out::Part(_));
+            out(piece)
+        }).await;
+        if !started && answer.as_ref().is_err_and(|e| e.refused.is_none()) {
+            out(Out::Again);
+            answer = self.request(messages, "low", 8000, true, tools, out).await;
+        }
+        answer.map(|tokens| self.prompt.set(tokens))
     }
 
     /// Lets the model read the start of the next `think` before the user has said a word: the same prompt cache, no answer.
@@ -233,6 +245,9 @@ impl Head {
         }).await?;
         Ok(answer)
     }
+
+    /// Tells one head from another: every key and model gets its own.
+    pub fn session(&self) -> &str { &self.session }
 
     /// US dollars spent in the last 60 minutes.
     pub fn spent(&self) -> f64 {
@@ -433,6 +448,7 @@ fn thinks_through_the_room() {
         let mut collect = |out| match out {
             Out::Text(piece) => text.push_str(&piece),
             Out::Part(part) => parts.push(part),
+            Out::Again => panic!("nothing broke"),
         };
         let (result, ()) = futures_util::join!(head.think(r#"{"role":"user","content":"Hello"}"#, &mut collect), async {
             let id = timeout(FIRST, async {
@@ -453,4 +469,41 @@ fn thinks_through_the_room() {
     assert!(matches!(parts.as_slice(), [Part::Show(show)] if show.text == "Hi"));
     assert_eq!(head.spent(), 0.5);
     assert_eq!(head.prompt_tokens(), 7);
+}
+
+#[test]
+fn a_broken_answer_is_asked_once_more() {
+    use crate::room::ThoughtCall;
+    let head = Head::new(String::new(), Some(Model { provider: "provider".into(), model: "model".into() }), Room);
+    // The id of the request after `last`.
+    let asked = async |last: &str| timeout(FIRST, async {
+        loop {
+            if let Some(id) = head.waiting.borrow().keys().find(|id| *id != last).cloned() { break id }
+            compio::time::sleep(Duration::from_millis(1)).await;
+        }
+    }).await.unwrap();
+    let text = |id: &str, text: &str| head.thought(Ask::Thought { id: id.into(), text: Some(text.into()), call: None });
+    let end = |id: &str, error: Option<&str>| head.thought(Ask::ThoughtEnd { id: id.into(), error: error.map(Into::into), refused: false, prompt_tokens: 1, usd: 0. });
+    compio::runtime::Runtime::new().unwrap().block_on(async {
+        for started in [false, true] {
+            let mut seen = vec![];
+            let mut collect = |out| seen.push(match out { Out::Text(t) => t, Out::Part(_) => "part".into(), Out::Again => "again".into() });
+            let (result, ()) = futures_util::join!(head.think("{}", &mut collect), async {
+                let first = asked("").await;
+                text(&first, "tas");
+                if started {
+                    let args = r#"{"id":"a","kind":"text","text":"Hi"}"#.into();
+                    head.thought(Ask::Thought { id: first.clone(), text: None, call: Some(ThoughtCall { index: 0, name: Some("show".into()), args }) });
+                }
+                end(&first, Some("cannot parse the tool call"));
+                if !started {
+                    let second = asked(&first).await;
+                    text(&second, "done");
+                    end(&second, None);
+                }
+            });
+            assert_eq!(result.is_ok(), !started);
+            assert_eq!(seen, if started { vec!["tas", "part"] } else { vec!["tas", "again", "done"] });
+        }
+    });
 }

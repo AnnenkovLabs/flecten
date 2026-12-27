@@ -6,6 +6,7 @@ mod history;
 mod known;
 mod nearby;
 mod service;
+mod unread;
 
 use fl_base::markdown::markdown_value;
 use fl_base::redact::redact;
@@ -13,6 +14,7 @@ use fl_base::strings::trim;
 use fl_base::utf16;
 
 pub use service::{PeerDeps, PeerService};
+pub(crate) use service::{last_user_message, stopped};
 
 /// A chat that was active within this many milliseconds still counts as working beside others.
 const HOUR: i64 = 60 * 60 * 1000;

@@ -1,8 +1,9 @@
 use std::sync::Arc;
 
+use fl_context::summarized_memory;
 use fl_events::memory_command::{MemoryLevel, MemoryReference};
-use fl_events::{Message, UserMessage};
-use fl_memory::{memory_delivery, memory_digest, stale_memory_references};
+use fl_events::{Message, ToolMessage, UserMessage};
+use fl_memory::{memory_delivery, memory_digest, memory_sources, stale_memory_references};
 use fl_ports::MemoryRuntime as _;
 use serde_json::json;
 
@@ -186,4 +187,39 @@ fn a_record_of_the_old_format_is_never_delivered() {
         "quote": "q", "digest": "a".repeat(64), "reference": "legacy:0" }] });
     let records = [record("a", old)];
     assert_eq!(memory_delivery(&records, &[], "s1", "", 1200), None);
+}
+
+#[test]
+fn a_summarized_record_is_delivered_again_and_withdrawn_when_forgotten() {
+    let delivery = shown("m1", 1, MemoryLevel::Full);
+    let carried = summarized_memory(&[delivery]).unwrap();
+    assert_eq!(carried[0].level, MemoryLevel::Summarized);
+    let page = [Message::User(Box::new(UserMessage {
+        memory_references: Some(carried),
+        ..UserMessage::default()
+    }))];
+
+    let kept = [record("m1", json!({"priority": "critical"}))];
+    assert!(stale_memory_references(&kept, &page).is_empty());
+    let again = memory_delivery(&kept, &page, "s", "", 1200).unwrap();
+    assert!(again.text.contains("body of m1"), "{}", again.text);
+
+    let forgotten = [record("m1", json!({"status": "forgotten", "revision": 2}))];
+    let stale = stale_memory_references(&forgotten, &page);
+    assert_eq!(stale[0].level, MemoryLevel::Invalidated);
+}
+
+#[test]
+fn words_of_a_model_are_no_evidence() {
+    let answered = |name: &str| {
+        Message::Tool(ToolMessage {
+            name: name.to_owned(),
+            content: format!("said by {name}"),
+            ..ToolMessage::default()
+        })
+    };
+    let messages = ["context", "task", "read"].map(answered);
+    let sources = memory_sources(&messages, "s");
+    assert_eq!(sources.len(), 1);
+    assert_eq!(sources[0].quote, "said by read");
 }

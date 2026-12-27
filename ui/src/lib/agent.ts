@@ -1,4 +1,5 @@
 import { countLabel } from "./format";
+import type { MessageKey } from "./i18n/catalogs";
 import { t } from "./i18n.svelte";
 import { oneLine, streamingField } from "./partial-json";
 import { presentationIcon, toolArgs, toolName, toolSubject } from "./tool-presentation";
@@ -216,7 +217,15 @@ export function baseName(path: string): string {
 }
 
 /** Tools whose `path` names one project file the card can open. */
-const FILE_TOOLS: ReadonlySet<string> = new Set(["read", "write", "edit", "lsp"]);
+const FILE_TOOLS: ReadonlySet<string> = new Set(["read", "media_read", "write", "edit", "lsp"]);
+
+/** What the model got from a recording, and how. */
+const MEDIA_METHODS: Record<string, MessageKey> = {
+  frames: "Frames",
+  audio: "Sound",
+  described: "Frames in words",
+  unheard: "Sound not heard",
+};
 
 function actionMeta(
   call: AgentToolCall,
@@ -228,6 +237,10 @@ function actionMeta(
     const start = typeof data.start === "number" ? data.start : 0;
     const end = typeof data.end === "number" ? data.end : 0;
     if (start > 0 && end >= start) return `L${start}-${end}`;
+  }
+  if (data.kind === "media" && Array.isArray(data.methods)) {
+    const labels = data.methods.map((method) => MEDIA_METHODS[String(method)]);
+    return labels.flatMap((label) => (label ? [t(label)] : [])).join(" · ");
   }
   if (call.name === "glob" && typeof data.count === "number") {
     return countLabel(data.count, "file");

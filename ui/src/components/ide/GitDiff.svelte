@@ -8,7 +8,7 @@
     onEdit,
     back = false,
   }: {
-    diff: { path: string; text: string; staged: boolean };
+    diff: { path: string; text: string; staged: boolean; truncated?: boolean };
     onClose: () => void;
     onEdit: () => void;
     /** The diff stands in place of the list, so leaving it reads as going back. */
@@ -17,21 +17,25 @@
 
   type DiffLineKind = "add" | "del" | "hunk" | "meta" | "context";
 
-  function classify(line: string): DiffLineKind {
+  /** `body`: inside a hunk, where `---` is a removed line of text and no file header. */
+  function classify(line: string, body: boolean): DiffLineKind {
     if (line.startsWith("@@")) return "hunk";
-    if (line.startsWith("+++") || line.startsWith("---") || line.startsWith("diff ") || line.startsWith("index ")) {
-      return "meta";
-    }
+    const header = line.startsWith("+++") || line.startsWith("---");
+    if (line.startsWith("diff ") || line.startsWith("index ") || (!body && header)) return "meta";
     if (line.startsWith("+")) return "add";
     if (line.startsWith("-")) return "del";
     return "context";
   }
 
-  const lines = $derived(
-    diff.text
-      ? diff.text.split("\n").map((text, index) => ({ id: index, text, kind: classify(text) }))
-      : [],
-  );
+  const lines = $derived.by(() => {
+    let body = false;
+    return (diff.text ? diff.text.split("\n") : []).map((text, index) => {
+      const kind = classify(text, body);
+      if (kind === "hunk") body = true;
+      else if (text.startsWith("diff ")) body = false;
+      return { id: index, text, kind };
+    });
+  });
 </script>
 
 <section class="git-diff" aria-label={t("Git changes")}>
@@ -50,6 +54,7 @@
       </button>
     {/if}
   </header>
+  {#if diff.truncated}<p class="cut" role="status">{t("Only the first part of this diff is shown.")}</p>{/if}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex (The diff scroll region is keyboard accessible.) -->
   <div class="diff-body" tabindex="0" role="region" aria-label={t("Diff text")}>
     {#if lines.length === 0}
@@ -134,6 +139,13 @@
   }
   .diff-line.is-meta {
     color: var(--muted);
+  }
+  .cut {
+    margin: 0;
+    padding: 6px 16px;
+    border-bottom: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 12px;
   }
   .empty {
     padding: 16px;

@@ -12,4 +12,7 @@ export default {
   "Brought in a chat's work": "チャットの作業を取り込みました",
   "Show {0} chats": ["チャットを表示: ", 0, " 件"],
   "Hide {0} chats": ["チャットを非表示: ", 0, " 件"],
+  Settled: "完了",
+  Settle: "完了に移動",
+  "Return to the list": "リストに戻す",
 } as const;

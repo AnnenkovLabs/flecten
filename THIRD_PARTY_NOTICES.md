@@ -64,6 +64,12 @@ Sources: https://github.com/JetBrains/benjamin-plus-skill, https://github.com/na
 
 The desktop engine includes Flamewake (Copyright 2026 Flamewake contributors, MIT) and the Geologica font (Copyright 2020 The Geologisk Project Authors, SIL Open Font License 1.1). The packaged app includes both licenses in `licenses/Flamewake-LICENSE` and `licenses/Geologica-OFL.txt`.
 
+## Excalifont
+
+Mermaid diagrams use the Excalifont font (Copyright 2024 by Excalidraw, SIL Open Font License 1.1). The license is in `ui/src/assets/fonts/OFL-Excalifont.txt`.
+
+Source: https://github.com/excalidraw/excalidraw
+
 ## Dopamine Engineering
 
 `prompts/lines/github/dopamine-engineering.md` is the `dopamine-engineering` skill from dopamine-talk (Copyright 2026 AnnenkovLabs, MIT License), kept word for word. A GitHub line and the coding tasks it delegates receive it. It is bundled with the app and never fetched at run time.

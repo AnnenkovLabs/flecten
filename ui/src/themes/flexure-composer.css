@@ -102,6 +102,11 @@ html:root[data-theme="flexure"] {
     }
   }
 
+  /* The text starts where the sign of the first button does. */
+  .composer .prompt-stage {
+    padding-inline: 5px;
+  }
+
   .composer-action-set {
     align-items: center;
     background: none;
@@ -246,6 +251,25 @@ html:root[data-theme="flexure"] {
     }
   }
 
+  /* Beside the editor the row is short: the branch and the commit keep their signs, the model its name. */
+  @container composer (max-width: 420px) {
+    .composer-under {
+      padding: 0 2px;
+
+      :is(.model-button, .composer-select, .git-branch, .git-main, .lh-context-button) {
+        padding: 0 8px;
+      }
+
+      :is(.git-branch > span, .git-split) {
+        display: none;
+      }
+
+      .model-picker {
+        flex: 0 1 auto;
+      }
+    }
+  }
+
   .lh-context-line {
     position: relative;
     display: block;
@@ -297,16 +321,17 @@ html:root[data-theme="flexure"] {
 
   .ns-project-context {
     align-items: baseline;
-    gap: 14px;
+    gap: 4px 18px;
     margin-bottom: 26px;
     padding: 0;
   }
 
   .ns-picker {
-    margin-inline-start: 8px;
+    margin-inline-start: 9px;
   }
 
   .ns-picker-trigger {
+    gap: 14px;
     max-width: 100%;
     height: auto;
     padding: 0;
@@ -324,19 +349,15 @@ html:root[data-theme="flexure"] {
       font-size: clamp(36px, 4.4vw, 60px);
       font-weight: 500;
       letter-spacing: -0.045em;
-      /* Room for the tails of the letters, the name is cut at its box when it is long. */
+      /* Room for the tails of the letters and for the last one, which the tight setting pulls out of the box. */
       line-height: 1.3;
       margin-block: -0.08em;
+      padding-right: 0.06em;
     }
 
     > .ns-picker-chevron {
-      color: var(--muted);
-      opacity: 0;
-      transition: opacity 150ms;
-    }
-
-    &:is(:hover, :focus-visible, [aria-expanded="true"]) > .ns-picker-chevron {
-      opacity: 1;
+      padding-top: 0.5em;
+      scale: 1.5;
     }
   }
 
@@ -348,6 +369,38 @@ html:root[data-theme="flexure"] {
     border-radius: var(--r1);
     color: var(--muted);
     font-size: 15px;
+  }
+}
+
+/* The field of a line is one row: attach, the text, the microphone and send. */
+html:root[data-theme="flexure"] .composer-wrap.is-line {
+  padding: 8px 28px 18px;
+
+  .composer {
+    flex-direction: row;
+    justify-content: normal;
+    gap: 0 4px;
+    min-height: 0;
+    padding: var(--gap);
+    border-radius: var(--r3);
+    background: var(--surface);
+    box-shadow: var(--cast1);
+
+    &::before {
+      display: block;
+    }
+  }
+
+  .prompt-stage {
+    padding-inline: 0;
+  }
+
+  .prompt-editor {
+    padding: 7px 4px;
+  }
+
+  .composer-bar :is(.attach, .voice, .voice-cancel, .composer-primary, .queue-send, .steer-send) {
+    border-radius: calc(var(--r3) - var(--gap));
   }
 }
 

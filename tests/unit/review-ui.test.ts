@@ -304,6 +304,29 @@ describe("review store", () => {
     store.dispose();
   });
 
+  test("puts findings back when the fix chat cannot start and forgets another project", async () => {
+    const done = run({ status: "done", findings: [FINDING] });
+    const { host, sent } = createHost((command) => {
+      if (command.type === "review.get") return { run: done };
+      if (command.type === "review.list") return { runs: [] };
+      if (command.type === "review.triage")
+        return { run: done, ...(command.triage === "fixing" ? { handoff: "fix it" } : {}) };
+      return { overview: overview() };
+    });
+    host.startFixChat = async () => {
+      throw new Error("busy");
+    };
+    const store = new ReviewStore(host);
+    await store.openFor("/one");
+    await store.openRun(done.id);
+    await store.triage([FINDING.id], "fixing");
+    expect(store.error).toBe("busy");
+    expect(sent("review.triage").map((command) => command.triage)).toEqual(["fixing", "open"]);
+    await store.openFor("/two");
+    expect(store.activeRun).toBeNull();
+    store.dispose();
+  });
+
   test("opens a review that is already running and can stop it", async () => {
     let stopped = false;
     const { host, sent } = createHost((command) => {

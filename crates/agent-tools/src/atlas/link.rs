@@ -64,10 +64,12 @@ async fn link(host: Arc<AgentHost>, args: Link, context: ToolContext) -> Result<
     let sessions: Vec<_> = sessions.into_iter().collect();
     let edits = PageEdits {
         sessions: Some(&sessions),
-        body: None,
+        ..PageEdits::default()
     };
     let next = write_page(path, &document.text, AtlasAuthor::User, Some(&meta), edits)?;
     let summary = format!("Link chat {session} to this page");
+    // The new text was made from what was just read.
+    target.saw(caller, path, &document.revision);
     let written = target
         .agent_write(path, &next, caller, &summary, &context.signal)
         .await

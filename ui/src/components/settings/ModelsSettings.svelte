@@ -2,6 +2,7 @@
   import type { ModelChoice } from "../../../../shared/model-choice";
   import type { WebSearchProviderId } from "../../../../shared/web-search";
   import { t } from "../../lib/i18n.svelte";
+  import Icon from "../Icon.svelte";
   import { settings } from "../../lib/settings.svelte";
   import { agentModelProviders, subagentModelRoles } from "../../lib/settings/model-defaults";
   import ImageModelsSettings from "./ImageModelsSettings.svelte";
@@ -112,6 +113,21 @@
             onChange={(choice) => setSubagent(role.id, choice)} />
         {/each}
       </div>
+      {#if settings.subagentRoleIssues.length > 0}
+        <details class="st-details">
+          <summary>{t("Role issues: {0}", [settings.subagentRoleIssues.length])}<Icon name="chevron-down" size={14} class="st-chevron" /></summary>
+          <div class="st-details-body">
+            <div class="st-card">
+              {#each settings.subagentRoleIssues as issue (issue.source)}
+                <div class="diagnostic is-error">
+                  <span class="diagnostic-source">{issue.source}</span>
+                  <span>{issue.message}</span>
+                </div>
+              {/each}
+            </div>
+          </div>
+        </details>
+      {/if}
     </div>
     <div class="st-group">
       <h3 class="st-group-title">Twin</h3>

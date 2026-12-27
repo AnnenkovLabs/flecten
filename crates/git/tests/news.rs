@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use fl_git::github::{News, Seen, collect_news};
-use fl_proto_services::git::{PullComment, PullDetail};
+use fl_proto_services::git::{PullCheckState, PullChecks, PullComment, PullDetail};
 
 fn detail(head: &str) -> PullDetail {
     serde_json::from_value(serde_json::json!({
@@ -75,4 +75,20 @@ fn reports_only_comments_of_others_who_may_be_heard() {
         texts(&news(Some(&before), &next, true)),
         ["outsider commented: \"Please check this. Thanks.\""]
     );
+}
+
+#[test]
+fn checks_have_not_passed_while_a_workflow_runs() {
+    let mut waiting = detail("123456789");
+    waiting.checks[0].state = PullCheckState::Passed;
+    waiting.pull.checks = PullChecks::Pending;
+    let mut before = waiting.clone();
+    before.checks.clear();
+    let before = news(None, &before, false).seen;
+
+    let still = news(Some(&before), &waiting, false);
+    assert!(texts(&still).is_empty());
+    waiting.pull.checks = PullChecks::Passing;
+    let done = news(Some(&still.seen), &waiting, false);
+    assert_eq!(texts(&done), ["All 1 checks passed on 1234567."]);
 }

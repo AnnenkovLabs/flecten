@@ -11,10 +11,11 @@ use fl_base::{Abort, BoxFuture, Error, Result, prompt, task, utf16};
 use fl_events::context_reference::{ContextKind, ContextReference, with_runtime_contexts};
 use fl_events::storage::{AttentionAcceptance, SessionListOptions, SessionSummary};
 use fl_events::{RunStopReason, ToolResult, is_user_message};
-use fl_ports::{HistoryQuery, Peers, SessionLogs, SessionPool, TimedEvent};
+use fl_ports::{HistoryQuery, Peers, SessionLogs, SessionPool, Subscription, TimedEvent};
 use fl_proto_services::chats::ChatResult;
 
 use super::history::{file_history, recent};
+use super::unread;
 use crate::chats::{ChatLinks, fail};
 use crate::started::hand_over;
 
@@ -31,16 +32,19 @@ pub struct PeerDeps {
 }
 
 /// The chats of a project as equals of each other.
-pub struct PeerService(Arc<Core>);
+pub struct PeerService(Arc<Core>, #[allow(dead_code)] Subscription);
 
 pub(super) struct Core {
     pub(super) deps: PeerDeps,
     /// When each message between two chats went out.
     // shortcut: lives as long as the app, so a restart allows six more; persist it if that loops.
     sent: Mutex<HashMap<[String; 2], Vec<i64>>>,
+    /// Queued messages whose sender was told that they were not read.
+    // shortcut: a restart forgets them, so a later failed run may tell once more; persist if noisy.
+    pub(super) told: Mutex<HashSet<String>>,
 }
 
-pub(super) fn stopped(chat: &SessionSummary) -> bool {
+pub(crate) fn stopped(chat: &SessionSummary) -> bool {
     let acceptance = chat
         .attention
         .as_ref()
@@ -49,7 +53,7 @@ pub(super) fn stopped(chat: &SessionSummary) -> bool {
         || acceptance == Some(AttentionAcceptance::Stopped)
 }
 
-fn last_user_message(events: &[TimedEvent]) -> i64 {
+pub(crate) fn last_user_message(events: &[TimedEvent]) -> i64 {
     let event = events
         .iter()
         .rev()
@@ -59,10 +63,13 @@ fn last_user_message(events: &[TimedEvent]) -> i64 {
 
 impl PeerService {
     pub fn new(deps: PeerDeps) -> Self {
-        Self(Arc::new(Core {
+        let core = Arc::new(Core {
             deps,
             sent: Mutex::default(),
-        }))
+            told: Mutex::default(),
+        });
+        let runs = unread::watch(&core);
+        Self(core, runs)
     }
 
     /// Runs `work` to its end; a failure becomes the result.
@@ -120,7 +127,7 @@ impl Core {
         self.sent.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    async fn sessions(&self) -> Result<Vec<SessionSummary>> {
+    pub(super) async fn sessions(&self) -> Result<Vec<SessionSummary>> {
         self.deps.logs.list(SessionListOptions::default()).await
     }
 
@@ -133,7 +140,7 @@ impl Core {
     }
 
     /// Chats this one leads or is led by: they belong to the `chats` tool.
-    async fn family(&self, chat: &str) -> Result<HashSet<String>> {
+    pub(super) async fn family(&self, chat: &str) -> Result<HashSet<String>> {
         // Read anew each time: the service of led chats writes this file through its own instance.
         let links = ChatLinks::new(&self.deps.cwd).list().await?;
         let other = |link: crate::chats::ChatLink| match chat {

@@ -65,6 +65,7 @@ export function overview(overrides: Partial<ReviewOverview> = {}): ReviewOvervie
     sessions: [{ id: "s1", title: "Login", updatedAt: "2026-01-01T00:00:00.000Z", files: 3 }],
     projectFiles: 40,
     rules: false,
+    dismissals: [],
     ...overrides,
   };
 }

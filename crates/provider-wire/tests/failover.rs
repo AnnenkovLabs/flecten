@@ -115,6 +115,7 @@ async fn a_blind_fallback_gets_notes_instead_of_images() {
         path: path.map(Into::into),
         data: "AAAA".into(),
         name: path.map(|_| "cat.png".into()),
+        at_seconds: None,
         estimated_tokens: None,
     };
     let images = vec![

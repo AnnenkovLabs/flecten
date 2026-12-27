@@ -13,6 +13,7 @@ export function createSquatCounter(standing: number): SquatCounter {
   // A fifth of the standing height is an honest half squat: about 0.33 m for eyes at 1.62 m.
   const needed = Math.max(0.26, standing * 0.2);
   let height = standing;
+  let jumped = 0;
   let low = false;
   let held = 0;
   let deepest = 0;
@@ -27,8 +28,13 @@ export function createSquatCounter(standing: number): SquatCounter {
       return shallow;
     },
     step(raw, dt) {
-      // A jump of this size in one frame is a tracking glitch.
-      if (Math.abs(raw - height) > 0.3 && dt < 0.05) return undefined;
+      // A jump of this size in one frame is a tracking glitch, unless the head stays there.
+      if (Math.abs(raw - height) > 0.3 && dt < 0.05) {
+        jumped += dt;
+        if (jumped < 0.2) return undefined;
+        height = raw;
+      }
+      jumped = 0;
       height += (raw - height) * (1 - Math.exp(-dt / 0.07));
       const drop = standing - height;
       since += dt;

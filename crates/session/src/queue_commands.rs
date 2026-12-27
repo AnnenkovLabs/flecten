@@ -123,6 +123,23 @@ pub(crate) fn edit(runtime: &Arc<Runtime>, id: &str, text: &str) -> Answer {
     saved(runtime, change(runtime, |queue| queue.edit(id, text)))
 }
 
+/// Holds a waiting message back while the user rewrites it, or lets it go.
+pub(crate) fn hold(runtime: &Arc<Runtime>, id: &str, held: bool) -> Answer {
+    let mut state = runtime.state();
+    if held {
+        if let Err(error) = state.queue.hold(id) {
+            return now(Err(error));
+        }
+        state.steering.withdraw(id);
+    } else {
+        state.queue.release(id);
+        if let Some(item) = find(state.queue.list(), id).cloned() {
+            state.steering.push(&item);
+        }
+    }
+    now(Ok(json!({ "queue": state.queue.list() })))
+}
+
 /// Takes a message back.
 pub(crate) fn remove(runtime: &Arc<Runtime>, id: &str) -> Answer {
     let removed = change(runtime, |queue| {

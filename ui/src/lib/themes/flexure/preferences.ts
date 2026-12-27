@@ -8,6 +8,9 @@ const schema = z.object({
     .array(z.enum(["ide", "atlas", "kanban", "review", "twin", "lines", "flamewake"]))
     .default(["atlas", "kanban", "review"]),
   workFolded: z.boolean().default(false),
+  settledOpen: z.boolean().default(false),
+  /** Chats put into Settled or taken out of it by hand, by the key of the chat. */
+  marks: z.record(z.string(), z.object({ settled: z.boolean(), at: z.string() })).default({}),
   /** The level each model was last used with, by `provider/model`. */
   levels: z.record(z.string(), z.string()).default({}),
 });

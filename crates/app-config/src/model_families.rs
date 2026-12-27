@@ -9,7 +9,7 @@ use indexmap::{IndexMap, IndexSet};
 use serde_json::Value;
 
 /// What a level takes from its base model. Its own reasoning controls are deliberately absent.
-const INHERITED: [&str; 19] = [
+const INHERITED: [&str; 20] = [
     "context",
     "input",
     "output",
@@ -17,6 +17,7 @@ const INHERITED: [&str; 19] = [
     "reasoning",
     "vision",
     "audio",
+    "video",
     "pdf",
     "computerUse",
     "promptCache",

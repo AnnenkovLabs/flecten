@@ -62,15 +62,16 @@ fn see_through(modes: &[wgpu::CompositeAlphaMode]) -> Option<wgpu::CompositeAlph
 }
 
 impl Gpu {
-    pub fn new(instance: &wgpu::Instance, surface: Option<&wgpu::Surface<'_>>, format: Option<wgpu::TextureFormat>) -> Self {
+    /// Nothing when the computer has no graphics to draw with.
+    pub fn new(instance: &wgpu::Instance, surface: Option<&wgpu::Surface<'_>>, format: Option<wgpu::TextureFormat>) -> Option<Self> {
         let adapter = block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
             power_preference: wgpu::PowerPreference::LowPower,
             force_fallback_adapter: false,
             apply_limit_buckets: false,
             compatible_surface: surface,
         }))
-        .expect("no adapter");
-        let (device, queue) = block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).expect("no device");
+        .ok()?;
+        let (device, queue) = block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).ok()?;
         let format = format.unwrap_or_else(|| {
             let caps = surface.expect("surface or format").get_capabilities(&adapter);
             *caps
@@ -138,7 +139,7 @@ impl Gpu {
         let atlas_view = atlas.create_view(&Default::default());
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor { mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, ..Default::default() });
         let bind = bind(&device, &layout, &globals, &insts, &atlas_view, &sampler);
-        Self { adapter, device, queue, quad, strip, layout, globals, insts, insts_cap: 256, verts, verts_cap: 4096, atlas, atlas_view, sampler, bind, format }
+        Some(Self { adapter, device, queue, quad, strip, layout, globals, insts, insts_cap: 256, verts, verts_cap: 4096, atlas, atlas_view, sampler, bind, format })
     }
 
     /// Fifo, one frame of latency. Nothing when the surface cannot be transparent: it would cover the whole monitor.

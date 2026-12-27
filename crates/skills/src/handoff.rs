@@ -4,7 +4,7 @@ use fl_events::Message;
 use fl_ports::SkillDelivery;
 use futures_util::future::join_all;
 
-use crate::activation::delivered_activation;
+use crate::activation::{CachedActivation, delivered_activation};
 use crate::delivery::{ReadySkill, delivery_reference, render_skill_delivery};
 use crate::load::load_skill;
 use crate::scout::SkillPick;
@@ -28,6 +28,28 @@ impl Inner {
                 reason: "Still active for this task.".into(),
             })
             .collect()
+    }
+
+    /// A skill the model loaded stays active, with its limits, when compaction removed the result
+    /// that held its text. Its revision goes, so that asking for it again gives the text.
+    pub(crate) fn forget_cut(&self, session_id: &str, history: &[Message]) {
+        for entry in self.activations.of(session_id) {
+            let Some(call_id) = &entry.call_id else {
+                continue;
+            };
+            let kept = history
+                .iter()
+                .filter_map(Message::as_tool)
+                .any(|result| *result.tool_call_id == **call_id);
+            if !kept {
+                let forgotten = CachedActivation {
+                    revision: String::new(),
+                    call_id: None,
+                    ..entry
+                };
+                self.activations.activate(session_id, forgotten);
+            }
+        }
     }
 
     fn release(&self, session_id: &str, name: &str) {

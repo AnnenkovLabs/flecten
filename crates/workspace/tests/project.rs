@@ -57,8 +57,8 @@ async fn the_explorer_shows_empty_folders_and_never_leaves_the_project() {
         .unwrap();
     let trash = std::fs::read_dir(folder.join(".flecten/ide-trash"))
         .unwrap()
-        .next()
-        .unwrap()
+        .map(Result::unwrap)
+        .find(|entry| entry.file_name() != ".gitignore")
         .unwrap();
     assert_eq!(
         std::fs::read_to_string(trash.path().join("b.ts")).unwrap(),

@@ -73,8 +73,7 @@ fn locked() -> bool {
 unsafe extern "system" fn collect(hwnd: HWND, data: LPARAM) -> BOOL {
     unsafe {
         let mut cloaked = 0u32;
-        if IsWindowVisible(hwnd).as_bool() && pid(hwnd) != std::process::id()
-            && GetWindowTextLengthW(hwnd) > 0 {
+        if IsWindowVisible(hwnd).as_bool() && pid(hwnd) != std::process::id() {
             let _ = DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, (&raw mut cloaked).cast(), 4);
             if cloaked == 0 { (*(data.0 as *mut Vec<HWND>)).push(hwnd); }
         }
@@ -115,16 +114,15 @@ impl Body {
         (Rect { x: g.x, y: g.y, w: g.w as f64, h: g.h as f64 }, 1.0)
     }
 
-    pub async fn windows(&self) -> Vec<Window> {
+    pub async fn windows(&self) -> Result<Vec<Window>, Refused> {
         unsafe {
             let mut all: Vec<HWND> = vec![];
-            let _ = EnumWindows(Some(collect), LPARAM((&raw mut all) as _));
+            EnumWindows(Some(collect), LPARAM((&raw mut all) as _)).map_err(|_| Refused::Unsupported)?;
             let user = GetForegroundWindow();
             let agent = GetAncestor(HWND(self.input.lock().unwrap().keyboard as _), GA_ROOT);
-            all.into_iter().filter_map(|hwnd| {
+            Ok(all.into_iter().filter_map(|hwnd| {
                 let mut title = vec![0; GetWindowTextLengthW(hwnd) as usize + 1];
                 let n = GetWindowTextW(hwnd, &mut title);
-                if n == 0 { return None; }
                 let mut path = [0u16; 1024];
                 let mut len = path.len() as u32;
                 let mut born = FILETIME::default();
@@ -138,13 +136,20 @@ impl Body {
                     let _ = GetProcessTimes(*process, &mut born, &mut FILETIME::default(),
                         &mut FILETIME::default(), &mut FILETIME::default());
                 }
+                let mut name = String::from_utf16_lossy(&title[..n as usize]);
+                // A program with its own frame may have no title and still stand in the taskbar: the head has to see it.
+                let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
+                if name.is_empty() && (style & WS_EX_APPWINDOW.0 != 0
+                    || style & (WS_EX_TOOLWINDOW.0 | WS_EX_NOACTIVATE.0) == 0 && GetWindow(hwnd, GW_OWNER).is_err()) {
+                    name = "untitled".into();
+                }
                 Some(Window {
-                    id: hwnd.0 as _, app, title: String::from_utf16_lossy(&title[..n as usize]),
+                    id: hwnd.0 as _, app, title: name,
                     rect: bounds(hwnd).ok()?, visible: !IsIconic(hwnd).as_bool(),
                     mine: self.input.lock().unwrap().periods.iter().any(|p| p.contains(&ticks(born))),
                     user: hwnd == user, agent: hwnd == agent,
                 })
-            }).collect()
+            }).collect())
         }
     }
 
@@ -293,6 +298,8 @@ fn message_loop(hwnd: HWND, state: Arc<Mutex<input::Input>>, events: UnboundedSe
                     let now = locked();
                     if now != was_locked {
                         was_locked = now;
+                        // A talk key that was latched or held does not survive the lock.
+                        if now { (talking, latched, tap, start) = (false, false, None, None) }
                         emit(BodyEvent::Locked(now));
                     }
                 }

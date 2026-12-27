@@ -1,8 +1,11 @@
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import { normalizeUpdateSettings } from "../shared/update-settings.cjs";
+import { messageCopy } from "./dialog-copy.mjs";
 import { githubUpdateProvider } from "./github-update-provider.mjs";
+import { proxiedFetch, proxyCredentials } from "./proxy-login.mjs";
 import { signedUpdateProvider } from "./signed-update-provider.mjs";
+import { installProblem } from "./update-install-check.mjs";
 import { trustedUpdateKey } from "./update-signature.mjs";
 import {
   backgroundCheckDelayMs,
@@ -88,7 +91,7 @@ function defaultFetch() {
   try {
     // Electron net.fetch uses Chromium's network stack (OS proxy, PAC, and root certificates).
     const net = require("electron")?.net;
-    if (typeof net?.fetch === "function") return (url, init) => net.fetch(url, init);
+    if (typeof net?.fetch === "function") return proxiedFetch(net);
   } catch {
     // Non-Electron runtimes (tests) fall back to global fetch.
   }
@@ -158,7 +161,6 @@ export function createUpdater({ source, emit, settings, automated = false }, dep
   const configureFeed = (target) => {
     autoUpdater.autoDownload = false;
     autoUpdater.autoInstallOnAppQuit = current.installOnQuit;
-    autoUpdater.disableDifferentialDownload = true;
     autoUpdater.disableWebInstaller = true;
     autoUpdater.channel = updateChannel(current.channel);
     // electron-updater enables downgrades in its channel setter.
@@ -207,6 +209,27 @@ export function createUpdater({ source, emit, settings, automated = false }, dep
     return status;
   };
 
+  const inApplications = dependencies.inApplications ??
+    (() => require("electron")?.app?.isInApplicationsFolder?.());
+  /** The error that says why this copy of the app cannot be replaced, or null. */
+  const cannotInstall = () => {
+    const key = (dependencies.installProblem ?? installProblem)({
+      installer: autoUpdater.installerPath,
+      inApplications: process.platform === "darwin" ? inApplications() : undefined,
+    });
+    return key ? updateError("ERR_UPDATER_CANNOT_INSTALL", messageCopy(dependencies.locale?.())[key]) : null;
+  };
+  // Installing on quit does not come through `install` below.
+  if (autoUpdater.install) {
+    const native = autoUpdater.install.bind(autoUpdater);
+    autoUpdater.install = (...args) => {
+      const problem = cannotInstall();
+      if (!problem) return native(...args);
+      autoUpdater.dispatchError?.(problem);
+      return false;
+    };
+  }
+
   const publishAndPlan = (next) => {
     if (!next) return status;
     const previous = status.state;
@@ -234,10 +257,17 @@ export function createUpdater({ source, emit, settings, automated = false }, dep
   };
 
   const listeners = UPDATER_EVENTS.map((event) => {
-    const handler = (payload) => publishAndPlan(mapUpdaterEvent(event, payload));
+    // Squirrel.Mac refuses a read-only copy with its own words.
+    const handler = (payload) => publishAndPlan(mapUpdaterEvent(
+      event, event === "error" && process.platform === "darwin" ? cannotInstall() ?? payload : payload,
+    ));
     autoUpdater.on(event, handler);
     return [event, handler];
   });
+
+  const login = (authInfo, callback) => callback(...(proxyCredentials(authInfo) ?? []));
+  autoUpdater.on("login", login);
+  listeners.push(["login", login]);
 
   const install = () => {
     if (status.state !== "downloaded") {
@@ -247,6 +277,8 @@ export function createUpdater({ source, emit, settings, automated = false }, dep
       };
     }
     try {
+      const problem = cannotInstall();
+      if (problem) return publish(failedStatus(problem));
       autoUpdater.quitAndInstall(false, true);
     } catch (error) {
       return publish(failedStatus(error));

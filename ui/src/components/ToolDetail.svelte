@@ -57,6 +57,10 @@
         (action.subject.length > 64 || action.subject.includes("\n") || Boolean(action.explanation)),
     ),
   );
+  // A command ran without a snapshot of the project.
+  const unsaved = $derived(
+    (detail?.resultData as { checkpoint?: { unavailable?: string } } | undefined)?.checkpoint?.unavailable,
+  );
   const hasBody = $derived(
     input.length > 0 ||
       output.length > 0 ||
@@ -98,11 +102,13 @@
   <div class="detail">
     {#if detail?.exitCode !== undefined ||
       detail?.fullOutputPath ||
+      unsaved ||
       detail?.file}
       <div class="detail-meta">
         {#if detail?.exitCode !== undefined}
           <span class:is-failed={detail.exitCode !== 0}>{t("Exit code {0}", [detail.exitCode])}</span>
         {/if}
+        {#if unsaved}<span>{t("Cannot be undone: {0}", [unsaved])}</span>{/if}
         {#if detail?.file && !action.failed}
           {@const file = detail.file}
           <button
@@ -264,7 +270,7 @@
     color: var(--text-2);
     font-size: 12px;
     text-decoration: underline;
-    text-decoration-color: rgba(240, 239, 237, 0.24);
+    text-decoration-color: color-mix(in srgb, var(--text) 24%, transparent);
     text-decoration-skip-ink: auto;
     text-underline-offset: 3px;
     transition:
@@ -306,7 +312,7 @@
     margin: 0;
     padding: 8px 10px;
     border-radius: calc(8px * var(--round));
-    background: rgba(240, 239, 237, 0.035);
+    background: color-mix(in srgb, var(--text) 3.5%, transparent);
     box-shadow: inset 0 1px 0 rgba(240, 239, 237, 0.04);
     color: var(--text-2);
     font-family: var(--mono);
@@ -333,7 +339,7 @@
   .patch {
     padding: 6px 0;
     border-radius: calc(8px * var(--round));
-    background: rgba(240, 239, 237, 0.035);
+    background: color-mix(in srgb, var(--text) 3.5%, transparent);
     box-shadow: inset 0 1px 0 rgba(240, 239, 237, 0.04);
     font-family: var(--mono);
     font-size: 12px;

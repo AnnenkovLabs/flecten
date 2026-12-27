@@ -19,7 +19,8 @@ fn regex(source: &str) -> Regex {
 static CANDIDATE: LazyLock<Regex> = LazyLock::new(|| {
     regex(
         "(?i-u)authorization|api[_-]?key|token|secret|password|passwd|cookie|-----BEGIN|eyJ|\
-         gh[pousr]_|github_pat_|AIza|AKIA|ASIA|AIDA|AROA|AIPA|ANPA|ANVA|ASCA|sk-|Bearer",
+         gh[pousr]_|github_pat_|AIza|AKIA|ASIA|AIDA|AROA|AIPA|ANPA|ANVA|ASCA|sk-|Bearer|\
+         xox[abposr]-|k_live_|k_test_|glpat-|npm_|hf_",
     )
 });
 
@@ -29,14 +30,16 @@ static PEM: LazyLock<Regex> = LazyLock::new(|| {
     )
 });
 
-/// JWT, GitHub, Google, AWS and OpenAI, each with its own fixed start.
-static TOKENS: LazyLock<[Regex; 5]> = LazyLock::new(|| {
+/// JWT, GitHub, Google, AWS, OpenAI, Slack, Stripe, GitLab, npm and Hugging Face, each with its
+/// own fixed start.
+static TOKENS: LazyLock<[Regex; 6]> = LazyLock::new(|| {
     [
         r"(?-u:\b)eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]*",
         r"(?-u:\b)(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})(?-u:\b)",
         r"(?-u:\b)AIza[0-9A-Za-z_-]{35}(?-u:\b)",
         r"(?-u:\b)(?:AKIA|ASIA|AIDA|AROA|AIPA|ANPA|ANVA|ASCA)[A-Z0-9]{16}(?-u:\b)",
         r"(?-u:\b)sk-[A-Za-z0-9_-]{8,}(?-u:\b)",
+        r"(?-u:\b)(?:xox[abposr]-[A-Za-z0-9-]{10,}|[sr]k_(?:live|test)_[A-Za-z0-9]{16,}|glpat-[A-Za-z0-9_-]{20,}|npm_[A-Za-z0-9]{36}|hf_[A-Za-z0-9]{30,})",
     ]
     .map(regex)
 });
@@ -48,6 +51,36 @@ static STEM: LazyLock<Regex> =
     LazyLock::new(|| regex("(?i-u)authorization|api[_-]?key|token|secret|password|passwd|cookie"));
 
 pub(super) fn redact_patterns(text: &str) -> Cow<'_, str> {
+    then(redact_address_passwords(text), redact_formats)
+}
+
+/// The password in `scheme://user:password@host`, read from the shape of the address alone.
+fn redact_address_passwords(text: &str) -> Cow<'_, str> {
+    let ends_host = |char: char| {
+        matches!(char, '/' | '?' | '#' | '"' | '\'' | '`' | '\\') || char.is_whitespace()
+    };
+    let mut edits = Edits::new(text);
+    for (at, separator) in text.match_indices("://") {
+        let start = at + separator.len();
+        let authority = text[start..].split(ends_host).next().unwrap_or_default();
+        let Some((user, _)) = authority.rsplit_once('@') else {
+            continue;
+        };
+        let Some((name, password)) = user.split_once(':') else {
+            continue;
+        };
+        // `{password}`, `${PASS}` and `<password>` cannot stand in an address: a template.
+        let is_template = password.starts_with(['{', '<']) && password.ends_with(['}', '>'])
+            || password.starts_with("${") && password.ends_with('}');
+        if !password.is_empty() && !is_template {
+            let from = start + name.len() + 1;
+            edits.replace(from..start + user.len(), &mask_value(password));
+        }
+    }
+    edits.finish()
+}
+
+fn redact_formats(text: &str) -> Cow<'_, str> {
     if !CANDIDATE.is_match(text) {
         return Cow::Borrowed(text);
     }
@@ -103,19 +136,45 @@ fn redact_assigned(text: &str) -> Cow<'_, str> {
     let mut from = 0;
     while let Some(name) = next_name(text, from) {
         from = name.end;
-        if !contains_stem(&text[name.clone()]) {
+        let said = &text[name.clone()];
+        if !contains_stem(said) {
             continue;
         }
         let Some(start) = after_separator(text, name.end) else {
+            if let Some(value) = flag_value(text, &name) {
+                from = value.end;
+                edits.replace(value.clone(), &mask_value(&text[value]));
+            }
             continue;
         };
         let end = text[start..]
             .find(['\r', '\n', '"', '\''])
             .map_or(text.len(), |at| start + at);
+        // `max_tokens: 4000` and `Design tokens: colors and spacing` hold no credential.
+        let value = text[start..end].trim();
+        let is_word = value.len() >= 8 && !value.contains(char::is_whitespace);
+        let is_number = value.bytes().all(|byte| byte.is_ascii_digit());
+        if !names_a_value(said) && (!is_word || is_number) {
+            continue;
+        }
         from = from.max(end);
         edits.replace(start..end, &mask_value(&text[start..end]));
     }
     edits.finish()
+}
+
+/// The word after `--password`.
+fn flag_value(text: &str, name: &Range<usize>) -> Option<Range<usize>> {
+    let said = &text[name.clone()];
+    let rest = text[name.end..].strip_prefix(' ')?;
+    if !said.starts_with("--") || !names_a_value(said) || rest.starts_with(['-', ' ']) {
+        return None;
+    }
+    let len = rest
+        .find(|char: char| char.is_whitespace() || matches!(char, '"' | '\''))
+        .unwrap_or(rest.len());
+    let start = name.end + 1;
+    (len > 0).then(|| start..start + len)
 }
 
 /// The next whole name that contains the word for a credential.

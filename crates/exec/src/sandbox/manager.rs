@@ -9,9 +9,9 @@ use fl_base::{BoxFuture, Error, Result};
 use super::codes;
 use super::git::{GitOptions, Repo, failed, git, must_git};
 use super::model::{SandboxApply, SandboxFinish, SandboxManagerOptions, SandboxView};
-use super::patch::{apply_patch, commit_worktree, merged_into, sandbox_patch};
+use super::patch::{apply_patch, commit_worktree, merged_into, unapplied_patch};
 use super::ports::release_ports;
-use super::registry::{SandboxRecord, SandboxRegistry, SandboxState};
+use super::registry::{SandboxOwnerKind, SandboxRecord, SandboxRegistry, SandboxState};
 use super::status::{WorktreeStatus, worktree_status};
 use super::worktree::remove_worktree;
 
@@ -59,7 +59,8 @@ impl SandboxManager {
 
     /// Lets a chat go: the sandbox stays, and no chat works in it.
     pub fn release(&self, session_id: &str) -> Result<Option<SandboxRecord>> {
-        let Some(mut record) = self.for_session(session_id) else {
+        let found = self.for_session(session_id);
+        let Some(mut record) = found.or_else(|| self.lost(session_id)) else {
             return Ok(None);
         };
         record.owner.session_id = None;
@@ -75,7 +76,7 @@ impl SandboxManager {
             let mut record = manager.must(&id)?;
             let tree = record.tree();
             let before = worktree_status(&tree).await?;
-            if before.dirty == 0 && before.commits == 0 {
+            if before.dirty == 0 && before.commits == 0 && before.ignored == 0 {
                 manager.drop_sandbox(&record, false).await?;
                 return Ok(SandboxFinish::Removed);
             }
@@ -108,7 +109,8 @@ impl SandboxManager {
             let tree = record.tree();
             commit_worktree(&tree, &format!("flecten: sandbox {id}")).await?;
             let head = must_git(&tree.path, &["rev-parse", "HEAD"], GitOptions::default()).await?;
-            let patch = sandbox_patch(&tree).await?;
+            let applied = record.applied_commit.as_deref();
+            let patch = unapplied_patch(&repo_of(&record), &tree, applied).await?;
             if patch.is_empty() {
                 return Ok(SandboxApply::NoChanges);
             }
@@ -153,8 +155,8 @@ impl SandboxManager {
                 return Err(Error::new(
                     codes::HAS_CHANGES,
                     format!(
-                        "Sandbox {id} holds work that is nowhere else: {} commit(s) on {} and {} uncommitted path(s). Apply or merge it first, or remove it with force.",
-                        status.commits, record.branch, status.dirty
+                        "Sandbox {id} holds work that is nowhere else: {} commit(s) on {}, {} uncommitted path(s) and {} written file(s) that git ignores. Apply or merge it first, or remove it with force.",
+                        status.commits, record.branch, status.dirty, status.ignored
                     ),
                 ));
             }
@@ -186,13 +188,25 @@ impl SandboxManager {
         })
     }
 
-    /// Forgets sandboxes whose folder is gone, for example deleted by hand. Branches stay. Returns
-    /// how many there were.
+    /// The sandbox of a chat whose folder somebody deleted: that chat must not go on in the
+    /// project by itself.
+    pub fn lost(&self, session_id: &str) -> Option<SandboxRecord> {
+        if self.for_session(session_id).is_some() {
+            return None;
+        }
+        let owned = |record: &SandboxRecord| record.owner.session_id.as_deref() == Some(session_id);
+        self.registry.list().into_iter().find(owned)
+    }
+
+    /// Forgets sandboxes whose folder is gone, for example deleted by hand, unless a chat still
+    /// works in one. Branches stay. Returns how many there were.
     pub fn reconcile(&self) -> BoxFuture<'static, Result<usize>> {
         self.change(|manager| async move {
             let mut dropped = 0;
             for record in manager.registry.list() {
-                if !Path::new(&record.path).exists() {
+                let held = record.owner.kind == SandboxOwnerKind::Chat
+                    && record.owner.session_id.is_some();
+                if !held && !Path::new(&record.path).exists() {
                     let _ = manager.drop_sandbox(&record, true).await;
                     dropped += 1;
                 }
@@ -237,6 +251,8 @@ async fn disposable(record: &SandboxRecord, status: &WorktreeStatus) -> bool {
         return true;
     }
     status.dirty == 0
+        // Neither a commit nor an applied patch holds these.
+        && status.ignored == 0
         && (status.commits == 0
             || still_applied(record).await
             || merged_into(Path::new(&record.repo), &record.tree()).await)

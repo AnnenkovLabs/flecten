@@ -82,7 +82,7 @@ const KEYS: [&str; 5] = [
 /// Checks an answer; the error names what is wrong without repeating any of it.
 pub(crate) fn summary_fields(mut answer: Map<String, Value>) -> Result<SummaryFields, String> {
     let mut problems = Vec::new();
-    let texts = KEYS.map(|key| match answer.remove(key) {
+    let texts = KEYS.map(|key| match answer.remove(key).map(joined) {
         Some(Value::String(text)) if !trim(&text).is_empty() => trim(&text).to_owned(),
         Some(Value::String(_)) => {
             problems.push(format!("{key}:too_small"));
@@ -107,6 +107,18 @@ pub(crate) fn summary_fields(mut answer: Map<String, Value>) -> Result<SummaryFi
         next,
         risks,
     })
+}
+
+/// A list of strings, as models often answer for risks, reads as one text.
+fn joined(value: Value) -> Value {
+    let Value::Array(items) = &value else {
+        return value;
+    };
+    let lines: Option<Vec<&str>> = items.iter().map(Value::as_str).collect();
+    match lines {
+        Some(lines) => Value::String(lines.join("\n")),
+        None => value,
+    }
 }
 
 pub(crate) fn answer_object(text: &str) -> Result<Map<String, Value>, String> {

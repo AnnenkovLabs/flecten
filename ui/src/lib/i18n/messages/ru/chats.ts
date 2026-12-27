@@ -12,4 +12,7 @@ export default {
   "Brought in a chat's work": "Перенёс работу чата",
   "Show {0} chats": ["Показать чаты: ", 0],
   "Hide {0} chats": ["Скрыть чаты: ", 0],
+  Settled: "Завершённые",
+  Settle: "В завершённые",
+  "Return to the list": "Вернуть в список",
 } as const;

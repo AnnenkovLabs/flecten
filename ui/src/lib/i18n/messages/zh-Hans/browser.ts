@@ -136,4 +136,5 @@ export default {
     0,
     " 的登录状态重新开始。",
   ],
+  "The chosen files are larger than 50 MB.": "所选文件超过 50 MB。",
 } as const;

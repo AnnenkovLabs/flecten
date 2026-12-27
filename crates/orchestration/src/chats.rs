@@ -26,4 +26,4 @@ pub use service::ChatService;
 
 pub(crate) use deps::fail;
 pub(crate) use links::{ChatLink, ChatLinks};
-pub(crate) use report::{changed_files, file_list, sandbox_of};
+pub(crate) use report::{changed_files, file_list, sandbox_of, sessions_of};

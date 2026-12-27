@@ -153,10 +153,10 @@
     border: 0;
     border-radius: calc(10px * var(--round));
     outline: 0;
-    background: rgba(240, 239, 237, 0.04);
+    background: color-mix(in srgb, var(--text) 4%, transparent);
     color: var(--text);
     font-size: 14px;
-    box-shadow: inset 0 0 0 1px rgba(240, 239, 237, 0.09);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 9%, transparent);
     transition: box-shadow 140ms var(--ease);
   }
 
@@ -201,7 +201,7 @@
     border-radius: 999px;
     color: var(--muted);
     font-size: 12px;
-    box-shadow: inset 0 0 0 1px rgba(240, 239, 237, 0.09);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 9%, transparent);
     transition:
       color 140ms var(--ease),
       box-shadow 140ms var(--ease),
@@ -209,9 +209,9 @@
   }
 
   .proto-pill.is-on {
-    background: rgba(240, 239, 237, 0.08);
+    background: color-mix(in srgb, var(--text) 8%, transparent);
     color: var(--text);
-    box-shadow: inset 0 0 0 1px rgba(240, 239, 237, 0.2);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 20%, transparent);
   }
 
   .model-line {

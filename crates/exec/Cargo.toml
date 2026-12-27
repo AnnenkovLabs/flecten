@@ -11,6 +11,7 @@ doctest = false
 
 [dependencies]
 fl-base.workspace = true
+fl-checkpoints.workspace = true
 fl-ports.workspace = true
 fl-text.workspace = true
 fl-proto.workspace = true

@@ -1,8 +1,13 @@
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 
+use fl_atlas::lines::{Journal, Owed};
 use fl_base::time;
+use fl_events::command::QueueAdd;
+use fl_events::{Command, RoutedCommand};
+use fl_ports::SessionPool;
 use fl_ports::testing::text_turn;
-use fl_proto_services::lines::{LinesDecision, LinesDevice, LinesHeld};
+use fl_proto_services::lines::{LinesDecision, LinesDevice, LinesHeld, LinesJournalKind};
 use serde_json::{Value, json};
 
 use crate::support::{Stage, gate, lock, row, say, until};
@@ -229,5 +234,115 @@ async fn a_digest_that_failed_is_told_the_next_time() {
     })
     .await;
     until("the item", || lock(&line.book).digest.len() == 1).await;
+    stage.end().await;
+}
+
+#[tokio::test]
+async fn an_event_that_a_restart_cut_off_wakes_the_line_again() {
+    let mut row = Journal::new(
+        LinesJournalKind::Plugin,
+        "mail",
+        "event",
+        LinesDecision::Woke,
+    );
+    let id = "cut".to_owned();
+    row.entry.id.clone_from(&id);
+    row.entry.at = time::iso(time::now_ms());
+    row.owed = Some(Owed {
+        prompt: "MAIL FROM ANNA".to_owned(),
+        tries: 0,
+        at: None,
+    });
+    let journal = format!("{}\n", serde_json::to_string(&row).unwrap());
+    let turns = vec![say("hello", &[]), say("late", &[])];
+    let stage = Stage::with(turns, &[("lines/journal.jsonl", journal)]).await;
+    let line = stage.line();
+    stage.home.start();
+    until("the second try", || stage.result("late").is_some()).await;
+    until("the end of it", || {
+        row_of(&line, &id).is_some_and(|row| row.owed.is_none())
+    })
+    .await;
+    let seen = stage.seen();
+    assert!(seen.contains("MAIL FROM ANNA") && seen.contains("closed or restarted"));
+    assert_eq!(
+        row_of(&line, &id).unwrap().entry.decision,
+        LinesDecision::Spoke
+    );
+    stage.end().await;
+}
+
+#[tokio::test]
+async fn an_event_stays_owed_after_an_error_and_after_the_end_of_the_process() {
+    let stage = Stage::new(Vec::new()).await;
+    let line = stage.line();
+    let event = |key: &str| {
+        let mut event = mail(key);
+        event["gate"] = json!(false);
+        event
+    };
+    let owed = |key: &str| {
+        let key = Some(key.to_owned());
+        row(&line, |row| row.dedupe_key == key).and_then(|row| row.owed)
+    };
+    // The model has no turns, so this one ends in an error.
+    stage.home.relay(event("error")).await.unwrap();
+    let again = owed("error").unwrap();
+    assert!(again.tries == 1 && again.at.unwrap() > time::now_ms());
+
+    stage.silent.store(true, Ordering::SeqCst);
+    let turn = tokio::spawn(stage.home.relay(event("cut")));
+    until("the turn", || lock(&line.book).current.is_some()).await;
+    stage.home.stop().await.unwrap();
+    let _ = turn.await;
+    assert_eq!(owed("cut").unwrap().at, None);
+}
+
+fn row_of(line: &fl_lines::Line, id: &str) -> Option<Journal> {
+    row(line, |row| row.entry.id == id)
+}
+
+#[tokio::test]
+async fn a_line_speaks_in_a_turn_that_its_chat_started_by_itself() {
+    let stage = Stage::new(vec![say("answered", &[])]).await;
+    let line = stage.line();
+    let queued = QueueAdd {
+        id: Some("answer-1".to_owned()),
+        text: "Background question answered: yes".to_owned(),
+        ..QueueAdd::default()
+    };
+    let command = RoutedCommand {
+        session_id: Some(line.session_id.clone()),
+        command: Command::QueueAdd(Box::new(queued)),
+    };
+    stage.pool.send(command).await.unwrap();
+    until("the answer", || stage.result("answered").is_some()).await;
+    until("the end of it", || lock(&line.book).current.is_none()).await;
+    let data = stage.result("answered").unwrap().data.unwrap();
+    assert_eq!(data["delivered"], true);
+    stage.end().await;
+}
+
+#[tokio::test]
+async fn a_line_whose_files_cannot_be_read_does_not_stop_the_others() {
+    let lines = json!([
+        { "id": "lines", "name": "Lines", "projects": [], "createdAt": "2026-01-01T00:00:00Z" },
+        { "id": "broken", "name": "Broken", "projects": [], "createdAt": "2026-01-01T00:00:00Z" },
+    ]);
+    let files = [
+        ("lines.json", lines.to_string()),
+        ("broken/journal.jsonl", "{\"id\": 1}\n".to_owned()),
+    ];
+    let stage = Stage::with(Vec::new(), &files).await;
+    assert!(stage.home.find("broken").is_err());
+    stage
+        .home
+        .create(json!({ "name": "Broken" }))
+        .await
+        .unwrap();
+    let kept = std::fs::read_to_string(stage.profile.join("lines/lines.json")).unwrap();
+    let kept: Value = serde_json::from_str(&kept).unwrap();
+    assert_eq!(kept[1]["id"], "broken");
+    assert_ne!(kept[2]["id"], "broken");
     stage.end().await;
 }

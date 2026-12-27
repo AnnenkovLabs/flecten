@@ -9,8 +9,8 @@ export class RemoteError extends Error {
   }
 }
 
-export async function request(path: string, init: RequestInit = {}) {
-  const timeout = AbortSignal.timeout(30000);
+export async function request(path: string, init: RequestInit = {}, limit = 30000) {
+  const timeout = AbortSignal.timeout(limit);
   const response = await fetch(path, {
     ...init,
     credentials: "same-origin",

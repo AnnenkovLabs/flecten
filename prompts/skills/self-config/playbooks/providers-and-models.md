@@ -115,6 +115,7 @@ Key enum values:
 - `reasoningMode`: `"effort" | "budget" | "toggle" | "none"`.
 - `reasoningReplay`: `"auto" | "always" | "never" | "alias"`.
 - `thinkingParam`: `"auto" | "thinking" | "enable_thinking" | "none"`.
+- `compat.thinkTags`: `true` for a local server that leaves the reasoning in the answer between `<think>` and `</think>` (llama.cpp or vLLM without a reasoning parser).
 - `maxTokensParameter`: `"auto" | "max_tokens" | "max_completion_tokens"`.
 - `model.output` and `model.input` must not exceed `model.context` (validated by Zod).
 - Duplicate `id` or `apiId` (case-insensitive) within one provider fails validation.

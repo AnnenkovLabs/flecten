@@ -1,6 +1,32 @@
 import type { AtlasDocument, AtlasProposal } from "../../../../shared/atlas";
+import { t } from "../i18n.svelte";
+import { toast } from "../toast.svelte";
 import { type AtlasSpace, api, atServer, failed } from "./api";
 import { properties, setField, splitPage } from "./frontmatter";
+import { safeName } from "./tree";
+
+const named = (path: string, mark: string) => {
+  const dot = path.lastIndexOf(".");
+  return `${path.slice(0, dot)} ${mark}${path.slice(dot)}`;
+};
+/** Writes a new file that takes nobody's name: `stem.ext`, then `stem 2.ext`, and so on. */
+async function writeNew(space: AtlasSpace, path: string, text: string) {
+  const dot = path.lastIndexOf(".");
+  for (let index = 1; ; index++) {
+    const free = index === 1 ? path : `${path.slice(0, dot)} ${index}${path.slice(dot)}`;
+    try {
+      const written = await api("atlas.write", {
+        space,
+        path: free,
+        text,
+        expectedRevision: null,
+      });
+      return { path: free, revision: written.revision };
+    } catch (error) {
+      if (!failed(error, "exists")) throw error;
+    }
+  }
+}
 
 export class DocumentBuffer {
   disk: AtlasDocument;
@@ -173,9 +199,10 @@ export class DocumentBuffer {
   async reload(force = false) {
     if (this.fresh) return;
     const generation = ++this.#load;
+    const at = this.location;
     try {
       if (!force) await this.#saving;
-      const doc = await api("atlas.read", this.location);
+      const doc = await api("atlas.read", at);
       if (generation !== this.#load) return;
       if (force || (doc.revision !== this.disk.revision && this.dirty)) {
         clearTimeout(this.#timer);
@@ -186,15 +213,63 @@ export class DocumentBuffer {
       }
       await this.suggestions();
     } catch (error) {
+      // Typed text must not stay in a buffer that can never be saved. Only a refused write sets
+      // it aside; a file seen gone is written first, which is refused.
+      if (at !== this.location) return;
+      if (force && this.dirty) await this.#setAside();
+      else if (this.dirty && failed(error, "not_found")) await this.#save();
+      else this.error = String(error);
+    }
+  }
+  /** The file under the buffer is gone or damaged: the text goes on in a new file beside it. */
+  async #setAside() {
+    const { space, path } = this.location;
+    const text = this.text;
+    try {
+      const copy = await writeNew(space, named(path, "unsaved"), text);
+      this.location = { space, path: copy.path };
+      this.disk = { ...this.disk, ...copy, text };
+      this.theirs = undefined;
+      toast.show(t("This file could not be saved. Your text is now in {0}", [copy.path]));
+      this.refresh();
+    } catch (error) {
       this.error = String(error);
     }
   }
+  /** The version not chosen goes to the trash, from where it can be restored. */
   resolve(keep: boolean) {
-    if (!this.theirs) return;
-    this.disk = this.theirs;
-    this.theirs = undefined;
-    if (keep) void this.flush();
-    else this.text = this.disk.text;
+    return this.#queue(async () => {
+      const theirs = this.theirs;
+      if (!theirs) return;
+      const dropped = keep ? theirs.text : this.text;
+      try {
+        if (theirs.text !== this.text) {
+          const { space, path } = this.location;
+          const copy = await writeNew(space, named(path, "conflict"), dropped);
+          await api("atlas.delete", { space, path: copy.path });
+          toast.show(t("The other version is in the trash"));
+        }
+      } catch (error) {
+        // Nothing is chosen until the other side is safe.
+        this.error = String(error);
+        return;
+      }
+      this.disk = theirs;
+      this.theirs = undefined;
+      if (keep) void this.#save();
+      else this.text = theirs.text;
+    });
+  }
+  /**
+   * The project under this buffer is gone: what has not reached the disk goes where it still can.
+   * True when that is a new personal page.
+   */
+  async rescue(): Promise<boolean> {
+    const { space, path } = this.location;
+    if (space !== "project" && !this.theirs && (await this.flush())) return false;
+    const name = path.slice(path.lastIndexOf("/") + 1) || `${safeName(this.meta.title)}.md`;
+    await writeNew("personal", named(name, "unsaved"), this.text);
+    return true;
   }
   async suggestions() {
     if (this.fresh) return;

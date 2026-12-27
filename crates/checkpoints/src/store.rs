@@ -2,8 +2,10 @@
 
 mod capture;
 
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
+use std::time::{Duration, UNIX_EPOCH};
 
 use fl_base::paths::{canonical_path, project_paths, resolve, resolve_from};
 use fl_base::strings::locale_compare;
@@ -21,13 +23,18 @@ use crate::{manifest, restore};
 /// object whose manifest is not written yet.
 static TURNS: LazyLock<KeyedSerializer> = LazyLock::new(KeyedSerializer::new);
 
-/// Which checkpoints `prune` drops; one of the two limits is needed.
+/// More saves of the person than this during one command are forgotten, the oldest first.
+const MAX_SAVED: usize = 1000;
+
+/// Which checkpoints `prune` drops; one of the limits is needed.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct PruneOptions {
     /// How many of the newest stay.
     pub keep: Option<u64>,
     /// Checkpoints at least this old go.
     pub max_age_ms: Option<u64>,
+    /// How much the contents of the kept ones may take. The newest stays whatever it takes.
+    pub max_bytes: Option<u64>,
 }
 
 /// What `prune` removed.
@@ -47,6 +54,8 @@ struct Inner {
     objects: ObjectStore,
     manifests: PathBuf,
     listeners: Mutex<Vec<Listener>>,
+    /// What the person saved in the editor, and when.
+    saved: Mutex<VecDeque<(i64, String, String)>>,
 }
 
 /// Checkpoints below `<state>/checkpoints`. Clones share one store.
@@ -65,6 +74,7 @@ impl CheckpointStore {
             objects: ObjectStore::new(root.join("objects")),
             manifests: root.join("manifests"),
             listeners: Mutex::new(Vec::new()),
+            saved: Mutex::default(),
             root,
             cwd,
         }))
@@ -86,6 +96,74 @@ impl CheckpointStore {
         self.listeners().push(listener);
     }
 
+    /// Remembers that the person saved `path`, so that no command under way takes it for its own.
+    pub fn note_saved(&self, path: &str, hash: &str) {
+        let mut saved = self.saved();
+        if saved.len() == MAX_SAVED {
+            saved.pop_front();
+        }
+        saved.push_back((time::now_ms(), path.to_owned(), hash.to_owned()));
+    }
+
+    fn saved(&self) -> std::sync::MutexGuard<'_, VecDeque<(i64, String, String)>> {
+        self.0.saved.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The files that other checkpoints and the person wrote since `started`, with the hash of what
+    /// they left; none for a deleted file.
+    pub(crate) fn written_since(&self, started: i64) -> HashMap<String, Option<String>> {
+        let mut found = HashMap::new();
+        let since = |at: &Option<String>| {
+            at.as_deref()
+                .and_then(time::parse_iso)
+                .is_some_and(|at| at >= started)
+        };
+        // Only the manifests that are new enough are read. The clock of a file system lags a little.
+        let from = UNIX_EPOCH + Duration::from_millis(started.max(1000) as u64 - 1000);
+        let is_recent = |path: &Path| {
+            let written = std::fs::metadata(path).and_then(|info| info.modified());
+            written.is_ok_and(|at| at >= from)
+        };
+        let all = files_in(&self.0.manifests).unwrap_or_default();
+        let mut recent: Vec<Checkpoint> = all
+            .iter()
+            .filter(|(_, path)| is_recent(path))
+            .filter_map(|(name, _)| self.read(name.strip_suffix(".json")?).ok())
+            .filter(|checkpoint| since(&checkpoint.finalized_at))
+            .collect();
+        recent.sort_by(|left, right| left.finalized_at.cmp(&right.finalized_at));
+        for checkpoint in recent {
+            let files = checkpoint.files.into_iter();
+            found.extend(files.map(|file| (file.path, file.after_hash)));
+        }
+        let saved = self.saved();
+        let saved = saved.iter().filter(|(at, ..)| *at >= started);
+        found.extend(saved.map(|(_, path, hash)| (path.clone(), Some(hash.clone()))));
+        found
+    }
+
+    /// Keeps the later edits that a forced restore is about to overwrite, as a checkpoint of its own.
+    fn keep_overwritten(
+        &self,
+        manifest: &Checkpoint,
+        target: CheckpointTarget,
+        options: &RestoreOptions,
+        signal: &Abort,
+    ) -> Result<Option<String>> {
+        let paths = restore::conflicts(manifest, target, self.cwd(), options)?;
+        if paths.is_empty() {
+            return Ok(None);
+        }
+        let capture = CheckpointCapture {
+            paths,
+            label: format!("Before rollback: {}", manifest.label),
+            tool: "restore".to_owned(),
+            session_id: manifest.session_id.clone(),
+            ..CheckpointCapture::default()
+        };
+        self.capture_now(capture, signal).map(|made| Some(made.id))
+    }
+
     /// Makes the folders of the store.
     pub fn init(&self) -> BoxFuture<'static, Result<()>> {
         let store = self.clone();
@@ -104,8 +182,9 @@ impl CheckpointStore {
         options: PruneOptions,
         signal: Abort,
     ) -> BoxFuture<'static, Result<PruneResult>> {
-        if options.keep.is_none() && options.max_age_ms.is_none() {
-            let error = Error::new(codes::INVALID_OPTIONS, "prune requires keep or maxAgeMs");
+        let limits = [options.keep, options.max_age_ms, options.max_bytes];
+        if limits.iter().all(Option::is_none) {
+            let error = Error::new(codes::INVALID_OPTIONS, "prune requires a limit");
             return Box::pin(std::future::ready(Err(error)));
         }
         let (store, stop) = (self.clone(), signal.clone());
@@ -165,13 +244,21 @@ impl CheckpointStore {
         let now = time::now_ms();
         let mut result = PruneResult::default();
         let mut kept = Vec::new();
+        let mut counted = HashSet::new();
+        let mut bytes = 0;
         for (index, checkpoint) in self.read_all()?.into_iter().enumerate() {
             signal.check()?;
             let too_old = options.max_age_ms.is_some_and(|age| {
                 time::parse_iso(&checkpoint.created_at)
                     .is_some_and(|at| i128::from(now - at) >= i128::from(age))
             });
-            if too_old || options.keep.is_some_and(|keep| index as u64 >= keep) {
+            for hash in hashes_of(&checkpoint.files) {
+                if counted.insert(hash.to_owned()) {
+                    bytes += self.0.objects.size(hash);
+                }
+            }
+            let too_much = index > 0 && options.max_bytes.is_some_and(|max| bytes > max);
+            if too_old || too_much || options.keep.is_some_and(|keep| index as u64 >= keep) {
                 let path = self.0.manifests.join(format!("{}.json", checkpoint.id));
                 remove_if_there(&path)?;
                 result.removed.push(checkpoint.id);
@@ -240,37 +327,44 @@ impl Checkpoints for CheckpointStore {
         signal: Abort,
     ) -> BoxFuture<'a, Result<RestoreResult>> {
         let (store, id) = (self.clone(), id.to_owned());
-        task::blocking(
-            "restore checkpoint",
-            Box::new(move || {
-                let manifest = store.read(&id)?;
-                let expected = options.expected_session_id.as_ref();
-                if expected.is_some() && manifest.session_id.as_ref() != expected {
-                    return Err(Error::new(
-                        codes::INVALID_OPTIONS,
-                        "Checkpoint does not belong to this task",
-                    ));
-                }
-                let needs_after = target == CheckpointTarget::After || expected.is_some();
-                if needs_after && manifest.finalized_at.is_none() {
-                    return Err(Error::new(
-                        codes::NOT_FINALIZED,
-                        format!("Checkpoint {id} has no after state"),
-                    ));
-                }
-                let inner = &store.0;
-                let result = restore::restore(
-                    &manifest,
-                    target,
-                    &inner.cwd,
-                    &inner.objects,
-                    &options,
-                    &signal,
-                );
-                // A restore that fails halfway has changed files too.
-                store.mutated();
-                result
-            }),
-        )
+        let turn = signal.clone();
+        self.in_turn(&turn, move || {
+            let manifest = store.read(&id)?;
+            let expected = options.expected_session_id.as_ref();
+            if expected.is_some() && manifest.session_id.as_ref() != expected {
+                return Err(Error::new(
+                    codes::INVALID_OPTIONS,
+                    "Checkpoint does not belong to this task",
+                ));
+            }
+            let needs_after = target == CheckpointTarget::After || expected.is_some();
+            if needs_after && manifest.finalized_at.is_none() {
+                return Err(Error::new(
+                    codes::NOT_FINALIZED,
+                    format!("Checkpoint {id} has no after state"),
+                ));
+            }
+            let kept = if options.force {
+                store.keep_overwritten(&manifest, target, &options, &signal)?
+            } else {
+                None
+            };
+            let inner = &store.0;
+            let result = restore::restore(
+                &manifest,
+                target,
+                &inner.cwd,
+                &inner.objects,
+                &options,
+                &signal,
+            );
+            // The copy is made already; a side that cannot be read now must not hide the result.
+            if let Some(kept) = kept {
+                let _ = store.record_after_now(&kept, None, None, &Abort::new());
+            }
+            // A restore that fails halfway has changed files too.
+            store.mutated();
+            result
+        })
     }
 }

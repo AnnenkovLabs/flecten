@@ -50,9 +50,11 @@ function cast(description = "## Pictures\n- after.png: the page") {
     desk: { menuOpen: false },
     materials: () => ({ materials: { pictures: {} }, description }),
     language: () => "en",
+    present: () => true,
   } as unknown as Cast;
-  createDirector(everything);
+  const director = createDirector(everything);
   return {
+    director,
     log,
     agent: (event: AgentEvent) => agentListener(event),
     voice: (event: VoiceEvent) => voiceListener(event),
@@ -64,7 +66,7 @@ const rest = () => new Promise((resolve) => setTimeout(resolve, 5));
 
 test("a failed scene is repaired once with its error", async () => {
   const { log, agent } = cast();
-  agent({ type: "answer", turn: "1", question: "q", text: "a" });
+  agent({ type: "answer", chat: "s_1", turn: "1", question: "q", text: "a" });
   await rest();
   expect(log.filter((line) => line.startsWith("vr.scene") || line === "play")).toEqual([
     "vr.scene first",
@@ -76,7 +78,7 @@ test("a failed scene is repaired once with its error", async () => {
 
 test("nothing is requested when there is nothing real to show", async () => {
   const { log, agent } = cast("");
-  agent({ type: "answer", turn: "1", question: "q", text: "a" });
+  agent({ type: "answer", chat: "s_1", turn: "1", question: "q", text: "a" });
   await rest();
   expect(log.some((line) => line.startsWith("vr.scene"))).toBe(false);
 });
@@ -84,7 +86,7 @@ test("nothing is requested when there is nothing real to show", async () => {
 test("the table waits until the answer has been heard", async () => {
   const { log, agent, voice, mouth } = cast();
   mouth.speaking = true;
-  agent({ type: "answer", turn: "1", question: "q", text: "a" });
+  agent({ type: "answer", chat: "s_1", turn: "1", question: "q", text: "a" });
   await rest();
   expect(log).not.toContain("play");
   mouth.speaking = false;
@@ -96,7 +98,7 @@ test("the table waits until the answer has been heard", async () => {
 test("nothing is shown behind an open menu", async () => {
   const { log, agent, voice, desk } = cast();
   desk.menuOpen = true;
-  agent({ type: "answer", turn: "1", question: "q", text: "a" });
+  agent({ type: "answer", chat: "s_1", turn: "1", question: "q", text: "a" });
   await rest();
   voice({ type: "level", person: 0, mate: 0 });
   await rest();
@@ -120,8 +122,18 @@ test("a round stays frozen until the last card is answered", () => {
 
 test("the teammate steps aside before the first thing stands on the table", async () => {
   const { log, agent } = cast();
-  agent({ type: "answer", turn: "1", question: "q", text: "a" });
+  agent({ type: "answer", chat: "s_1", turn: "1", question: "q", text: "a" });
   await rest();
   expect(log[log.indexOf("play") + 1]).toBe("mood showing");
   expect(log.at(-1)).toBe("mood idle");
+});
+
+test("answering a card does not restart a round nobody can see", () => {
+  const { log, agent, director } = cast();
+  director.covered(true);
+  agent({ type: "card", card: { id: "a", kind: "approval", title: "t", choices: [] } });
+  agent({ type: "card.closed", id: "a" });
+  expect(log.filter((line) => line.startsWith("game freeze")).at(-1)).toBe("game freeze true");
+  director.covered(false);
+  expect(log.at(-1)).toBe("game freeze false");
 });

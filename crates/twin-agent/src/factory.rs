@@ -65,7 +65,7 @@ fn access(config: &HarnessConfig, cwd: &Path) -> TwinAccess {
     TwinAccess {
         network: sandbox.allow_network && config.permissions.network != PermissionPolicy::Deny,
         denied_paths: limits
-            .map(|limits| limits.read_denied_paths)
+            .map(|limits| [limits.read_denied_paths, limits.closed_paths].concat())
             .unwrap_or_default(),
         env_allowlist: sandbox.env_allowlist.clone(),
     }

@@ -201,6 +201,30 @@ fn mismatch(lines: &[String], expected: &[&str], cursor: usize) -> String {
     }
 }
 
+/// The number of the first hunk that names no single place: neither its old lines nor its anchor
+/// stand in the file only once, so it takes somebody who read the file to tell which is meant.
+pub(super) fn ambiguous_hunk(previous: &str, hunks: &[Hunk]) -> Option<usize> {
+    let lines: Vec<String> = previous.lines().map(str::to_owned).collect();
+    let is_unique = |wanted: &[&str]| {
+        let mut places = (0..lines.len()).filter(|&at| fits(&lines, wanted, at, trimmed));
+        !wanted.is_empty() && places.next().is_some() && places.next().is_none()
+    };
+    let named = |hunk: &Hunk| {
+        let old = hunk
+            .lines
+            .iter()
+            .filter(|line| line.kind != HunkLineKind::Add);
+        let old: Vec<&str> = old.map(|line| line.text.as_str()).collect();
+        is_unique(&old)
+            || hunk
+                .anchor
+                .as_deref()
+                .is_some_and(|line| is_unique(&[line]))
+    };
+    let at = hunks.iter().position(|hunk| !named(hunk))?;
+    Some(at + 1)
+}
+
 /// The text after all hunks of the file `label`, with its line ending and final newline kept.
 pub fn apply_hunks(label: &str, previous: &str, hunks: &[Hunk]) -> Result<String, String> {
     let crlf = previous.contains("\r\n");

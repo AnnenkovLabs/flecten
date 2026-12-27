@@ -5,7 +5,7 @@ const attachmentSchema = z.object({
   id: z.string(),
   name: z.string(),
   size: z.number().nonnegative(),
-  kind: z.enum(["audio", "image", "pdf", "text", "folder", "file"]),
+  kind: z.enum(["audio", "video", "image", "pdf", "text", "folder", "file"]),
   path: z.string().optional(),
 });
 const draftSchema = z.object({

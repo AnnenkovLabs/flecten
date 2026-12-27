@@ -6,11 +6,14 @@ import {
   clearComposerDraft,
   composerDrafts,
   composerTaskKey,
+  followDraft,
+  handOver,
   listenComposerDrafts,
   moveComposerDraft,
   savedComposerTask,
   setComposerProject,
   setComposerTask,
+  takeHandedDraft,
   writeComposerDraft,
 } from "../../ui/src/lib/composer/drafts.svelte";
 import type { PromptSnapshot } from "../../ui/src/lib/composer/prompt-document";
@@ -131,6 +134,24 @@ export function verifyComposerDrafts(): void {
     assert.equal(composerDrafts.documents[chatKey], undefined);
     assert.equal(composerDrafts.attachments[chatKey], undefined);
     assert.equal(disk.read(otherProjectKey)?.document.text, "Other project stays here");
+
+    const sent = {
+      document: snapshot("refused @later.ts", "later.ts"),
+      attachments: [{ id: "a", path: "/a.pdf", name: "a.pdf", size: 1, kind: "pdf" as const }],
+    };
+    const giveBack = handOver(sent, () => takeHandedDraft("chat-a"));
+    assert.equal(takeHandedDraft("chat-a"), undefined);
+    writeComposerDraft("typed since", [], chatKey);
+    giveBack?.();
+    flush();
+    assert.equal(disk.read(chatKey)?.document.text, `typed since\n\n${sent.document.text}`);
+    assert.equal(disk.read(chatKey)?.document.mentions[0]?.start, "typed since\n\nrefused ".length);
+    assert.equal(disk.read(chatKey)?.attachments[0]?.path, "/a.pdf");
+
+    const end = followDraft(chatKey);
+    const newKey = composerTaskKey("chat-c");
+    moveComposerDraft(chatKey, newKey);
+    assert.equal(end(), newKey);
   } finally {
     dispose();
     stop();

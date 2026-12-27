@@ -19,8 +19,9 @@ const POLL_THRESHOLD: usize = 4;
 const FAILURE_CYCLE: usize = 6;
 const READ_CYCLE: usize = 8;
 
-const READ_ONLY_TOOLS: [&str; 7] = [
+const READ_ONLY_TOOLS: [&str; 8] = [
     "read",
+    "media_read",
     "grep",
     "glob",
     "list",
@@ -203,7 +204,7 @@ impl CommandRepeatTracker {
         result: &ToolResult,
         key: u64,
     ) -> Option<RepeatHit> {
-        if call.name != "read" {
+        if !matches!(call.name.as_str(), "read" | "media_read") {
             self.reads.reset();
             return None;
         }
@@ -221,7 +222,7 @@ impl CommandRepeatTracker {
         result: &ToolResult,
         key: u64,
     ) -> Option<RepeatHit> {
-        if call.name == "read" || !result.ok || !is_poll(call) {
+        if matches!(call.name.as_str(), "read" | "media_read") || !result.ok || !is_poll(call) {
             self.polls.reset();
             return None;
         }

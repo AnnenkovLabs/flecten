@@ -40,4 +40,6 @@ export default {
   "Fresh look": "新しい視点",
   "A fresh look found the result unfinished": "新しい視点では、まだ完成していないと判断されました",
   "The fresh look did not take place": "新しい視点での確認は行われませんでした",
+  "The recording is kept.": "録音は保存されています。",
+  "Discard recording": "録音を破棄",
 } as const;

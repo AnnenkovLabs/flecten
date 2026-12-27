@@ -55,7 +55,6 @@ export default {
   "Nothing yet. Agents save decisions and preferences here as they work.":
     "Пока пусто. Агенты сохраняют здесь решения и предпочтения по ходу работы.",
   "Zoom to 100%": "Масштаб 100%",
-  "This page was also changed outside Flecten": "Эту страницу изменили и вне Flecten",
   "Load that version": "Загрузить ту версию",
   "A board keeps tasks in columns, and each task can start a chat.":
     "Доска раскладывает задачи по колонкам, и из каждой задачи можно начать чат.",
@@ -96,4 +95,15 @@ export default {
     "Удаленные страницы, доски и задачи лежат здесь, пока вы их не восстановите.",
   "A milestone is a date to reach, with the pages and tasks that lead to it.":
     "Веха: дата, к которой нужно прийти, со страницами и задачами на пути к ней.",
+  "Discard your changes?": "Отменить изменения?",
+  "Keep editing": "Продолжить правку",
+  "Discard changes": "Отменить изменения",
+  "These task files could not be read: {0}": "Не удалось прочитать файлы задач: {0}",
+  "The other version is in the trash": "Другая версия лежит в корзине",
+  "Unsaved text was saved to your personal pages": "Несохранённый текст записан в личные страницы",
+  "This file could not be saved. Your text is now in {0}":
+    "Этот файл не удалось сохранить. Ваш текст теперь в {0}",
+  "Show differences": "Показать различия",
+  "Open image": "Открыть картинку",
+  "This page was also changed elsewhere": "Эту страницу изменили и в другом месте",
 } as const;

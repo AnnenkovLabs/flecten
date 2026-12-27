@@ -171,3 +171,62 @@ fn accepts_only_http_addresses() {
     assert!(tool.refine(json!({ "url": "file:///etc/passwd" })).is_err());
     assert!(tool.refine(json!({ "url": "a.dev" })).is_err());
 }
+
+#[tokio::test]
+async fn refuses_bot_checks_and_archives() {
+    let (base, _) = serve(|path| {
+        let mut reply = Reply::new("200 OK", "application/zip", "PK");
+        if path == "/check" {
+            reply = Reply::new("200 OK", "text/html", "<p>Just a moment</p>");
+            reply.headers.push(("cf-mitigated", "challenge".into()));
+        }
+        reply
+    })
+    .await;
+    let dir = temp_dir();
+    let zip = fetch(&format!("{base}/file"), tool_context(&dir)).await;
+    assert!(
+        zip.error
+            .expect("an error")
+            .starts_with("Unsupported content type application/zip")
+    );
+    let check = fetch(&format!("{base}/check"), tool_context(&dir)).await;
+    assert!(
+        check
+            .error
+            .expect("an error")
+            .starts_with("A bot check answered instead of the page (HTTP 200)")
+    );
+}
+
+#[tokio::test]
+async fn reads_the_charset_a_document_declares_itself() {
+    let (base, _) = serve(|path| {
+        let (kind, head): (_, String) = match path {
+            "/feed" => (
+                "application/rss+xml",
+                "<?xml version='1.0' encoding='windows-1251'?>".into(),
+            ),
+            "/late" => (
+                "text/html",
+                format!("<!--{}--><meta charset=windows-1251>", "-".repeat(3000)),
+            ),
+            _ => ("text/plain", "<meta charset=windows-1251>".into()),
+        };
+        let mut body = head.into_bytes();
+        body.extend_from_slice(b"<p>\xcf\xf0\xe8</p>");
+        Reply::new("200 OK", kind, body)
+    })
+    .await;
+    let dir = temp_dir();
+    let word = "\u{41f}\u{440}\u{438}";
+    for (path, read) in [("feed", true), ("late", true), ("quoted", false)] {
+        let result = fetch(&format!("{base}/{path}"), tool_context(&dir)).await;
+        assert_eq!(
+            result.output.contains(word),
+            read,
+            "{path}: {}",
+            result.output
+        );
+    }
+}

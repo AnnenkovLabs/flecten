@@ -56,6 +56,7 @@ const METADATA_FIELDS = [
   "temperature",
   "structuredOutput",
   "audio",
+  "video",
   "pdf",
   "computerUse",
   "promptCache",

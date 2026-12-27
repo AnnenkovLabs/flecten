@@ -124,7 +124,7 @@
   }
 
   button.reasoning-head:hover {
-    background: rgba(240, 239, 237, 0.04);
+    background: color-mix(in srgb, var(--text) 4%, transparent);
     color: var(--text-2);
   }
 
@@ -259,7 +259,7 @@
 
   .viewport :global(.markdown code) {
     padding: 1px 4px;
-    background: rgba(240, 239, 237, 0.06);
+    background: color-mix(in srgb, var(--text) 6%, transparent);
     color: var(--text-2);
     font-size: 0.92em;
   }

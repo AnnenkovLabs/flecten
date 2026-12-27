@@ -208,7 +208,11 @@ impl Answer {
         let blocks = native_blocks(&self.blocks, calls);
         if !blocks.is_empty() {
             call.emit(ModelEvent::ProviderData {
-                data: json!({ "kind": "anthropic", "blocks": blocks }),
+                data: json!({
+                    "kind": "anthropic",
+                    "blocks": blocks,
+                    "server": call.runtime.base_url,
+                }),
             });
         }
         match reason {

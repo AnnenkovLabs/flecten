@@ -1,30 +1,30 @@
 /* Monaco theme tokens exposed at :root so Shadow DOM context menus and fixed widgets inherit them. */
 :root {
-  --vscode-menu-background: #242424;
-  --vscode-menu-foreground: #f0efed;
-  --vscode-menu-border: rgba(240, 239, 237, 0.14);
-  --vscode-menu-selectionBackground: #323232;
-  --vscode-menu-selectionForeground: #f0efed;
+  --vscode-menu-background: var(--raised);
+  --vscode-menu-foreground: var(--text);
+  --vscode-menu-border: var(--line-strong);
+  --vscode-menu-selectionBackground: var(--raised-hover);
+  --vscode-menu-selectionForeground: var(--text);
   --vscode-menu-selectionBorder: transparent;
-  --vscode-menu-separatorBackground: rgba(240, 239, 237, 0.1);
-  --vscode-list-hoverBackground: #323232;
-  --vscode-list-hoverForeground: #f0efed;
-  --vscode-list-activeSelectionBackground: rgba(183, 161, 232, 0.24);
-  --vscode-list-activeSelectionForeground: #f0efed;
-  --vscode-editorWidget-background: #212121;
-  --vscode-editorWidget-foreground: #f0efed;
-  --vscode-editorWidget-border: rgba(240, 239, 237, 0.14);
+  --vscode-menu-separatorBackground: var(--line);
+  --vscode-list-hoverBackground: var(--raised-hover);
+  --vscode-list-hoverForeground: var(--text);
+  --vscode-list-activeSelectionBackground: color-mix(in srgb, var(--primary) 24%, transparent);
+  --vscode-list-activeSelectionForeground: var(--text);
+  --vscode-editorWidget-background: var(--surface);
+  --vscode-editorWidget-foreground: var(--text);
+  --vscode-editorWidget-border: var(--line-strong);
   --vscode-widget-shadow: rgba(0, 0, 0, 0.52);
   --vscode-shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.56);
   --vscode-cornerRadius-small: 4px;
   --vscode-cornerRadius-medium: 6px;
   --vscode-cornerRadius-large: 8px;
   --vscode-strokeThickness: 1px;
-  --vscode-focusBorder: #b7a1e8;
+  --vscode-focusBorder: var(--primary);
   --vscode-scrollbar-shadow: rgba(0, 0, 0, 0.35);
-  --vscode-scrollbarSlider-background: rgba(240, 239, 237, 0.14);
-  --vscode-scrollbarSlider-hoverBackground: rgba(240, 239, 237, 0.24);
-  --vscode-scrollbarSlider-activeBackground: rgba(240, 239, 237, 0.34);
+  --vscode-scrollbarSlider-background: color-mix(in srgb, var(--text) 14%, transparent);
+  --vscode-scrollbarSlider-hoverBackground: color-mix(in srgb, var(--text) 24%, transparent);
+  --vscode-scrollbarSlider-activeBackground: color-mix(in srgb, var(--text) 34%, transparent);
 }
 
 /* Monaco widget and surface refinement harmonized with Flecten tokens. */

@@ -18,14 +18,20 @@ export interface SeatRow {
 }
 
 export interface SeatPlan {
-  /** Chats that wait for the person first, then the recent ones. */
+  /** Chats that wait for the person first, then the rest by time. */
   list: SeatRow[];
-  old: SeatRow[];
+  /** Chats that are over: put away by hand, or quiet for a week. */
+  settled: SeatRow[];
   work: SeatRow[];
 }
 
-/** Chats past this many fold into the stack of older ones. */
-export const RECENT_LIMIT = 12;
+/** What the person decided about a chat. New work in it, later than `at`, makes the decision void. */
+export interface Mark {
+  settled: boolean;
+  at: string;
+}
+
+const QUIET_MS = 7 * 24 * 60 * 60 * 1000;
 
 export const chatKey = (project: Project, id: string): string => `${project.id}/${id}`;
 
@@ -33,6 +39,15 @@ function placeOf(family: TaskFamily): Seat["place"] {
   const states = [family.task, ...family.led].map((task: Task) => task.status);
   if (states.includes("waiting")) return "need";
   return states.includes("working") || states.includes("review") ? "work" : "rest";
+}
+
+function isSettled(family: TaskFamily, mark: Mark | undefined, now: number): boolean {
+  const last = [family.task, ...family.led].reduce(
+    (latest, task) => Math.max(latest, Date.parse(task.updatedAt ?? "") || 0),
+    0,
+  );
+  if (mark && Date.parse(mark.at) >= last) return mark.settled;
+  return last > 0 && now - last > QUIET_MS;
 }
 
 /**
@@ -44,6 +59,8 @@ export function seatChats(
   seats: Map<string, Seat>,
   active: string,
   searching: boolean,
+  marks: Readonly<Record<string, Mark>>,
+  now: number,
 ): SeatPlan {
   const rows: SeatRow[] = [];
   for (const project of projects) {
@@ -73,6 +90,11 @@ export function seatChats(
   const work = rows.filter((row) => row.sign === "work");
   const need = rows.filter((row) => row.sign === "need");
   const rest = rows.filter((row) => row.sign === "rest" || row.sign === "fresh");
-  const recent = searching ? rest.length : RECENT_LIMIT;
-  return { list: [...need, ...rest.slice(0, recent)], old: rest.slice(recent), work };
+  const over = (row: SeatRow): boolean =>
+    !searching && row.sign === "rest" && isSettled(row.family, marks[row.key], now);
+  return {
+    list: [...need, ...rest.filter((row) => !over(row))],
+    settled: rest.filter(over),
+    work,
+  };
 }

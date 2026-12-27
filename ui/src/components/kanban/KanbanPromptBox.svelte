@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from "svelte";
+  import { onDestroy, onMount } from "svelte";
   import { addAttachments, mentionEntries, type PickedFile } from "../../lib/composer/attachments";
   import { pullRequestMention, resolveMention } from "../../lib/composer/context-mentions";
   import { imageMentions } from "../../lib/composer/images";
@@ -7,11 +7,15 @@
   import type { MentionSpan } from "../../lib/composer/prompt-document";
   import type { Attachment, MentionItem } from "../../lib/composer/types";
   import { VoiceInput } from "../../lib/composer/voice-input.svelte";
+  import VoiceRetry from "../composer/VoiceRetry.svelte";
   import { describeDroppedFiles, pasteImage, pickAttachments } from "../../lib/desktop";
   import { t } from "../../lib/i18n.svelte";
   import { themeState } from "../../lib/theme.svelte";
   import { toast } from "../../lib/toast.svelte";
   import type { ProviderInfo, ReasoningChoice } from "../../lib/types";
+  import { type DropPoint, fileDrop, takeDrops } from "../../lib/composer/file-drop.svelte";
+  import { IncomingFiles, mentionedImages, repeatedPaths } from "../../lib/composer/incoming.svelte";
+  import DropVeil from "../composer/DropVeil.svelte";
   import AttachmentStrip from "../composer/AttachmentStrip.svelte";
   import MentionMenu from "../composer/MentionMenu.svelte";
   import PromptEditor from "../composer/PromptEditor.svelte";
@@ -61,8 +65,13 @@
   let mentionOpen = $state(false);
   let mentionQuery = $state("");
   let mentionStart = 0;
-  let dropActive = $state(false);
   let attachments = $state<Attachment[]>([]);
+  let box: HTMLElement;
+  let repeated = $state.raw<string[]>([]);
+  const incoming = new IncomingFiles();
+  const cards = $derived([...mentionedImages(mentions), ...attachments, ...incoming.of("")]);
+  const taker = { chat: undefined, box: () => box, take: dropFiles };
+  onMount(() => takeDrops(taker));
 
   function fileNameOf(path: string): string {
     const slash = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
@@ -95,6 +104,7 @@
     ...mentionEntries(files),
   ]);
   function attachPicked(picked: PickedFile[]): void {
+    repeated = repeatedPaths(picked, attachments, mentions);
     editor?.insertImages(imageMentions(picked, mentions));
     const rest = picked.filter((f) => f.kind !== "image");
     if (rest.length > 0) {
@@ -109,7 +119,11 @@
     attachPicked(await pickAttachments());
   }
 
-  function removeAttachment(id: string): void {
+  function removeAttachment({ id, path }: Attachment): void {
+    if (path && mentions.some((entry) => entry.kind === "image" && entry.path === path)) {
+      editor?.removeImage(path);
+      return;
+    }
     attachments = attachments.filter((a) => a.id !== id);
     attachmentPaths = attachments.map((a) => a.path).filter((p): p is string => Boolean(p));
   }
@@ -147,22 +161,9 @@
     }
   }
 
-  function onDragOver(event: DragEvent): void {
-    if (!event.dataTransfer?.types.includes("Files")) return;
-    event.preventDefault();
-    dropActive = true;
-  }
-
-  async function onDrop(event: DragEvent): Promise<void> {
-    event.preventDefault();
-    dropActive = false;
-    const dropped = [...(event.dataTransfer?.files ?? [])];
-    if (dropped.length === 0) return;
-    const { accepted, missing } = await describeDroppedFiles(dropped);
-    attachPicked(accepted);
-    if (missing > 0) {
-      toast.error(t("Some files could not be read. Attach them using the paperclip."));
-    }
+  function dropFiles(dropped: File[], at: DropPoint): void {
+    editor?.caretAt(at);
+    void incoming.receive("", dropped, (_task, files) => attachPicked(files));
   }
 
   async function onPaste(event: ClipboardEvent): Promise<void> {
@@ -172,7 +173,8 @@
     );
     if (pasted.length === 0 && !hasImage) return;
     event.preventDefault();
-    const { accepted, unsent } = await describeDroppedFiles(pasted);
+    const { accepted: read, unsent } = await describeDroppedFiles(pasted);
+    const accepted = read.filter((file) => file !== undefined);
     if (accepted.length > 0 || unsent > 0) {
       attachPicked(accepted);
       return;
@@ -197,15 +199,14 @@
   }
 </script>
 
-<div class="kb-composer" class:is-dropping={dropActive}>
+<div class="kb-composer" bind:this={box}>
   {#if voice.active}
     <VoiceGlow stream={voice.stream} processing={voice.state === "processing"} />
   {/if}
-  {#if dropActive}
-    <span class="kb-drop-hint">{t("Drop files to attach")}</span>
-  {/if}
-  {#if attachments.length > 0}
-    <AttachmentStrip {attachments} onRemove={removeAttachment} />
+  <VoiceRetry {voice} />
+  {#if fileDrop.target === taker}<DropVeil {box} />{/if}
+  {#if cards.length > 0}
+    <AttachmentStrip attachments={cards} {repeated} onRemove={removeAttachment} />
   {/if}
   <PromptEditor
     id={`kb-prompt-${uid}`}
@@ -222,9 +223,6 @@
       void onPaste(event).catch((error) =>
         toast.error(error instanceof Error ? error.message : String(error)),
       )}
-    ondragover={onDragOver}
-    ondragleave={() => (dropActive = false)}
-    ondrop={(event) => void onDrop(event)}
   />
   {#if mentionOpen}
     <MentionMenu

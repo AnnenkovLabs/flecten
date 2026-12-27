@@ -104,7 +104,8 @@ pub struct RestoreOptions {
 
 str_enum!(
     /// `Conflict`: the file changed after the checkpoint. `Protected`: settings or secrets.
-    RestoreSkipReason { Conflict = "conflict", Protected = "protected" }
+    /// `Blocked`: a link, a folder or an error stands in the way.
+    RestoreSkipReason { Conflict = "conflict", Protected = "protected", Blocked = "blocked" }
 );
 
 /// A file a restore left alone.

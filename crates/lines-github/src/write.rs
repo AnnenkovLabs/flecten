@@ -27,12 +27,15 @@ async fn review(w: &Writing<'_>, a: &Args) -> Result<String> {
     let author = who(&pull.user);
     let theirs = w.hub.app.person().as_deref() != Some(author);
     let body = a.body.as_deref().filter(|text| !text.is_empty());
+    // A later push does not inherit the review; unread, the head of now stands.
+    let read = w.hub.seen_head(w.ctx.owner_session(), w.repo, number);
+    let head = read.unwrap_or_else(|| pull.head.sha.clone());
     if verdict == Verdict::Approve && theirs {
         let target = format!(
             "Approve {}#{number} \"{}\" by {author} at {}. {}",
             w.repo,
             pull.title,
-            utf16::head(&pull.head.sha, 7),
+            utf16::head(&head, 7),
             body.unwrap_or_default()
         );
         w.ask("approve", target).await?;
@@ -60,8 +63,7 @@ async fn review(w: &Writing<'_>, a: &Args) -> Result<String> {
         .collect();
     let mut sent = Map::new();
     put(&mut sent, "event", Some(verdict.event().into()));
-    // The review is of the commit that was read; a later push does not inherit it.
-    put(&mut sent, "commit_id", Some(pull.head.sha.clone().into()));
+    put(&mut sent, "commit_id", Some(head.into()));
     put(&mut sent, "body", body.map(Value::from));
     put(&mut sent, "comments", Some(comments.into()));
     let path = format!("/pulls/{number}/reviews");

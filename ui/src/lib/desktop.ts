@@ -1,4 +1,9 @@
-import type { RemotePairing, RemoteSettingsPatch, RemoteState } from "../../../shared/remote";
+import {
+  REMOTE_UPLOAD_MAX_BYTES,
+  type RemotePairing,
+  type RemoteSettingsPatch,
+  type RemoteState,
+} from "../../../shared/remote";
 import type { MessageKey } from "./i18n/catalogs";
 import type { AgentCommand, AgentEvent } from "./types";
 
@@ -62,6 +67,8 @@ export interface LoadedImage {
 
 export interface DesktopBridge {
   setLocale?: (locale: string) => void;
+  /** While the editor holds unsaved files the window stays in its folder. */
+  setUnsaved?: (unsaved: boolean) => void;
   setInterfaceScale?: (percentage: number) => void;
   remote?: {
     state(): Promise<RemoteState>;
@@ -92,15 +99,21 @@ export interface DesktopBridge {
   pasteImage?: () => Promise<Delivery>;
   describePaths?: (paths: string[]) => Promise<Delivery>;
   uploadFiles?: (files: readonly File[]) => Promise<Delivery>;
+  /** Saves the contents of a file that has no path. */
+  saveDropped?: (name: string, bytes: ArrayBuffer) => Promise<Delivery>;
   readImage?: (path: string) => Promise<LoadedImage | null>;
   saveEditedImage?: (dataUrl: string, baseName?: string) => Promise<Delivery>;
   pathForFile?: (file: File) => string;
   findInPage?: (text: string) => Promise<number>;
   openExternal?: (url: string) => Promise<void>;
+  /** Pastes the clipboard into the focused field. */
+  paste?: () => Promise<void>;
   /** Writes the clipboard and takes the text back after a minute. */
   copySecret?: (text: string) => Promise<boolean>;
   agent?: {
     send(command: AgentCommand): unknown;
+    /** Drops a command that has not arrived yet; only a transport that holds commands has it. */
+    forget?: (requestId: string) => void;
     onEvent(listener: (event: AgentEvent) => void): () => void;
   };
   updater?: {
@@ -200,22 +213,50 @@ export async function findInThread(text: string): Promise<number | null> {
   return find ? find(text) : null;
 }
 
-/** Real paths for dropped or pasted files. Electron 32+ removed File.path, so the bridge asks webUtils. */
+const EXTENSIONS: Record<string, string> = {
+  "image/png": ".png",
+  "image/jpeg": ".jpg",
+  "image/webp": ".webp",
+  "image/gif": ".gif",
+  "image/avif": ".avif",
+};
+
+/**
+ * One dropped file. Apps such as messengers and browsers may hand over only the contents, with no
+ * file on disk, so those are saved first.
+ */
+async function place(bridge: DesktopBridge | undefined, file: File): Promise<Delivery> {
+  const path = bridge?.pathForFile?.(file);
+  if (path) {
+    const delivery = await bridge?.describePaths?.([path]);
+    if (delivery?.files.length || delivery?.failed.length) return delivery;
+  } else if (bridge?.saveDropped) {
+    if (file.size > REMOTE_UPLOAD_MAX_BYTES)
+      return { files: [], failed: [{ name: file.name, reason: "too-large" }] };
+    const bytes = await file.arrayBuffer().catch(() => undefined);
+    const extension = file.name.includes(".") ? "" : (EXTENSIONS[file.type] ?? "");
+    if (bytes) return bridge.saveDropped(`${file.name || "image"}${extension}`, bytes);
+  }
+  return { files: [], failed: [{ name: file.name, reason: "unreadable" }] };
+}
+
+/**
+ * Real paths for dropped or pasted files, in their order; nothing stands for a file that could not
+ * be read, which is already reported. Electron 32+ removed File.path, so the bridge asks webUtils.
+ */
 export async function describeDroppedFiles(files: readonly File[]): Promise<{
-  accepted: PickedFile[];
-  missing: number;
+  accepted: (PickedFile | undefined)[];
   unsent: number;
 }> {
   const bridge = getDesktop();
-  let delivery: Delivery | undefined;
-  if (bridge?.uploadFiles) delivery = await bridge.uploadFiles(files);
-  else {
-    const paths = files.map((file) => bridge?.pathForFile?.(file) ?? "").filter(Boolean);
-    if (paths.length > 0) delivery = await bridge?.describePaths?.(paths);
+  if (bridge?.uploadFiles) {
+    const delivery = await bridge.uploadFiles(files);
+    return { accepted: delivered(delivery), unsent: delivery.failed.length };
   }
-  const accepted = delivered(delivery);
-  const unsent = delivery?.failed.length ?? 0;
-  return { accepted, missing: files.length - accepted.length - unsent, unsent };
+  const placed = await Promise.all(files.map((file) => place(bridge, file)));
+  const failed = placed.flatMap((delivery) => delivery.failed);
+  delivered({ files: [], failed });
+  return { accepted: placed.map((delivery) => delivery.files[0]), unsent: failed.length };
 }
 
 interface AgentGate {
@@ -321,6 +362,7 @@ export function requestAgent<T extends AgentEvent = Extract<AgentEvent, { type: 
       started = performance.now();
       timer = setTimeout(
         () => {
+          getDesktop()?.agent?.forget?.(requestId);
           finish(() => reject(new Error("request timed out")));
         },
         Math.max(0, remaining),

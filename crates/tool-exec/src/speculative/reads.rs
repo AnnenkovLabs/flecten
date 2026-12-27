@@ -83,6 +83,19 @@ impl ReadTracker for TentativeReads {
         }
     }
 
+    fn record_glimpsed(&self, path: &str, content: &str) {
+        if let Some(mut marks) = self.live() {
+            if self.session.verify(path, content) != ReadState::Current {
+                marks.files.push(path.to_owned());
+            }
+            self.session.record_glimpsed(path, content);
+        }
+    }
+
+    fn record_change(&self, path: &str, before: &str, after: &str) {
+        self.session.record_change(path, before, after);
+    }
+
     fn forget(&self, path: &str) {
         self.session.forget(path);
     }

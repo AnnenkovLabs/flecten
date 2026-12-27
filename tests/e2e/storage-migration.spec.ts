@@ -63,10 +63,10 @@ test("mandatory upgrade keeps focus, retries and resumes after restart before ac
     await writeFile(record, "{broken");
     await dialog.getByRole("button", { name: "Start migration", exact: true }).click();
     await expect(dialog.getByRole("heading")).toHaveText("Storage upgrade paused");
-    await expect(dialog.getByRole("alert")).toContainText(record);
+    await expect(dialog.locator(".migration-path")).toHaveText(record);
+    await hiddenScreenshot(h, test.info().outputPath("migration-damaged.png"));
     await expect(dialog.getByRole("button", { name: "Open another project" })).toBeEnabled();
-    await rm(record);
-    await dialog.getByRole("button", { name: "Retry migration", exact: true }).click();
+    await dialog.getByRole("button", { name: "Repair and continue", exact: true }).click();
     await expect(dialog.getByRole("heading")).toHaveText("Session storage upgraded");
     await page.keyboard.press("Escape");
     await expect(dialog).toBeVisible();

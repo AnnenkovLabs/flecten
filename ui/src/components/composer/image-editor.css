@@ -91,7 +91,7 @@
   gap: 2px;
   padding: 2px;
   border-radius: calc(9px * var(--round));
-  background: rgba(240, 239, 237, 0.04);
+  background: color-mix(in srgb, var(--text) 4%, transparent);
   box-shadow: inset 0 0 0 1px var(--line);
 }
 
@@ -107,7 +107,7 @@
 }
 
 .ie-zoom-pill:hover {
-  background: rgba(240, 239, 237, 0.08);
+  background: color-mix(in srgb, var(--text) 8%, transparent);
   color: var(--text);
 }
 
@@ -123,7 +123,7 @@
 }
 
 .ie-icon-btn:hover:not(:disabled) {
-  background: rgba(240, 239, 237, 0.09);
+  background: color-mix(in srgb, var(--text) 9%, transparent);
   color: var(--text);
 }
 
@@ -303,7 +303,7 @@
 .ie-badge-meta {
   padding: 3px 8px;
   border-radius: calc(6px * var(--round));
-  background: rgba(240, 239, 237, 0.06);
+  background: color-mix(in srgb, var(--text) 6%, transparent);
   color: var(--text);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
@@ -313,7 +313,7 @@
   display: inline-flex;
   padding: 2px;
   border-radius: calc(8px * var(--round));
-  background: rgba(240, 239, 237, 0.05);
+  background: color-mix(in srgb, var(--text) 5%, transparent);
   box-shadow: inset 0 0 0 1px var(--line);
 }
 
@@ -360,7 +360,7 @@
 .ie-swatch:hover .ie-swatch-dot {
   box-shadow:
     inset 0 0 0 1px rgba(255, 255, 255, 0.55),
-    0 0 0 2px rgba(240, 239, 237, 0.2);
+    0 0 0 2px color-mix(in srgb, var(--text) 20%, transparent);
 }
 
 .ie-swatch.is-active .ie-swatch-dot {
@@ -432,7 +432,7 @@
 }
 
 .ie-tool-btn:hover {
-  background: rgba(240, 239, 237, 0.08);
+  background: color-mix(in srgb, var(--text) 8%, transparent);
   color: var(--text);
 }
 

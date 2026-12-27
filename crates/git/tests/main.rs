@@ -6,3 +6,4 @@ mod commits;
 mod github;
 mod github_answers;
 mod news;
+mod settings;

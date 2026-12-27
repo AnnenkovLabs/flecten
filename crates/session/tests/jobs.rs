@@ -1,5 +1,6 @@
 //! Background commands: what the thread shows and what the model hears.
 
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 
 use fl_events::command::RunCommand;
@@ -129,4 +130,24 @@ async fn an_unknown_command_is_not_stopped() {
         chat.send(stop("job-1")).await.unwrap()["job"]["status"],
         "stopped"
     );
+}
+
+#[tokio::test]
+async fn an_open_terminal_passes_to_the_next_handle_of_the_chat() {
+    let model = Model::plain();
+    let open = || {
+        Chat::with(&model, Vec::new(), |options, _| {
+            options.session_id = Some("s_terminal".into());
+        })
+    };
+    let first = open();
+    assert!(!first.session.release().await);
+    assert!(first.jobs.is_closed());
+    let second = open();
+    second.jobs.terminal.store(true, Ordering::SeqCst);
+    assert!(second.session.release().await);
+    assert!(!second.jobs.is_closed());
+    let third = open();
+    third.session.dispose().await;
+    assert!(second.jobs.is_closed() && !third.jobs.is_closed());
 }

@@ -3,7 +3,8 @@
   import { openExternal } from "../../lib/desktop";
   import { t } from "../../lib/i18n.svelte";
   import { safeUrl } from "../../lib/mcp/app-values";
-  import { elicitationContent, elicitationDefaults, elicitationFields } from "../../lib/settings/elicitation";
+  import { elicitationContent, elicitationFields } from "../../lib/settings/elicitation";
+  import { elicitationPlace } from "../../lib/settings/elicitation-place.svelte";
   import type { ElicitationRequest } from "../../lib/settings/extension-types";
   import { extensions } from "../../lib/settings/extensions.svelte";
   import Icon from "../Icon.svelte";
@@ -19,8 +20,8 @@
   const server = $derived(extensions.mcp?.servers.find((entry) => entry.id === request.server));
   const name = $derived(server?.name ?? request.server);
   const fields = $derived(elicitationFields(request));
-  // The card is keyed by request, so the defaults are read once.
-  let values = $state(untrack(() => elicitationDefaults(fields)));
+  // The card is keyed by request, so its draft is taken once.
+  const values = untrack(() => elicitationPlace.draft(request));
   let errors = $state<Record<string, string>>({});
   let sending = $state(false);
   let opened = $state(false);
@@ -107,7 +108,7 @@
 
   {#if request.mode === "form"}
     <form novalidate onsubmit={send}>
-      <ElicitationForm {fields} bind:values {errors} />
+      <ElicitationForm {fields} {values} {errors} />
       <div class="actions">
         <button class="st-btn st-btn--primary" type="submit" disabled={sending || unsupported}>{t("Send")}</button>
         <button class="st-btn" type="button" disabled={sending} onclick={() => answer("decline")}>{t("Decline")}</button>

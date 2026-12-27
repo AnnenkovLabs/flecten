@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import type { Locator } from "playwright-core";
+import type { Locator, Page } from "playwright-core";
 import type { Released } from "./control";
 import { pageFunction } from "./devtools/format";
 import { explainFailure } from "./explain";
@@ -120,6 +120,45 @@ async function ready(context: StepContext, locator: Locator, editable: boolean):
     await waiting(context, sleep(100));
 }
 
+/** Whether a document of the tab shows the text; unknown while the page itself is replaced. */
+async function visible(page: Page, text: string): Promise<boolean | undefined> {
+  const counts = await Promise.all(
+    page.frames().map((frame) => {
+      // A frame inside may be gone or closed to scripts; the page itself has to answer.
+      const none = frame === page.mainFrame() ? undefined : 0;
+      const count = frame.getByText(text).filter({ visible: true }).count();
+      return Promise.race([count.catch(() => none), sleep(1_000, none)]);
+    }),
+  );
+  if (counts.some(Boolean)) return true;
+  return counts.includes(undefined) ? undefined : false;
+}
+
+/** Waits for any visible copy of the text to appear, or for the last one to go. */
+async function until(context: StepContext, text: string, shown: boolean): Promise<void> {
+  const { page } = context.tab;
+  const end = Date.now() + WAIT_MS;
+  while ((await waiting(context, visible(page, text))) !== shown) {
+    if (Date.now() >= end)
+      throw new Error(
+        `${JSON.stringify(text)} did not ${shown ? "appear" : "disappear"} in ${WAIT_MS / 1000}s.`,
+      );
+    await waiting(context, sleep(100, undefined, { signal: context.signal }));
+  }
+}
+
+/** Puts the keyboard into the element, so that typing cannot go somewhere else. */
+async function focus(context: StepContext, step: Step): Promise<void> {
+  const target = context.tab.locator(step.ref ?? "");
+  await ready(context, target, false);
+  await target.focus({ timeout: STEP_MS });
+  const held = pageFunction(`(element) => element.matches(":focus-within")`);
+  if (!(await target.evaluate(held, undefined, { timeout: STEP_MS })))
+    throw new Error(
+      `${step.ref} does not take the keyboard, so nothing was typed. Click the field first, or name the field itself.`,
+    );
+}
+
 async function upload(tab: SessionTab, locator: Locator, paths: string[]): Promise<void> {
   const timeout = STEP_MS;
   const input = await locator.evaluate(
@@ -157,6 +196,7 @@ async function perform(context: StepContext, step: Step): Promise<string | undef
       await target().fill(step.text ?? "", { timeout });
       return;
     case "type":
+      if (step.ref) await focus(context, step);
       for (const char of step.text ?? "") {
         if (context.taken()) throw new Taken();
         await page.keyboard.type(char);
@@ -205,22 +245,13 @@ async function perform(context: StepContext, step: Step): Promise<string | undef
       await upload(tab, target(), step.paths ?? []);
       return;
     case "wait": {
-      const limit = { timeout: WAIT_MS };
       const { text, gone, url, ms } = step;
-      const shown = () => page.getByText(text ?? "").first();
-      if (text) await waiting(context, shown().waitFor({ ...limit, state: "visible" }));
-      if (gone)
-        await waiting(
-          context,
-          page
-            .getByText(gone)
-            .first()
-            .waitFor({ ...limit, state: "hidden" }),
-        );
+      if (text) await until(context, text, true);
+      if (gone) await until(context, gone, false);
       if (url)
         await waiting(
           context,
-          page.waitForURL((address) => address.href.includes(url), limit),
+          page.waitForURL((address) => address.href.includes(url), { timeout: WAIT_MS }),
         );
       if (ms) await waiting(context, sleep(ms, undefined, { signal }));
       return;

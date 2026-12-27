@@ -28,6 +28,7 @@ fn is_turn(command: &Command) -> bool {
         Command::Run(_)
             | Command::QueueAdd(_)
             | Command::QueueEdit { .. }
+            | Command::QueueHold { .. }
             | Command::QueueRemove { .. }
             | Command::QueueSend { .. }
             | Command::CheckpointRestore { .. }
@@ -96,5 +97,9 @@ impl SessionHandle for Guarded {
 
     fn dispose(&self) -> BoxFuture<'static, ()> {
         self.chat.dispose()
+    }
+
+    fn release(&self) -> BoxFuture<'static, bool> {
+        self.chat.release()
     }
 }

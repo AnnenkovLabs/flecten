@@ -5,11 +5,12 @@ mod web;
 
 use std::time::Duration;
 
+use fl_base::Result;
 use fl_ports::ToolContext;
-use fl_proto::web_search::{WebSearchConfig, WebSearchHit, WebSearchProviderId as Id};
+use fl_proto::web_search::{WebSearchFreshness, WebSearchHit, WebSearchProviderId as Id};
 use serde_json::Value;
 
-use super::http::{Call, send};
+use super::http::{Call, send, unrecognized};
 use super::provider::{Output, Provider, Request};
 
 /// What one search needs besides the request.
@@ -20,24 +21,36 @@ pub(super) struct Link<'a> {
 }
 
 impl Link<'_> {
-    async fn text(&self, call: Call, key: Option<&str>) -> Result<String, String> {
+    async fn text(&self, call: Call, key: Option<&str>) -> Result<String> {
         send(call, self.provider, key, self.timeout, self.context).await
     }
 
-    /// The answer as JSON; `null` when it is none.
-    async fn json(&self, call: Call, key: Option<&str>) -> Result<Value, String> {
+    async fn json(&self, call: Call, key: Option<&str>) -> Result<Value> {
         let text = self.text(call, key).await?;
-        Ok(fl_base::json::parse(&text).unwrap_or_default())
+        fl_base::json::parse(&text).map_err(|_| unrecognized("a body that is no JSON"))
     }
+}
+
+/// The list of results at the first of `paths` that has one. A service that leaves the list out
+/// when it found nothing marks its answers with the field at `marker`; an answer with neither is
+/// not an answer of that service.
+fn listed<'a>(data: &'a Value, paths: &[&str], marker: Option<&str>) -> Result<&'a Value> {
+    let mut lists = paths.iter().filter_map(|path| data.pointer(path));
+    if let Some(list) = lists.find(|list| list.is_array()) {
+        return Ok(list);
+    }
+    if marker.is_some_and(|marker| data.pointer(marker).is_some()) {
+        return Ok(&Value::Null);
+    }
+    Err(unrecognized("JSON without a list of results"))
 }
 
 pub(super) async fn search(
     provider: &Provider<'_>,
     request: &Request,
-    config: &WebSearchConfig,
+    timeout: Duration,
     context: &ToolContext,
-) -> Result<Output, String> {
-    let timeout = Duration::from_millis(provider.entry.timeout_ms.unwrap_or(config.timeout_ms));
+) -> Result<Output> {
     let link = Link {
         provider,
         context,
@@ -64,6 +77,29 @@ pub(super) async fn search(
         Id::Duckduckgo => web::duckduckgo(&link, request).await,
         Id::Custom => web::custom(&link, request).await,
     }
+}
+
+/// Whether the service can keep to results of this age.
+pub(super) fn filters_by_age(id: Id, freshness: WebSearchFreshness) -> bool {
+    match id {
+        Id::Jina | Id::Kagi | Id::Mojeek | Id::Custom => freshness == WebSearchFreshness::Any,
+        Id::Bing => freshness != WebSearchFreshness::Year,
+        _ => true,
+    }
+}
+
+/// Whether the service takes the domains of a search itself; the others get them in the query.
+/// The endpoint of one's own is asked as written.
+pub(super) fn takes_domains(id: Id) -> bool {
+    matches!(
+        id,
+        Id::Tavily | Id::Exa | Id::Perplexity | Id::Linkup | Id::Parallel | Id::Valyu | Id::Custom
+    )
+}
+
+/// The text of a page a result brought along, as long as an excerpt may be.
+fn excerpt(item: &Value, keys: &[&str]) -> String {
+    fl_base::utf16::head(&text(item, keys), 4000).to_owned()
 }
 
 /// The first of `keys` with text, trimmed.

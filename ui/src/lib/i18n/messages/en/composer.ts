@@ -30,6 +30,8 @@ export default {
   "Couldn't load voice input settings.": "Couldn't load voice input settings.",
   "The service returned invalid text.": "The service returned invalid text.",
   "Speech wasn't recognized. Try again.": "Speech wasn't recognized. Try again.",
+  "The microphone is silent. Check that it isn't muted in the system.":
+    "The microphone is silent. Check that it isn't muted in the system.",
   "Microphone access is blocked. Allow it in system settings.":
     "Microphone access is blocked. Allow it in system settings.",
   "Couldn't record speech.": "Couldn't record speech.",
@@ -84,8 +86,7 @@ export default {
   "Compact now": "Compact now",
   "Message the agent": "Message the agent",
   "Message the agent…": "Message the agent…",
-  "Some files could not be read. Attach them using the paperclip.":
-    "Could not read dropped files. Use Attach files instead.",
+  "Already attached": "Already attached",
   "Drop files to attach": "Drop files to attach",
   auto: "auto",
   "Force stop": "Force stop",

@@ -26,7 +26,7 @@ function workspaceRoute(record, id) {
   return `${record.url}/v1/workspaces/${encodeURIComponent(id)}`;
 }
 
-export function computerFiles({ record, workspace }) {
+export function computerFiles({ record, workspace, personal }) {
   const uploads = new Map();
 
   return {
@@ -69,7 +69,7 @@ export function computerFiles({ record, workspace }) {
 
     async media(request) {
       const { cwd, location, id } = workspace();
-      if (!isComputer(location)) return handleWorkspaceMedia(request, cwd);
+      if (!isComputer(location)) return handleWorkspaceMedia(request, cwd, personal?.());
       if (!id) return new Response("The remote workspace is not open.", { status: 503 });
       const host = await record();
       const url = new URL(request.url);

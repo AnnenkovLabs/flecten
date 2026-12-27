@@ -62,7 +62,8 @@ pub struct ImagePart {
     pub data: Arc<str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    /// Local context reservation, replaced by actual provider usage for billing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub at_seconds: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub estimated_tokens: Option<u64>,
 }
@@ -106,6 +107,10 @@ pub struct UserMessage {
     pub images: Option<Vec<ImagePart>>,
     /// Replay resolves these artifact references before sending history to a provider.
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub media_of: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recordings: Option<Vec<Recording>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub attachment_refs: Option<Vec<AttachmentReference>>,
 }
 
@@ -131,6 +136,8 @@ pub struct AssistantMessage {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ToolMessage {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub media_facts: Option<MediaFacts>,
     pub tool_call_id: String,
     pub name: String,
     pub content: String,
@@ -214,4 +221,21 @@ impl From<ToolMessage> for Message {
     fn from(message: ToolMessage) -> Self {
         Message::Tool(message)
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Recording {
+    pub path: String,
+    pub media_type: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MediaFacts {
+    pub duration_seconds: f64,
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    pub source_fps: Option<f64>,
+    pub has_audio: bool,
 }

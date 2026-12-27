@@ -16,7 +16,12 @@ pub(crate) fn builder() -> ClientBuilder {
     // error only says that a provider is already installed.
     #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
-    ClientBuilder::new().user_agent("flecten/0.1.0")
+    let client = ClientBuilder::new().user_agent("flecten/0.1.0");
+    // A server may run on this computer.
+    match fl_config::system_proxy() {
+        Some(choose) => client.proxy(reqwest::Proxy::custom(move |url| choose(url.as_str()))),
+        None => client,
+    }
 }
 
 /// A client that leaves redirects to `within_origin`.

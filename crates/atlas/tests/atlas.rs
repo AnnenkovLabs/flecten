@@ -48,6 +48,8 @@ async fn keeps_bytes_and_guards_revisions_and_proposals() {
     assert_eq!(atlas_code(&escape), Some("invalid_path"));
 
     let change = page.text.replace(body, "Use a short session.");
+    let read = json!({"operation": "read", "path": path});
+    atlas.execute(read, "s_test", signal.clone()).await.unwrap();
     let args = json!({"operation": "write", "path": path, "text": change, "summary": "Shorten"});
     let told = atlas.execute(args, "s_test", signal.clone()).await.unwrap();
     assert!(told.starts_with("The user will review proposal "), "{told}");

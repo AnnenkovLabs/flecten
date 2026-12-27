@@ -74,7 +74,9 @@
       />
       <p class="st-hint">
         {modeHint(form.mode)}
-        {t("Agents: {0}", [review.plan.total])}
+        {form.mode === "swarm" && form.filesUnknown
+          ? t("Agents: {0} or more", [review.plan.total])
+          : t("Agents: {0}", [review.plan.total])}
       </p>
 
       <span class="review-subtitle">{t("Review models")}</span>

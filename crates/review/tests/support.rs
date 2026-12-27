@@ -6,10 +6,10 @@ use std::time::Duration;
 
 use fl_base::testing::{TempDir, temp_dir};
 use fl_base::{BoxFuture, Error, Result};
-use fl_events::Event;
 use fl_events::event::TitleSource;
 use fl_events::storage::{EventEnvelope, ForkSessionOptions, SessionListOptions, SessionSummary};
 use fl_events::subagent::{SubagentChildResult, SubagentUsage};
+use fl_events::{Event, EventKind};
 use fl_ports::{DeletedSession, SessionLogs, SubagentChildRequest, TimedEvent};
 use fl_proto_services::review::ReviewStartInput;
 use fl_proto_services::review_run::{ReviewRun, ReviewRunStatus};
@@ -70,6 +70,15 @@ impl SessionLogs for Logs {
     fn close<'a>(&'a self, _: &'a str) -> BoxFuture<'a, Result<()>> {
         none()
     }
+}
+
+/// The event of an agent reading a file.
+pub fn opened(path: &str) -> EventKind {
+    let event = json!({
+        "type": "tool.finished", "sessionId": "child", "result": { "ok": true, "output": "" },
+        "call": { "id": "c1", "name": "read", "args": { "path": path } },
+    });
+    Event::parse(event).unwrap().kind
 }
 
 pub fn git(cwd: &Path, args: &[&str]) {
@@ -148,9 +157,17 @@ pub fn service(
         }),
         run_child: Arc::new(move |request| {
             seen.0.lock().unwrap().push(request.clone());
+            let watcher = request.on_event.clone();
             let answer = answer(request);
             Box::pin(async move {
                 let answer = answer.await;
+                // An agent opens what it says it read.
+                let claimed = answer["reviewed"].as_array().into_iter().flatten();
+                for path in claimed.filter_map(Value::as_str) {
+                    if let Some(watcher) = &watcher {
+                        watcher(opened(path));
+                    }
+                }
                 if let Some(error) = answer.as_str() {
                     return Err(Error::internal(error));
                 }

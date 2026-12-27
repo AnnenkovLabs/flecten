@@ -5,6 +5,7 @@
   import { onMount } from "svelte";
   import { controlWindow, type UpdaterStatus } from "../lib/desktop";
   import { modLabel } from "../lib/platform";
+  import { updateSeat } from "../lib/themes/flexure/guest.svelte";
   import { updater } from "../lib/updater.svelte";
   import Icon from "./Icon.svelte";
   import MorphIcon from "./MorphIcon.svelte";
@@ -107,6 +108,7 @@
         aria-label={updateTitle(updaterStatus)}
         data-tooltip={updateTitle(updaterStatus)}
         disabled={updaterStatus.state === "checking" || updaterStatus.state === "downloading"}
+        {@attach updateSeat.take}
         onclick={onUpdateClick}
       >
         <MorphIcon name={updateIcon(updaterStatus)} size={14} />

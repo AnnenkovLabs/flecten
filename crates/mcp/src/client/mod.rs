@@ -29,6 +29,7 @@ pub(crate) use open::{Opening, open};
 use crate::catalog::{McpPrompt, McpResource, McpResourceTemplate};
 use crate::definition::{McpServerInfo, McpToolDefinition};
 use crate::problem::Failure;
+use crate::visible::{strip_hidden, visible};
 use handler::{Handler, Shared};
 
 const MAX_PAGES: usize = 100;
@@ -49,7 +50,8 @@ fn read<T: DeserializeOwned>(method: &str, value: impl Serialize) -> Result<T> {
     let invalid = |error: serde_json::Error| {
         Failure::NotMcp.error(format!("MCP {method} returned invalid data: {error}"))
     };
-    fl_base::json::from_value(serde_json::to_value(value).map_err(invalid)?).map_err(invalid)
+    let value = strip_hidden(serde_json::to_value(value).map_err(invalid)?);
+    fl_base::json::from_value(value).map_err(invalid)
 }
 
 impl Client {
@@ -218,7 +220,8 @@ impl Client {
     }
 
     pub fn instructions(&self) -> Option<String> {
-        self.peer.peer_info()?.instructions.clone()
+        let text = self.peer.peer_info()?.instructions.clone()?;
+        Some(visible(text))
     }
 
     pub fn has_resources(&self) -> bool {

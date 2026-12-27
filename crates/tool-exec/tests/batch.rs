@@ -47,6 +47,40 @@ async fn reads_run_together_only_where_that_is_allowed() {
 }
 
 #[tokio::test]
+async fn a_read_and_a_change_of_one_answer_keep_their_order() {
+    let file = Arc::new(Mutex::new("old"));
+    let (written, read) = (file.clone(), file.clone());
+    let edit = tool("edit", move |args, _| {
+        let file = written.clone();
+        async move {
+            for _ in 0..20 {
+                tokio::task::yield_now().await;
+            }
+            *file.lock().unwrap() = if args["path"] == "a" { "new" } else { "newer" };
+            ok("edited")
+        }
+    });
+    let read = tool("read", move |_, _| {
+        let file = read.clone();
+        async move {
+            tokio::task::yield_now().await;
+            ok(*file.lock().unwrap())
+        }
+    });
+    let mut chat = Chat::new(vec![mutating(edit), read]);
+    chat.execution.parallel_tools = true;
+    let results = chat
+        .run(&[
+            ("edit", json!({ "path": "a" })),
+            ("read", json!({})),
+            ("edit", json!({ "path": "b" })),
+        ])
+        .await;
+    assert_eq!(results[1].result.output, "new");
+    assert_eq!(*file.lock().unwrap(), "newer");
+}
+
+#[tokio::test]
 async fn a_page_begins_before_the_work_and_its_failure_stops_the_work() {
     let begins = |is_begun: bool| {
         tool("context", move |_, _| async move {

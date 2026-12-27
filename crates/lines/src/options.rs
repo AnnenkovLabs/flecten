@@ -27,8 +27,8 @@ pub type OptionsFor = Arc<dyn Fn(&str) -> SessionOptions + Send + Sync>;
 /// Writes the settings of Lines into the settings of the profile.
 pub type SaveSettings = Arc<dyn Fn(LinesSettings) -> BoxFuture<'static, Result<()>> + Send + Sync>;
 
-/// Notifies the person: id and name of the line, and the text.
-pub type Notify = Arc<dyn Fn(&str, &str, &str) + Send + Sync>;
+/// Notifies the person: id and name of the line, the text, and whether it asks for an approval.
+pub type Notify = Arc<dyn Fn(&str, &str, &str, bool) + Send + Sync>;
 
 /// What the runtime of Lines gets from the app.
 #[derive(Clone)]

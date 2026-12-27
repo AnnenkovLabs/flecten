@@ -2,6 +2,7 @@
 
 use fl_base::Result;
 use fl_config::{ModelConfig, PromptCacheTtl};
+use fl_events::message::{AssistantMessage, Message};
 use fl_events::provider::ModelRequest;
 use fl_proto::reasoning_effort::ReasoningEffort;
 use fl_provider_wire::ProviderRuntime;
@@ -9,8 +10,8 @@ use serde_json::{Value, json};
 
 use super::input::{input_items, without_orphan_reasoning};
 use crate::compat::{
-    add_extra_fields, api_model, cache_key, is_open_router, parallel_tools, prompt_cache,
-    response_format, strict_tools, supports_prompt_cache_key, whole_system,
+    add_extra_fields, api_model, cache_key, from_elsewhere, is_open_router, parallel_tools,
+    prompt_cache, response_format, strict_tools, supports_prompt_cache_key, whole_system,
 };
 use crate::effort_cache::{default_effort, effort_plan};
 use crate::fields::{JsonObject, object};
@@ -65,6 +66,7 @@ fn reasoning_and_input(
         })
     });
     let level = plan.as_ref().map_or(request.reasoning, |plan| plan.base);
+    let video = super::video::enabled(request, model);
     let mut input = Vec::new();
     for (at, message) in request.messages.iter().enumerate() {
         if let Some(effort) = plan.as_ref().and_then(|plan| plan.updates.get(&at)) {
@@ -73,7 +75,25 @@ fn reasoning_and_input(
                 "reasoning": { "effort": effort },
             }));
         }
-        input.extend(input_items(message, runtime.account.as_deref())?);
+        // Another server's sealed reasoning and item ids are refused, so its answer is rebuilt.
+        let rebuilt;
+        let message = match message {
+            Message::Assistant(answer) if from_elsewhere(answer, &runtime.base_url) => {
+                rebuilt = Message::Assistant(AssistantMessage {
+                    provider_data: None,
+                    ..answer.clone()
+                });
+                &rebuilt
+            }
+            message => message,
+        };
+        input.extend(input_items(
+            message,
+            runtime.account.as_deref(),
+            video,
+            &request.messages,
+            &runtime.provider_id,
+        )?);
     }
     let reasoning = reasoning_field(wanted(level), model);
     Ok((reasoning, without_orphan_reasoning(input)))
@@ -105,10 +125,13 @@ pub(super) fn build_responses_body(
     let choice = resolve_tool_choice(request, runtime, &reasoning);
     let is_strict = strict_tools(runtime, model);
     let (tools, _) = ordered(&request.tools);
-    let tools: Vec<Value> = tools
+    let mut tools: Vec<Value> = tools
         .iter()
         .map(|tool| tool_value(tool, is_strict, warn))
         .collect();
+    if super::video::enabled(request, model) {
+        tools.push(json!({"type":"video_read","execution":"client"}));
+    }
     let has_tools = !tools.is_empty();
 
     let mut body = JsonObject::new();

@@ -20,6 +20,8 @@ export default {
   "Changes restored": "Cambios restaurados",
   "Nothing to undo": "No hay nada que deshacer",
   "Nothing to retry": "No hay nada que reintentar",
+  "A newer step has no ready snapshot and was left as it is.":
+    "Un paso más reciente no tiene una instantánea lista y se dejó como está.",
   "Model: {0}": ["Modelo: ", 0],
   "Resuming the task after the core restarted": "Reanudando tras reiniciar el agente",
   "History, plan, and files are intact; the model checks the current state before acting":
@@ -64,6 +66,11 @@ export default {
   "Could not read file": "No se pudo leer el archivo",
   "Read {0}": ["Se leyó ", 0],
   "Read file": "Leer archivo",
+  "Watched a recording": "Ver grabación",
+  Frames: "Fotogramas",
+  Sound: "Sonido",
+  "Frames in words": "Fotogramas en palabras",
+  "Sound not heard": "Sin sonido",
   "Could not write {0}": ["No se pudo escribir ", 0],
   "Could not write file": "No se pudo escribir el archivo",
   Created: "Se creó",

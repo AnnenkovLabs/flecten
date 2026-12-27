@@ -65,7 +65,7 @@ export default {
   Failed: "失败",
   "Matches: {0}": ["匹配项：", 0],
   "Assigned task": "分配的任务",
-  Background: "任务背景",
+  "Task background": "任务背景",
   "Subagent report": "子智能体报告",
   "Review passed": "审查通过",
   "Changes requested": "需要修改",

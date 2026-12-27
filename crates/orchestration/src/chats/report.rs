@@ -1,6 +1,6 @@
 //! What a leading chat hears of a chat it leads.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 use std::path::Path;
 
 use fl_base::markdown::{markdown_data, markdown_value};
@@ -9,8 +9,8 @@ use fl_base::truncate::truncate_middle;
 use fl_base::{Result, prompt};
 use fl_checkpoints::CheckpointStore;
 use fl_config::{HarnessConfig, note_for, parse_address};
-use fl_events::EventKind;
 use fl_events::event::MessageFinished;
+use fl_events::{Event, EventKind};
 use fl_exec::sandbox::{
     GitOptions, SandboxManager, SandboxManagerOptions, SandboxRecord, must_git, nul_fields,
 };
@@ -34,8 +34,32 @@ pub(crate) fn sandbox_of(cwd: &Path, chat: &str) -> Option<SandboxRecord> {
     SandboxManager::new(options).for_session(chat)
 }
 
+/// The sessions that write for a chat: its own, its worker's and those of its subagents, which
+/// only its journal names.
+pub(crate) fn sessions_of(chat: &str, events: &[TimedEvent]) -> HashSet<String> {
+    fn subagents(event: &Event, found: &mut HashSet<String>) {
+        match &event.kind {
+            EventKind::WorkerEvent { event } => subagents(event, found),
+            EventKind::SubagentEvent { event, .. } => {
+                found.insert(event.session_id.clone());
+                subagents(event, found);
+            }
+            _ => {}
+        }
+    }
+    let mut found = HashSet::from([chat.to_owned(), format!("{chat}_worker")]);
+    for event in events {
+        subagents(&event.event, &mut found);
+    }
+    found
+}
+
 /// Files the chat changed: the diff of its sandbox, or what its checkpoints recorded.
-pub(crate) async fn changed_files(cwd: &Path, chat: &str) -> Result<Vec<String>> {
+pub(crate) async fn changed_files(
+    cwd: &Path,
+    chat: &str,
+    events: &[TimedEvent],
+) -> Result<Vec<String>> {
     let mut files = BTreeSet::new();
     if let Some(sandbox) = sandbox_of(cwd, chat) {
         let changed = ["diff", "--name-only", "-z", &sandbox.base];
@@ -46,10 +70,9 @@ pub(crate) async fn changed_files(cwd: &Path, chat: &str) -> Result<Vec<String>>
         }
         return Ok(files.into_iter().collect());
     }
-    let worker = format!("{chat}_worker");
+    let own = sessions_of(chat, events);
     for entry in CheckpointStore::new(cwd, None).list().await? {
-        let session = entry.session_id.as_deref();
-        if session == Some(chat) || session == Some(worker.as_str()) {
+        if entry.session_id.as_ref().is_some_and(|id| own.contains(id)) {
             let open = entry.finalized_at.is_none();
             let changed = entry.files.into_iter();
             let changed = changed.filter(|file| open || file.before_hash != file.after_hash);
@@ -179,7 +202,9 @@ async fn section(cwd: &Path, config: &HarnessConfig, reported: &Reported) -> Str
     let note = address.and_then(|(provider, model)| {
         note_for(model, config.providers.get(provider)?.models.get(model))
     });
-    let files = changed_files(cwd, &link.chat).await.unwrap_or_default();
+    let files = changed_files(cwd, &link.chat, events)
+        .await
+        .unwrap_or_default();
     let mut lines = vec![
         format!("## Chat: {}", markdown_value(&link.title)),
         String::new(),
@@ -232,4 +257,33 @@ pub(crate) async fn wake_message(
         parts.push(lines.join("\n"));
     }
     parts.join("\n\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_subagent_of_the_chat_or_of_its_worker_writes_for_it() {
+        let started = |id: &str| {
+            json!({"type": "session.started", "sessionId": id, "provider": "p",
+                "model": "m", "role": "talker", "prompt": "go"})
+        };
+        let under = |kind: &str, id: &str, inner: serde_json::Value| json!({"type": kind, "sessionId": "c", "id": id, "event": inner});
+        let direct = under("subagent.event", "a", started("s_1"));
+        let nested = under("subagent.event", "b", started("s_2"));
+        let events: Vec<TimedEvent> = [direct, under("worker.event", "w", nested)]
+            .into_iter()
+            .map(|value| TimedEvent {
+                event: Event::parse(value).expect("a valid event"),
+                timestamp: None,
+            })
+            .collect();
+        let expected = ["c", "c_worker", "s_1", "s_2"];
+        assert_eq!(
+            sessions_of("c", &events),
+            expected.map(str::to_owned).into()
+        );
+    }
 }

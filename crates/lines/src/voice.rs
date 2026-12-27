@@ -16,6 +16,7 @@ use fl_proto_services::lines::{
 
 use crate::line::Line;
 use crate::lock;
+use crate::owed::after_error;
 
 /// The turn of a line that goes on now.
 pub(crate) struct Voice {
@@ -24,8 +25,12 @@ pub(crate) struct Voice {
     started: Mutex<Abort>,
     /// The provider refused the running turn.
     provider_failed: AtomicBool,
+    /// The last turn ended in an error, and not by a stop or a limit.
+    erred: AtomicBool,
     /// The turn is tried again with the fallback model.
     fallback: AtomicBool,
+    /// A turn the chat started by itself: its row, and a signal that it has ended.
+    own: Mutex<Option<(String, Abort)>>,
 }
 
 impl Voice {
@@ -34,7 +39,9 @@ impl Voice {
             turns: Serializer::new(),
             started: Mutex::new(Abort::new()),
             provider_failed: AtomicBool::new(false),
+            erred: AtomicBool::new(false),
             fallback: AtomicBool::new(false),
+            own: Mutex::new(None),
         }
     }
 
@@ -53,11 +60,16 @@ impl Voice {
     fn begin(&self) {
         *lock(&self.started) = Abort::new();
         self.provider_failed.store(false, Ordering::SeqCst);
+        self.erred.store(false, Ordering::SeqCst);
     }
 
     fn end(&self) {
         self.has_started();
         self.fallback.store(false, Ordering::SeqCst);
+    }
+
+    fn own(&self) -> Option<(String, Abort)> {
+        lock(&self.own).clone()
     }
 
     /// Resolves when the turns so far have ended.
@@ -201,9 +213,16 @@ impl Line {
         let (id, background) = (entry.entry.id.clone(), entry.background);
         let work = async move {
             if background && line.paused() {
+                if let Some(entry) = lock(&line.book).entry_mut(&id) {
+                    entry.owed = None;
+                }
                 return line
                     .end_row(&id, LinesDecision::Skipped, Some("paused"))
                     .await;
+            }
+            // The chat refuses a run beside the one it started by itself.
+            if let Some((_, ended)) = line.voice.own() {
+                Abort::any(&[ended, line.signal.clone()]).cancelled().await;
             }
             line.voice.begin();
             lock(&line.book).current = Some(id.clone());
@@ -212,8 +231,20 @@ impl Line {
             }
             let ended = line.turn(&id, run).await;
             line.voice.end();
-            lock(&line.book).current = None;
+            let own = line.voice.own().map(|(id, _)| id);
+            lock(&line.book).current = own;
             let decision = ended.as_ref().map_or(LinesDecision::Failed, |end| *end);
+            let failed = decision == LinesDecision::Failed;
+            // Cut off by the end of the process: the next one takes the turn up again.
+            if failed && line.signal.is_aborted() {
+                return ended;
+            }
+            let erred = ended.is_err() || line.voice.erred.load(Ordering::SeqCst);
+            let mut owed = lock(&line.book).entry_mut(&id).and_then(|e| e.owed.take());
+            owed = owed.filter(|_| failed && erred).and_then(after_error);
+            if let Some(entry) = lock(&line.book).entry_mut(&id) {
+                entry.owed = owed;
+            }
             let saved = line.end_row(&id, decision, None).await;
             ended.and(saved)
         };
@@ -254,10 +285,17 @@ impl Line {
             self.voice.fallback.store(true, Ordering::SeqCst);
             stop = self.execute(id, run).await?;
         }
+        let erred = stop == RunStopReason::Error;
+        self.voice.erred.store(erred, Ordering::SeqCst);
+        Ok(self.decide(id, stop))
+    }
+
+    /// What became of the turn of a row that stopped for `stop`.
+    fn decide(&self, id: &str, stop: RunStopReason) -> LinesDecision {
         let mut book = lock(&self.book);
         let ended = matches!(stop, RunStopReason::End | RunStopReason::Done);
         let Some(entry) = book.entry_mut(id) else {
-            return Ok(LinesDecision::Silent);
+            return LinesDecision::Silent;
         };
         let first = entry.says.iter().find(|say| say.result.delivered);
         let first = first.map(|say| say.id.clone());
@@ -268,7 +306,51 @@ impl Line {
             None => LinesDecision::Failed,
         };
         entry.entry.tool_call_id = first;
-        Ok(decision)
+        decision
+    }
+
+    /// The chat started a turn from its queue: a message that missed the turn before it, or the
+    /// answer to a question. It gets a row like any turn, so that the line can speak in it.
+    pub(crate) fn adopt(&self, queue_id: &str) {
+        let mut book = lock(&self.book);
+        if book.current.as_deref() == Some(queue_id) {
+            return;
+        }
+        let id = match book.entry_mut(queue_id) {
+            Some(row) => row.entry.id.clone(),
+            None => {
+                // An answer gives no more authority than the turn that asked: it stays background.
+                let kind = LinesJournalKind::Message;
+                let row = Journal::new(kind, "system", "answer", LinesDecision::Woke);
+                match book.entry(row) {
+                    Ok(row) => row.entry.id,
+                    Err(_) => return,
+                }
+            }
+        };
+        *lock(&self.voice.own) = Some((id.clone(), Abort::new()));
+        book.current.get_or_insert(id);
+        // A message of the person that comes now joins this turn.
+        self.voice.has_started();
+    }
+
+    /// The turn that the chat started by itself is over.
+    pub(crate) fn release(self: &Arc<Self>, stop: RunStopReason) {
+        let Some((id, ended)) = lock(&self.voice.own).take() else {
+            return;
+        };
+        let decision = self.decide(&id, stop);
+        {
+            let mut book = lock(&self.book);
+            if book.current.as_ref() == Some(&id) {
+                book.current = None;
+            }
+        }
+        ended.cancel();
+        let line = self.clone();
+        self.background(Box::pin(async move {
+            line.end_row(&id, decision, None).await.map(|_| ())
+        }));
     }
 
     async fn execute(&self, id: &str, run: RunCommand) -> Result<RunStopReason> {

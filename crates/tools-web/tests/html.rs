@@ -80,3 +80,61 @@ fn reads_duckduckgo_results() {
         ]
     );
 }
+
+#[test]
+fn keeps_the_structure_of_lists_quotes_and_merged_cells() {
+    assert_eq!(
+        markdown("<ol start=2><li><p>a</p><ul><li>b</li></ul></li><li>c</li></ol>"),
+        "2. a\n\n   - b\n3. c"
+    );
+    assert_eq!(
+        markdown("<ul><li>a<ul><li>b</li></ul></li></ul><p>end"),
+        "- a\n  - b\n\nend"
+    );
+    assert_eq!(
+        markdown("<blockquote><p>one</p><pre>x\n  y</pre></blockquote>after"),
+        "> one\n>\n> ```\n> x\n>   y\n> ```\n\nafter"
+    );
+    assert_eq!(
+        markdown(
+            "<table><tr><td rowspan=2>a<td colspan=2>b</tr><tr><td>c<td>d</tr><tr><td>e</table>"
+        ),
+        "| a | b |  |\n|  | c | d |\n| e |"
+    );
+    assert_eq!(
+        markdown("<table><tr><td>1<td><pre>a\nb</pre></td></tr></table>"),
+        "1\n\n```\na\nb\n```"
+    );
+}
+
+#[test]
+fn reads_the_page_as_a_browser_shows_it() {
+    assert_eq!(
+        markdown(
+            "<base href=\"/docs/v2/\"><p x-show=\"n > 0\">a &rarr; b &euro;5</p>\
+             <a href=api>x</a> <a href=data:text/html,zz>y</a> <img alt=yes src=i.png>"
+        ),
+        "a \u{2192} b \u{20ac}5\n\n[x](https://example.com/docs/v2/api) y yes"
+    );
+    assert_eq!(
+        markdown(
+            "<div style=\"color: red; display: none\"><div>one</div>two</div><p hidden>three</p>\
+             <p>shown</p><nav><p>left open</p>"
+        ),
+        "shown\n\nleft open"
+    );
+    assert_eq!(
+        markdown("<meta http-equiv=Refresh content=\"0; URL='/next'\">"),
+        "Page redirects to https://example.com/next"
+    );
+}
+
+#[test]
+fn tells_a_results_page_from_another_one() {
+    let ads = "<div id=links><div class=\"result result--ad\"><a class=result__a href=https://ad.dev>Ad</a>\
+         </div><a class=result__a href=//duckduckgo.com/y.js?u=1>Ad</a>\
+         <a class=result__a href=https://a.dev>A</a></div>";
+    let found = parse_search_results(ads, 8);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].url, "https://a.dev");
+}

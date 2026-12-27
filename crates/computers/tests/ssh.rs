@@ -171,3 +171,20 @@ async fn an_own_copy_is_installed_and_updated_only_with_a_matching_checksum() {
         .collect();
     assert_eq!(left, ["agent"]);
 }
+
+#[tokio::test]
+async fn the_search_path_is_found_under_the_name_that_windows_gives_it() {
+    let dir = temp_dir();
+    program(&dir.join("ssh"), "cat >/dev/null\nexit 255");
+    let ready = prepare_ssh(SshRequest {
+        host: "studio.invalid".to_owned(),
+        install: false,
+        pair: false,
+        step: Box::new(|_| {}),
+        signal: Abort::new(),
+        env: Arc::new([("Path".into(), dir.as_os_str().to_owned())].into()),
+    })
+    .await;
+    let message = ready.unwrap_err().message;
+    assert!(!message.contains("not installed"), "{message}");
+}

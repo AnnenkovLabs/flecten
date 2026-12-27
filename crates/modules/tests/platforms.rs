@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use fl_base::{Abort, Error, codes};
 use fl_modules::MODULE_FAILED;
@@ -325,6 +326,30 @@ async fn a_chat_cannot_bring_a_journal_and_a_project_cannot_need_a_chat() {
         state.errors[0].message,
         "Project service cannot depend on session platform journal"
     );
+}
+
+#[tokio::test]
+async fn a_setup_that_never_ends_is_given_up_and_the_project_opens() {
+    let workspace = Workspace::new();
+    let code = "export default async ({ workspace }) => {
+        await Bun.write(workspace + '/started', 'yes');
+        await new Promise(() => {});
+    };";
+    // Trusting the module already loads the services of the project.
+    let trusting = platform(&workspace, "stuck", "project", code);
+    let waiting = async {
+        wait_for("the setup", || workspace.cwd.join("started").exists()).await;
+        tokio::time::pause();
+        tokio::time::advance(Duration::from_secs(31)).await;
+        tokio::time::resume();
+    };
+    tokio::join!(trusting, waiting);
+    let state = workspace.runtime().state(None).await.unwrap();
+    assert_eq!(
+        state.errors[0].message,
+        "The setup of module stuck did not finish in 30 seconds"
+    );
+    workspace.runtime().dispose().await;
 }
 
 #[tokio::test]

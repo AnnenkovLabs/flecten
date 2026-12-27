@@ -1,4 +1,11 @@
-import type { CDPSession, ConsoleMessage, Page, Request, Response } from "playwright-core";
+import type {
+  CDPSession,
+  ConsoleMessage,
+  Page,
+  Request,
+  Response,
+  WebSocket,
+} from "playwright-core";
 import type { BrowserLogEntry } from "../../../shared/browser";
 import type { TabLog } from "../types";
 import { plural } from "./format";
@@ -185,6 +192,22 @@ export function watchLogs(page: Page): TabLogs {
     if (detail && failure) detail.failure = failure;
   };
 
+  // Playwright tells of a WebSocket apart from requests; `bytes` is what it received.
+  const onSocket = (socket: WebSocket) => {
+    const entry = network.add({ kind: "websocket", text: socket.url(), method: "GET" });
+    socket.on("framereceived", ({ payload }) => {
+      entry.bytes = (entry.bytes ?? 0) + Buffer.byteLength(payload);
+    });
+    socket.on("socketerror", () => {
+      entry.failed = true;
+    });
+    socket.on("close", () => {
+      entry.ms = Math.max(0, Date.now() - entry.at);
+      entry.bytes ??= 0;
+    });
+  };
+
+  page.on("websocket", onSocket);
   page.on("console", onConsole);
   page.on("pageerror", onError);
   page.on("request", onRequest);
@@ -240,6 +263,7 @@ export function watchLogs(page: Page): TabLogs {
     console: consoleLog,
     network: withExtra,
     dispose() {
+      page.off("websocket", onSocket);
       page.off("console", onConsole);
       page.off("pageerror", onError);
       page.off("request", onRequest);

@@ -9,6 +9,9 @@ const SessionId = z.string().min(1).max(200);
 const Site = z.string().min(1).max(253);
 const Coordinate = z.number().finite().min(-10_000).max(10_000);
 
+/** All files of one choice stay under this: Playwright takes no more from memory. */
+export const FILE_CHOICE_MAX_BYTES = 50 * 1024 * 1024;
+
 export const BrowserPageSchema = z.object({
   id: z.number().int().positive(),
   title: z.string(),
@@ -73,6 +76,15 @@ export const BrowserStateSchema = z.object({
     .optional(),
   /** The agent asks the person to do this on the page. The chat shows it as a card. */
   handoff: BrowserHandoffSchema.optional(),
+  /** A file field the person clicked waits for their choice. */
+  chooser: z
+    .object({
+      id: z.string(),
+      multiple: z.boolean(),
+      /** The `accept` of the field, as the page wrote it. */
+      accept: z.string().max(1_000).optional(),
+    })
+    .optional(),
   /** The page asks for a passkey while the person has control. */
   passkey: z
     .object({
@@ -97,6 +109,8 @@ export const BrowserStateSchema = z.object({
     .object({ name: z.string(), received: z.number().nonnegative(), total: z.number().positive() })
     .optional(),
   error: z.string().optional(),
+  /** Path of the last file the person downloaded in this browser. */
+  saved: z.string().optional(),
   /** Name of the other computer the browser runs on. */
   computer: z.string().optional(),
 });
@@ -155,6 +169,8 @@ export const BrowserInputSchema = z.discriminatedUnion("kind", [
   /** Playwright key names, with modifiers as in `Control+a`. */
   z.object({ kind: z.literal("key"), key: z.string().min(1).max(64) }),
   z.object({ kind: z.literal("text"), text: z.string().min(1).max(100_000) }),
+  /** Ctrl+C and Ctrl+X: the reply holds the text for this computer's clipboard. */
+  z.object({ kind: z.enum(["copy", "cut"]) }),
 ]);
 export type BrowserInput = z.infer<typeof BrowserInputSchema>;
 
@@ -239,6 +255,23 @@ export const BrowserCommandSchema = z.discriminatedUnion("action", [
     id: z.number().int().positive().optional(),
   }),
   z.object({ action: z.literal("input"), sessionId: SessionId, input: BrowserInputSchema }),
+  /** What the person chose for the waiting file field, in pieces in their order, then the end. */
+  z.object({
+    action: z.literal("files"),
+    sessionId: SessionId,
+    id: z.string(),
+    piece: z
+      .object({
+        /** Which file of the choice this continues or starts. */
+        file: z.number().int().nonnegative(),
+        name: z.string().min(1).max(255),
+        mimeType: z.string().max(200),
+        /** In base64, small enough for one command. */
+        data: z.string().max(3_000_000),
+      })
+      .optional(),
+    end: z.enum(["send", "cancel"]).optional(),
+  }),
   /** The person takes control, or gives it back to the agent. */
   z.object({
     action: z.literal("control"),
@@ -302,6 +335,8 @@ export const BrowserReplySchema = z.object({
   sites: z.array(LoginSiteSchema).optional(),
   imported: LoginImportResultSchema.optional(),
   logs: z.array(BrowserLogEntrySchema).optional(),
+  /** For a `copy` or `cut` input: the text that was selected on the page. */
+  copied: z.string().optional(),
   /** For `pause`: a JPEG in base64 of the viewport. */
   picture: z.string().optional(),
   /**

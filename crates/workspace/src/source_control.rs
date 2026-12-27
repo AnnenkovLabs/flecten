@@ -14,6 +14,8 @@ use serde_json::{Value, json};
 use crate::preview::preview_file;
 
 const TIMEOUT: Duration = Duration::from_secs(15);
+/// A commit runs hooks and may wait for a signing password; the Git panel of a chat gives as long.
+const COMMIT_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 const MAX_STATUS_BYTES: usize = 2 * 1024 * 1024;
 const MAX_DIFF_BYTES: usize = 512 * 1024;
 
@@ -41,21 +43,27 @@ struct Status {
     branch: String,
     entries: Vec<Entry>,
     repository: bool,
+    /// Git had more changes than are listed.
+    truncated: bool,
 }
 
-async fn git(cwd: &Path, args: &[&str], max_bytes: usize) -> CommandResult {
+async fn git(cwd: &Path, args: &[&str], max_bytes: usize, limit: Duration) -> CommandResult {
     let mut all = vec!["--no-optional-locks", "--literal-pathspecs"];
     all.extend_from_slice(args);
     let options = RunOptions {
         max_bytes,
-        ..RunOptions::default().timeout(TIMEOUT)
+        ..RunOptions::default().timeout(limit)
     };
     run(Binary::Git, cwd, &all, &options).await
 }
 
-/// The output of a command that has to succeed. `cut` takes what fits of a longer one.
-async fn output(cwd: &Path, args: &[&str], max_bytes: usize, cut: bool) -> Result<String> {
-    let result = git(cwd, args, max_bytes).await;
+/// The output of a command that has to succeed, and whether there was more than fits. `cut` takes
+/// what fits of a longer one.
+async fn output(cwd: &Path, args: &[&str], max_bytes: usize, cut: bool) -> Result<(String, bool)> {
+    checked(git(cwd, args, max_bytes, TIMEOUT).await, cut)
+}
+
+fn checked(result: CommandResult, cut: bool) -> Result<(String, bool)> {
     if result.missing {
         return Err(Error::invalid(
             "Git is not available. Install Git to use Source Control.",
@@ -67,7 +75,7 @@ async fn output(cwd: &Path, args: &[&str], max_bytes: usize, cut: bool) -> Resul
         ));
     }
     if result.ok || (cut && result.truncated) {
-        return Ok(result.stdout);
+        return Ok((result.stdout, result.truncated));
     }
     let said = redact(strings::trim(&result.stderr));
     Err(Error::invalid(if said.is_empty() {
@@ -79,7 +87,7 @@ async fn output(cwd: &Path, args: &[&str], max_bytes: usize, cut: bool) -> Resul
 
 /// The trimmed output, empty when the command fails.
 async fn attempt(cwd: &Path, args: &[&str]) -> String {
-    let result = git(cwd, args, MAX_STATUS_BYTES).await;
+    let result = git(cwd, args, MAX_STATUS_BYTES, TIMEOUT).await;
     if result.ok {
         strings::trim(&result.stdout).to_owned()
     } else {
@@ -94,7 +102,8 @@ async fn prefix(cwd: &Path) -> Result<String> {
         MAX_STATUS_BYTES,
         false,
     )
-    .await?;
+    .await?
+    .0;
     Ok(strings::trim(&text).to_owned())
 }
 
@@ -154,10 +163,11 @@ async fn status(cwd: &Path) -> Result<Status> {
         "--",
         ".",
     ];
-    let raw = output(cwd, &args, MAX_STATUS_BYTES, true).await?;
+    let (raw, truncated) = output(cwd, &args, MAX_STATUS_BYTES, true).await?;
     let entries = entries(&raw, &prefix(cwd).await?);
     let args = ["branch", "--show-current"];
-    let mut branch = strings::trim(&output(cwd, &args, MAX_STATUS_BYTES, false).await?).to_owned();
+    let mut branch =
+        strings::trim(&output(cwd, &args, MAX_STATUS_BYTES, false).await?.0).to_owned();
     if branch.is_empty() {
         branch = attempt(cwd, &["rev-parse", "--short", "HEAD"]).await;
     }
@@ -165,6 +175,7 @@ async fn status(cwd: &Path) -> Result<Status> {
         branch,
         entries,
         repository: true,
+        truncated,
     })
 }
 
@@ -188,7 +199,7 @@ async fn commit(cwd: &Path, message: &str, current: &Status) -> Result<()> {
         .map(|path| format!("{prefix}{path}"))
         .collect();
     let args = ["diff", "--cached", "--name-only", "-z"];
-    let staged = output(cwd, &args, MAX_STATUS_BYTES, false).await?;
+    let (staged, _) = output(cwd, &args, MAX_STATUS_BYTES, false).await?;
     if staged
         .split('\0')
         .any(|path| !path.is_empty() && !visible.contains(path))
@@ -197,9 +208,12 @@ async fn commit(cwd: &Path, message: &str, current: &Status) -> Result<()> {
             "Staged changes include files outside the open project. Open the repository root to commit.",
         ));
     }
-    output(cwd, &["commit", "-m", message], MAX_STATUS_BYTES, false)
-        .await
-        .map(drop)
+    let args = ["commit", "-m", message];
+    checked(
+        git(cwd, &args, MAX_STATUS_BYTES, COMMIT_TIMEOUT).await,
+        false,
+    )
+    .map(drop)
 }
 
 async fn act(cwd: PathBuf, command: Command) -> Result<Value> {
@@ -225,8 +239,9 @@ async fn act(cwd: PathBuf, command: Command) -> Result<Value> {
         .find(|entry| entry.path == *path)
         .ok_or_else(|| Error::invalid("Change no longer exists. Refresh Git status."))?;
     if let Some(staged) = staged {
-        let text = if entry.index == '?' {
-            preview_file(cwd.clone(), entry.path.clone()).await?.text
+        let (text, truncated) = if entry.index == '?' {
+            let file = preview_file(cwd.clone(), entry.path.clone()).await?;
+            (file.text, file.truncated)
         } else {
             let mut args = vec!["diff", "--no-ext-diff", "--no-textconv"];
             if staged {
@@ -237,7 +252,9 @@ async fn act(cwd: PathBuf, command: Command) -> Result<Value> {
         };
         let text = redact(&text);
         let text = utf16::head(&text, MAX_DIFF_BYTES);
-        return Ok(json!({ "path": entry.path, "text": text, "staged": staged }));
+        return Ok(
+            json!({ "path": entry.path, "text": text, "staged": staged, "truncated": truncated }),
+        );
     }
     let mut args = if matches!(command, Command::Stage { .. }) {
         vec!["add", "--"]

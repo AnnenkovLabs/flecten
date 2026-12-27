@@ -34,6 +34,8 @@ export function newBoard(name: string) {
 
 export class BoardFiles {
   #revisions = new Map<string, string>();
+  /** Of the shown board's `board.json`. */
+  #revision: string | undefined;
   #pending = Promise.resolve();
   #generation = 0;
   constructor(
@@ -61,6 +63,7 @@ export class BoardFiles {
       const order = new Map(current.cards.map((card, index) => [card.id, index]));
       view.cards.sort((a, b) => (order.get(a.id) ?? order.size) - (order.get(b.id) ?? order.size));
     }
+    this.#revision = board.revision;
     this.#revisions.clear();
     for (const card of board.cards) if (card.revision) this.#revisions.set(card.id, card.revision);
     this.kanban.activeBoardId = board.id;
@@ -82,8 +85,12 @@ export class BoardFiles {
   private async save({ space, path }: AtlasBoard, before: KanbanBoard, after: KanbanBoard) {
     if (before.name !== after.name || before.columns !== after.columns) {
       // The kanban model has no icon, so it is added back to what it saves.
-      const meta = AtlasBoardMetaSchema.parse({ ...after, icon: this.icon() || undefined });
-      await api("atlas.board.save", { space, path, board: meta });
+      const meta = AtlasBoardMetaSchema.parse({
+        ...after,
+        icon: this.icon() || undefined,
+        revision: this.#revision,
+      });
+      this.#revision = (await api("atlas.board.save", { space, path, board: meta })).revision;
     }
     for (const card of before.cards) {
       if (after.cards.some((c) => c.id === card.id)) continue;

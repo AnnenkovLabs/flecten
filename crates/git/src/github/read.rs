@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use super::api::{FailureKind, failure, graphql, parse, unexpected};
 use super::detail::{associations, detail, workflow};
 use super::map;
-use super::queries::{BRANCH_PULLS, LIST_PULLS, PULL_CHECKS, PULL_DETAIL};
+use super::queries::{BRANCH_PULLS, LIST_PULLS, PULL_CHECKS, PULL_DETAIL, REPOSITORY_PARENT};
 use super::responses::{
     BranchResponse, ChecksResponse, DetailResponse, ListResponse, State, Summary,
 };
@@ -71,11 +71,13 @@ pub fn read_pull_snapshot<'a>(
         let viewer = response.viewer.login;
         let mut repository = response.repository.ok_or_else(missing)?;
         let mut pull = repository.pull_request.take().ok_or_else(missing)?;
-        let mut contexts = std::mem::take(&mut pull.commits)
-            .into_present()
-            .next()
-            .and_then(|node| node.commit.status_check_rollup)
-            .map(|rollup| rollup.contexts);
+        let head = std::mem::take(&mut pull.commits).into_present().next();
+        let (suites, rollup) = head.map_or((None, None), |node| {
+            (node.commit.check_suites, node.commit.status_check_rollup)
+        });
+        // Later jobs of a workflow have no check yet, so the checks alone can look finished.
+        let running = suites.is_some_and(|suites| suites.present().any(|suite| suite.runs()));
+        let mut contexts = rollup.map(|rollup| rollup.contexts);
         let mut checks = Vec::new();
         while let Some(page) = contexts.take() {
             checks.extend(page.list.into_present());
@@ -100,7 +102,7 @@ pub fn read_pull_snapshot<'a>(
                 .map(|rollup| rollup.contexts);
         }
         Ok(PullSnapshot {
-            detail: detail(&repository, &pull, &checks)?,
+            detail: detail(&repository, &pull, &checks, running)?,
             associations: associations(&pull),
             workflows: checks.iter().filter_map(workflow).collect(),
             id: pull.fields.id,
@@ -115,6 +117,20 @@ pub fn read_pull<'a>(
     signal: &'a Abort,
 ) -> BoxFuture<'a, Result<PullDetail>> {
     Box::pin(async move { Ok(read_pull_snapshot(repo, number, signal).await?.detail) })
+}
+
+/// The repository `repo` was forked from, `owner/name`.
+pub fn parent_of<'a>(
+    repo: &'a GitHubRepo,
+    signal: &'a Abort,
+) -> BoxFuture<'a, Result<Option<String>>> {
+    Box::pin(async move {
+        let signal = signal.with_timeout(DEADLINE);
+        let asked = variables(repo);
+        let data: Value = graphql(&repo.cwd, &repo.host, REPOSITORY_PARENT, asked, &signal).await?;
+        let parent = &data["repository"]["parent"]["nameWithOwner"];
+        Ok(parent.as_str().map(str::to_owned))
+    })
 }
 
 /// The open pull request of a branch, else the latest one whose head the branch contains.

@@ -30,6 +30,7 @@
 
 {#if !browser}<div
   class="st-card module-dropzone"
+  data-file-drop
   class:is-dragging={dragging}
   role="region"
   aria-label={t("Install a custom module")}

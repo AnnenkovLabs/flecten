@@ -7,7 +7,7 @@ use fl_base::testing::{TempDir, temp_dir};
 use fl_base::{Abort, Error, Result};
 use fl_git::git::{
     ActionDeps, CommitInput, RunOptions, SandboxBranch, commit_files, default_branch, git_dirs,
-    must_git, read_git, repository_of, run_git_action,
+    must_git, read_git, repository_of, run_git_action, switch_branch,
 };
 use fl_ports::PullCreated;
 use fl_proto_services::git::{GitAction, GitRun, GitUnwritten, Pull};
@@ -341,6 +341,20 @@ async fn a_sandbox_branch_gets_its_name_at_the_first_push() {
 }
 
 #[tokio::test]
+async fn marks_a_file_that_is_staged_only_in_part() {
+    let Repositories { cwd, .. } = &repositories().await;
+    write(&cwd.join("first.txt"), "staged\n");
+    write(&cwd.join("second.txt"), "staged\n");
+    git(cwd, &["add", "--", "first.txt", "second.txt"]).await;
+    write(&cwd.join("second.txt"), "changed again\n");
+
+    let status = read_git(cwd).await.unwrap();
+
+    let partial: Vec<_> = status.files.iter().map(|file| file.partial).collect();
+    assert_eq!(partial, [false, true]);
+}
+
+#[tokio::test]
 async fn counts_renames_and_untracked_lines_without_internal_folders() {
     let Repositories { cwd, .. } = &repositories().await;
     git(cwd, &["mv", "--", "first.txt", "renamed file.txt"]).await;
@@ -429,4 +443,44 @@ async fn asks_an_unreachable_remote_again_after_two_minutes() {
     tokio::time::advance(Duration::from_secs(120)).await;
     tokio::time::resume();
     assert_eq!(head().await.unwrap().as_deref(), Some("develop"));
+}
+
+#[tokio::test]
+async fn a_branch_cut_from_a_shared_one_is_pushed_under_its_own_name() {
+    let Repositories { cwd, remote, .. } = &repositories().await;
+    git(cwd, &["push", "origin", "main:develop"]).await;
+    git(cwd, &["switch", "-c", "fix", "origin/develop"]).await;
+    write(&cwd.join("first.txt"), "fixed\n");
+    git(cwd, &["commit", "-am", "Fix"]).await;
+    let shared = git(remote, &["rev-parse", "develop"]).await;
+    let push = || {
+        run_git_action(
+            command(GitAction::Push, "fix", false, None),
+            deps(cwd, true),
+        )
+    };
+    push().await.unwrap();
+    let head = git(cwd, &["rev-parse", "HEAD"]).await;
+    assert_eq!(git(remote, &["rev-parse", "develop"]).await, shared);
+    assert_eq!(git(remote, &["rev-parse", "fix"]).await, head);
+    // The person said that this branch goes to the other one.
+    git(cwd, &["branch", "--set-upstream-to=origin/develop"]).await;
+    git(cwd, &["config", "branch.fix.pushRemote", "origin"]).await;
+    push().await.unwrap();
+    assert_eq!(git(remote, &["rev-parse", "develop"]).await, head);
+}
+
+#[tokio::test]
+async fn a_switch_keeps_an_ignored_file_of_the_same_name() {
+    let Repositories { cwd, .. } = &repositories().await;
+    git(cwd, &["switch", "-c", "other"]).await;
+    write(&cwd.join("local.cfg"), "theirs\n");
+    git(cwd, &["add", "local.cfg"]).await;
+    git(cwd, &["commit", "-m", "Track it"]).await;
+    git(cwd, &["switch", "main"]).await;
+    write(&cwd.join(".git/info/exclude"), "local.cfg\n");
+    write(&cwd.join("local.cfg"), "mine\n");
+    assert!(switch_branch(cwd, "other", false, None).await.is_err());
+    let kept = std::fs::read_to_string(cwd.join("local.cfg")).unwrap();
+    assert_eq!(kept, "mine\n");
 }

@@ -24,6 +24,7 @@ pub(crate) fn cost_from_api(raw: &JsonObject) -> Option<ModelCost> {
             output: numeric(cost.get("output"))?,
             cache_read: either("cache_read", "cacheRead"),
             cache_write: either("cache_write", "cacheWrite"),
+            tiers: Vec::new(),
         }
     } else {
         let pricing = pricing?;
@@ -52,6 +53,7 @@ pub(crate) fn cost_from_api(raw: &JsonObject) -> Option<ModelCost> {
                 ("price_cache_write_per_1m_usd", "cache_write_per_1m"),
                 ("input_cache_write", "cache_write"),
             ),
+            tiers: Vec::new(),
         }
     };
     // Relays write -1 for a price that varies, which is no price.

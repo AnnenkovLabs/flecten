@@ -4,6 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 use fl_base::json::{parse, unwrap_tool_object};
 use fl_base::strings::trim;
+use fl_base::time::now_ms;
 use fl_events::provider::{ModelEvent, ModelRequest};
 use serde_json::Value;
 
@@ -125,7 +126,12 @@ impl PendingCalls {
         tools: &KnownTools<'_>,
     ) -> Result<Vec<ModelEvent>, &'static str> {
         let mut events = Vec::new();
-        for pending in self.calls {
+        for (number, mut pending) in self.calls.into_iter().enumerate() {
+            // Some servers give a call no id. One of our own serves, as the answer to it is all
+            // that names it.
+            if pending.id.is_empty() && !trim(&pending.arguments).is_empty() {
+                pending.id = format!("call_chat_{number}_{}", now_ms());
+            }
             match pending.finish(tools) {
                 Ok(event) => events.push(event),
                 Err("unknown_tool_call") => return Err("unknown_tool_call"),

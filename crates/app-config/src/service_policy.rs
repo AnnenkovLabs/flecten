@@ -1,10 +1,13 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use fl_config::{HarnessConfig, denied_path_prefixes};
 use fl_events::approval::{PermissionAction, PermissionPolicy, PermissionRule};
 use fl_exec::{SandboxKind, detect_sandbox};
-use fl_policy::{WorkspacePolicy, WorkspacePolicyOptions, default_temp_permission_rules};
+use fl_policy::{
+    CriticalPathInput, Platform, WorkspacePolicy, WorkspacePolicyOptions, chat_closed_paths,
+    default_temp_permission_rules,
+};
 use fl_ports::{OsSandbox, SandboxPolicy, permission_path};
 use serde::Serialize;
 
@@ -48,6 +51,19 @@ pub fn sandbox_for(config: &HarnessConfig, cwd: &Path) -> Option<Arc<dyn Sandbox
     })
 }
 
+/// The places of this computer that commands see only once the person opened them.
+fn closed_paths() -> Vec<PathBuf> {
+    let home = fl_base::paths::home_dir();
+    let profile = fl_base::env::product("PROFILE");
+    let closed = chat_closed_paths(&CriticalPathInput {
+        platform: Platform::current(),
+        home: &home.to_string_lossy(),
+        env: &|name| std::env::var(name).ok(),
+        profile: profile.as_deref().map(str::trim),
+    });
+    closed.into_iter().map(PathBuf::from).collect()
+}
+
 /// How processes started in `cwd` are confined; `None` when the sandbox is off.
 pub fn os_sandbox_for(config: &HarnessConfig, cwd: &Path) -> Option<OsSandbox> {
     let sandbox = &config.sandbox;
@@ -62,6 +78,7 @@ pub fn os_sandbox_for(config: &HarnessConfig, cwd: &Path) -> Option<OsSandbox> {
         env_allowlist: sandbox.env_allowlist.clone(),
         read_only_paths: denied(PermissionAction::Write),
         read_denied_paths: denied(PermissionAction::Read),
+        closed_paths: closed_paths(),
         ..OsSandbox::default()
     })
 }

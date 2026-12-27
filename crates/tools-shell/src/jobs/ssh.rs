@@ -179,17 +179,22 @@ async fn open(
 }
 
 /// The boundary with the agent socket and the host key open for reading.
-fn forward(boundary: &ExecutionBoundary, paths: &[PathBuf]) -> ExecutionBoundary {
+fn forward(
+    boundary: &ExecutionBoundary,
+    [socket, known_hosts]: &[PathBuf; 2],
+) -> ExecutionBoundary {
     let mut boundary = boundary.clone();
     if let Some(policy) = &mut boundary.os_sandbox {
         let policy = Arc::make_mut(policy);
         if !policy.env_allowlist.iter().any(|name| name == AGENT_SOCKET) {
             policy.env_allowlist.push(AGENT_SOCKET.to_owned());
         }
-        for path in paths {
-            if !policy.read_only_paths.contains(path) {
-                policy.read_only_paths.push(path.clone());
-            }
+        // The agent is behind a closed place, which only an opened path makes visible.
+        if !policy.writable_paths.contains(socket) {
+            policy.writable_paths.push(socket.clone());
+        }
+        if !policy.read_only_paths.contains(known_hosts) {
+            policy.read_only_paths.push(known_hosts.clone());
         }
     }
     boundary

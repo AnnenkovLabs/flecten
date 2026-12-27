@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 
+use fl_base::Abort;
 use fl_base::fs::write_atomic;
 use fl_base::{BoxFuture, Result};
 use fl_events::ToolResult;
@@ -13,11 +14,12 @@ use fl_ports::{
 };
 use fl_tool_util::{
     Encoding, changed_by, decode_file_bytes, display_path, encode_file_text,
-    format_diagnostic_delta, mutation_path,
+    format_diagnostic_delta, link_target, mutation_path,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::read::refuse_unseen;
 use crate::support::{arguments, failed, spec, succeeded};
 
 #[derive(Deserialize)]
@@ -111,10 +113,13 @@ async fn run(
         Ok(path) => path,
         Err(error) => return Ok(failed(error.to_string())),
     };
+    let target = link_target(&path);
     if let Some(sandbox) = context.current_boundary().sandbox {
-        let decision = sandbox.check_write(&path).await;
-        if !decision.allowed {
-            return Ok(failed(decision.reason));
+        for path in [&path, &target] {
+            let decision = sandbox.check_write(path).await;
+            if !decision.allowed {
+                return Ok(failed(decision.reason));
+            }
         }
     }
     let previous = match existing(&path, &name) {
@@ -127,9 +132,10 @@ async fn run(
         match context.reads.verify(&full_path, &previous.text) {
             ReadState::Current => {}
             ReadState::Unread => {
-                return Ok(failed(format!(
-                    "Read {name} before overwriting it. This protects the file from an accidental clobber."
-                )));
+                let error = format!(
+                    "{name} already exists and was not read in this session, so nothing was written."
+                );
+                return refuse_unseen(&path, error, &context).await;
             }
             ReadState::Changed => {
                 let by = changed_by(
@@ -139,9 +145,9 @@ async fn run(
                     &display,
                 )
                 .await;
-                return Ok(failed(format!(
-                    "{name} changed since it was read. Read it again before overwriting.{by}"
-                )));
+                let error =
+                    format!("{name} changed since it was read, so nothing was written.{by}");
+                return refuse_unseen(&path, error, &context).await;
             }
         }
     }
@@ -162,12 +168,14 @@ async fn run(
             content: previous.bytes.clone(),
             mode: previous.mode,
         });
+        // A checkpoint keeps the file itself: it follows no link.
+        let file = display_path(&context.cwd, &target);
         let capture = CheckpointCapture {
-            paths: vec![display.clone()],
+            paths: vec![file.clone()],
             label: format!("write {display}"),
             tool: "write".into(),
             session_id: Some(context.session_id.to_string()),
-            before: BTreeMap::from([(display.clone(), image)]),
+            before: BTreeMap::from([(file, image)]),
             ..CheckpointCapture::default()
         };
         match checkpoints.capture(capture, context.signal.clone()).await {
@@ -194,7 +202,7 @@ async fn run(
     };
     // Remembered as a later read decodes it, byte order mark included.
     let recorded = decode_file_bytes(&payload).text;
-    if let Err(error) = write_atomic(&path, payload, mode, &context.signal).await {
+    if let Err(error) = write_atomic(&target, payload, mode, &context.signal).await {
         // The error of the file system alone: its wrapper says "Cannot write" a second time.
         let cause = error.io_error().map(ToString::to_string);
         let cause = cause.unwrap_or_else(|| error.to_string());
@@ -203,9 +211,7 @@ async fn run(
     context.reads.record(&full_path, &recorded);
 
     if let (Some(id), Some(checkpoints)) = (&checkpoint, &context.checkpoints)
-        && let Err(error) = checkpoints
-            .record_after(id, None, None, context.signal.clone())
-            .await
+        && let Err(error) = checkpoints.record_after(id, None, None, Abort::new()).await
     {
         checkpoint_note.push_str(&format!("\nCheckpoint incomplete: {error}"));
     }

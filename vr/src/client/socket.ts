@@ -21,7 +21,7 @@ export interface ResumableOptions {
   delay?(failures: number): number;
 }
 
-const backoff = (failures: number): number =>
+export const backoff = (failures: number): number =>
   (0.5 + Math.random() / 2) * Math.min(15000, 500 * 2 ** failures);
 
 /** A workspace stream that reconnects from its last cursor, so nothing is lost or delivered twice. */
@@ -37,7 +37,7 @@ export function resumable(
   let closed = false;
   let failures = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const queue: string[] = [];
+  const queue: Array<{ line: string; signal: AbortSignal | undefined }> = [];
 
   function receive(data: unknown): void {
     let frame: z.infer<typeof Frame>;
@@ -59,7 +59,8 @@ export function resumable(
       ready = true;
       failures = 0;
       handlers.state("online");
-      for (const line of queue.splice(0)) socket?.send(line);
+      // A command its sender has given up on was reported as failed, so it must not run now.
+      for (const { line, signal } of queue.splice(0)) if (!signal?.aborted) socket?.send(line);
       if (gap) handlers.gap();
       return;
     }
@@ -102,10 +103,10 @@ export function resumable(
 
   open();
   return {
-    send(command) {
+    send(command, signal) {
       const line = JSON.stringify({ command });
       if (ready) socket?.send(line);
-      else queue.push(line);
+      else queue.push({ line, signal });
     },
     close() {
       closed = true;

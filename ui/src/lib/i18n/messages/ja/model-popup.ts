@@ -6,28 +6,18 @@ export default {
   "Keep {0}": ["", 0, " のままにする"],
   "Compacting. Switch again when it finishes.":
     "圧縮しています。完了したらもう一度切り替えてください。",
-  "The new model will read the whole chat again: about {0} tokens.": [
-    "新しいモデルはチャット全体を読み直します: 約 ",
-    0,
-    " トークン。",
-  ],
-  "The new model will read the whole chat again: about {0} tokens, about {1}.": [
-    "新しいモデルはチャット全体を読み直します: 約 ",
-    0,
-    " トークン、約 ",
-    1,
-    "。",
-  ],
-  "The whole chat will be read again: about {0} tokens.": [
-    "チャット全体を読み直します: 約 ",
-    0,
-    " トークン。",
-  ],
-  "The whole chat will be read again: about {0} tokens, about {1}.": [
-    "チャット全体を読み直します: 約 ",
-    0,
-    " トークン、約 ",
-    1,
-    "。",
-  ],
+  "The cache will be reset, so your next message will cost more: the whole chat, about {0} tokens, is charged at full price.":
+    [
+      "キャッシュがリセットされ、次のメッセージの料金が高くなります。チャット全体 (約 ",
+      0,
+      " トークン) が通常料金で再び課金されます。",
+    ],
+  "The cache will be reset, so your next message will cost more: the whole chat, about {0} tokens, is charged at full price, about {1}.":
+    [
+      "キャッシュがリセットされ、次のメッセージの料金が高くなります。チャット全体 (約 ",
+      0,
+      " トークン) が通常料金で再び課金されます (約 ",
+      1,
+      ")。",
+    ],
 };

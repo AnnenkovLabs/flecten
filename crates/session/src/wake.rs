@@ -41,6 +41,18 @@ impl Wake {
                     clear_hold: false,
                 })
             }
+            // The queue was about to start when the held message stood in its way.
+            Command::QueueEdit { id, .. }
+            | Command::QueueRemove { id }
+            | Command::QueueHold { id, held: false }
+                if idle =>
+            {
+                let mode = runtime.state().queue.refused_by(id)?;
+                Some(Self {
+                    next: mode.map_or(Next::Any, Next::Mode),
+                    clear_hold: false,
+                })
+            }
             Command::QueueSend { id } if idle => Some(Self {
                 next: Next::Item(id.clone()),
                 clear_hold: true,

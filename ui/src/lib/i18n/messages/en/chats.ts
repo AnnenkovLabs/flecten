@@ -12,4 +12,7 @@ export default {
   "Brought in a chat's work": "Brought in a chat's work",
   "Show {0} chats": ["Show ", 0, " chats"],
   "Hide {0} chats": ["Hide ", 0, " chats"],
+  Settled: "Settled",
+  Settle: "Settle",
+  "Return to the list": "Return to the list",
 } as const;

@@ -23,7 +23,7 @@ curl -fsSL https://github.com/AnnenkovLabs/flecten/releases/download/v<version>/
 curl -fsSL https://github.com/AnnenkovLabs/flecten/releases/download/v<version>/server.sh | sudo bash -s -- --uninstall
 ```
 
-`--update` replaces the files and restarts the daemon with `host restart`, which waits for running workspaces to be idle. `--update` refuses to run on a machine without Flecten. `--uninstall` removes the services and `/opt/flecten`, and keeps `/var/lib/flecten` (lines, cloned projects, credentials) unless you add `--purge`, which only goes with `--uninstall`.
+`--update` builds the new `/opt/flecten` beside the old one, swaps the two folders (putting the old one back if that fails) and restarts the daemon with `host restart`. `/var/lib/flecten` and `/etc/flecten` are not touched. The daemon refuses while chats, background commands or terminals work; the script then says so and asks again every 15 seconds, for 60 minutes. When the time is over it stops with an error: the new files are in place, the old daemon keeps running, and nothing is cut off. Run `--update` again later, or end the work yourself with `systemctl restart flectend`. Only a daemon that does not answer is restarted through systemd. `--update` refuses to run on a machine without Flecten. `--uninstall` removes the services and `/opt/flecten`, and keeps `/var/lib/flecten` (lines, cloned projects, credentials) unless you add `--purge`, which only goes with `--uninstall`.
 
 ## Pair your computer
 

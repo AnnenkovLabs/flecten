@@ -26,4 +26,9 @@ export default {
   "Migration in progress": "移行中",
   "Retry migration": "移行を再試行",
   "Open another project": "別のプロジェクトを開く",
+  "The record of this update is damaged, for example after a power cut. Your chats are in place. Flecten will set the record aside and check the chats again.":
+    "停電などにより、この更新の記録が破損しています。チャットは元の場所にあります。Flecten は記録を別の場所に移し、チャットをもう一度確認します。",
+  "The record of this update is damaged while your chats were being moved. All copies are still in its folder. Keep a copy of the project folder and write to us.":
+    "チャットの移動中に、この更新の記録が破損しました。コピーはすべて記録のフォルダーに残っています。プロジェクトフォルダーのコピーを保管して、ご連絡ください。",
+  "Repair and continue": "修復して続ける",
 } as const;

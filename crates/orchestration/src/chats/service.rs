@@ -165,7 +165,10 @@ impl Core {
         Ok(known.map_or_else(|| id.to_owned(), |entry| entry.title))
     }
 
-    pub(super) async fn existing(&self, id: &str) -> Result<(String, Option<ChatLink>)> {
+    pub(super) async fn existing(
+        &self,
+        id: &str,
+    ) -> Result<(String, Option<ChatLink>, Option<SessionSummary>)> {
         let link = self.links.get(id).await?;
         let summary = self
             .summaries(None)
@@ -173,10 +176,11 @@ impl Core {
             .into_iter()
             .find(|entry| entry.id == id);
         let title = summary
-            .map(|entry| entry.title)
+            .as_ref()
+            .map(|entry| entry.title.clone())
             .or_else(|| Some(link.as_ref()?.title.clone()));
         match title {
-            Some(title) => Ok((title, link)),
+            Some(title) => Ok((title, link, summary)),
             None => Err(Error::invalid(format!(
                 "There is no chat {id}. Use list to find one."
             ))),

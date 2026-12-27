@@ -75,6 +75,7 @@ async fn kept(service: &Arc<BrowserService>, command: LibraryCommand) -> Result<
     Ok(match command {
         LibraryCommand::Unlock { password } => {
             vault.unlock(password).await?;
+            service.keep_waiting_sign_ins().await?;
             service.restore_logins().await?;
             json!({ "vault": vault.state()? })
         }

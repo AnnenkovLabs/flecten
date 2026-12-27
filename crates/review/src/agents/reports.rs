@@ -62,6 +62,19 @@ pub(crate) struct VerifierOutput {
     pub decisions: Vec<Decision>,
 }
 
+/// Two findings that are one defect.
+#[derive(Debug, Deserialize)]
+pub(crate) struct SamePair {
+    pub first: String,
+    pub second: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct SameOutput {
+    #[serde(default)]
+    pub same: Vec<SamePair>,
+}
+
 #[derive(Debug, Deserialize)]
 pub(crate) struct JudgeOutput {
     pub summary: String,

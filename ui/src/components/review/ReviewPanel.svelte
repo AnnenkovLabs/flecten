@@ -1,6 +1,6 @@
 <script lang="ts">
   import { phone } from "../../lib/phone.svelte";
-  import { onMount } from "svelte";
+  import { untrack } from "svelte";
   import { t } from "../../lib/i18n.svelte";
   import type { ReviewStore } from "../../lib/review/store.svelte";
   import type { RunStore } from "../../lib/run.svelte";
@@ -18,8 +18,10 @@
 
   let { review, run, onClose }: Props = $props();
 
-  onMount(() => {
-    void review.open();
+  $effect(() => {
+    const project = run.front.key;
+    if (run.connection !== "ready") return;
+    untrack(() => void review.openFor(project));
   });
 </script>
 

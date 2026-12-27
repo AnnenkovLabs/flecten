@@ -257,7 +257,7 @@
     border-radius: calc(12px * var(--round));
     overflow: hidden;
     box-shadow:
-      0 0 0 1px rgba(240, 239, 237, 0.08),
+      0 0 0 1px color-mix(in srgb, var(--text) 8%, transparent),
       0 28px 90px rgba(0, 0, 0, 0.55),
       inset 0 1px 0 rgba(240, 239, 237, 0.05);
   }
@@ -291,7 +291,7 @@
     margin: 0 24px 4px;
     padding: 3px;
     border-radius: calc(10px * var(--round));
-    background: rgba(240, 239, 237, 0.04);
+    background: color-mix(in srgb, var(--text) 4%, transparent);
   }
 
   .tab {
@@ -344,7 +344,7 @@
 
 @media (hover: hover) and (pointer: fine) {
   .provider-row:hover {
-    background: rgba(240, 239, 237, 0.045);
+    background: color-mix(in srgb, var(--text) 4.5%, transparent);
   }
 }
   .provider-row:disabled {
@@ -395,7 +395,7 @@
 
 @media (hover: hover) and (pointer: fine) {
   .provider-row:hover .add-icon {
-    background: rgba(240, 239, 237, 0.07);
+    background: color-mix(in srgb, var(--text) 7%, transparent);
     color: var(--text);
   }
 }

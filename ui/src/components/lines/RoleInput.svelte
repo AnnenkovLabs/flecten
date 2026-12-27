@@ -28,7 +28,7 @@
   <PromptEditor id="line-role" label={t("What is it for?")} bind:this={editor} bind:value bind:mentions={()=>mentions,()=>{}}
     placeholder={t("For example: watch the release branch of flecten and keep the changelog.")}
     menu={query===undefined?undefined:"mention"} oninput={track} onselection={track} onkeydown={newline}
-    onpaste={()=>{}} ondragover={()=>{}} ondragleave={()=>{}} ondrop={()=>{}}/>
+    onpaste={()=>{}}/>
   {#if query!==undefined && items.length}
     <MentionMenu id="line-role-projects" {items} {query} limit={6} onClose={()=>query=undefined}
       onSelect={item=>{editor?.insertMention(start,item);onProject(item.path);query=undefined}}/>

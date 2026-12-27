@@ -5,13 +5,14 @@ import { createKanbanRuntime } from "../kanban/host";
 import { phone } from "../phone.svelte";
 import type { RunStore } from "../run.svelte";
 import { server } from "../server/store.svelte";
+import { toast } from "../toast.svelte";
 import { type AtlasSpace, api } from "./api";
 import { BoardFiles, migrate } from "./boards";
 import { AtlasChat } from "./chat.svelte";
 import { DocumentBuffer } from "./document.svelte";
 import { PageChrome } from "./editor-chrome.svelte";
 import { newPage } from "./frontmatter";
-import { resolvePage } from "./links";
+import { resolvePage, wikiParts } from "./links";
 import { type AtlasNode, buildTree, freePath, keyOf, parentDir, safeName, UNTITLED } from "./tree";
 
 export const atlasKey = Symbol("atlas");
@@ -79,7 +80,8 @@ export class AtlasStore {
   readonly chrome = new PageChrome();
   #boards: BoardFiles;
   #open = 0;
-  #generation = { project: 0, personal: 0, server: 0 };
+  /** The last request for a tree: an older answer is dropped, and its caller waits for this one. */
+  #newest: Partial<Record<AtlasSpace, Promise<void>>> = {};
   #migrated = false;
   /** `host` is the screen's store: a page open elsewhere reads its trees and shares its chat links. */
   constructor(
@@ -126,9 +128,13 @@ export class AtlasStore {
       if (event.type === "session.started" && !event.internal && !this.host)
         this.chat.started(event.sessionId);
       if (event.type === "project.changed") {
+        if (this.doc?.dirty)
+          void this.doc.rescue().then((copied) => {
+            if (copied) toast.show(t("Unsaved text was saved to your personal pages"));
+          }, this.fail);
         this.chat.reset();
-        this.#generation.project++;
-        this.#generation.personal++;
+        delete this.#newest.project;
+        delete this.#newest.personal;
         this.#reset("home");
         this.trees = {};
         this.space = "project";
@@ -151,13 +157,18 @@ export class AtlasStore {
   async refresh(space: AtlasSpace): Promise<void> {
     if (this.host) return this.host.refresh(space);
     if (space === "server" && !server.online) return;
-    const gen = ++this.#generation[space];
-    try {
-      const tree = await api("atlas.tree", { space });
-      if (gen === this.#generation[space]) this.trees[space] = tree;
-    } catch (error) {
-      this.fail(error);
-    }
+    const pull = async (): Promise<void> => {
+      try {
+        const tree = await api("atlas.tree", { space });
+        if (this.#newest[space] !== mine) return this.#newest[space];
+        this.trees[space] = tree;
+      } catch (error) {
+        this.fail(error);
+      }
+    };
+    const mine = pull();
+    this.#newest[space] = mine;
+    return mine;
   }
   async load() {
     await Promise.all(this.spaces.map((s) => this.refresh(s)));
@@ -207,7 +218,7 @@ export class AtlasStore {
       if (generation !== this.#open) return;
       this.place = { dir: parentDir(entry.path) };
       this.doc = new DocumentBuffer(data, entry.title, () => void this.refresh(space), space);
-      if (entry.kind === "page") void this.doc.suggestions();
+      if (entry.kind === "page" || entry.kind === "canvas") void this.doc.suggestions();
     } catch (error) {
       this.fail(error);
     }
@@ -255,13 +266,15 @@ export class AtlasStore {
       if (!board || generation !== this.#open) return;
       this.boardIcon = board.icon ?? "";
       this.boardReady = true;
+      if (board.damaged)
+        this.error = t("These task files could not be read: {0}", [board.damaged.join(", ")]);
     } catch (error) {
       this.fail(error);
     }
   }
   /** The first board there is, or the empty state that offers one. */
   async openBoards() {
-    if (Object.keys(this.trees).length === 0) await this.load();
+    if (this.spaces.some((space) => !this.trees[space])) await this.load();
     const board = this.all.find((e) => e.kind === "board");
     if (board) await this.open(board, board.space);
     else await this.leave("board");
@@ -270,8 +283,12 @@ export class AtlasStore {
     const page = resolvePage(this.pages, target);
     const entry = page ?? this.all.find((e) => e.path === target && e.kind !== "folder");
     if (entry) return this.open(entry, entry.space);
-    const title = target.slice(target.lastIndexOf("/") + 1);
-    await this.draft({ dir: parentDir(target), title, intent: "body" });
+    const { named } = wikiParts(target);
+    // `C#` is a name; only a mark with text after it starts a section.
+    const hash = named.indexOf("#");
+    const path = hash > 0 && hash < named.length - 1 ? named.slice(0, hash) : named;
+    const title = path.slice(path.lastIndexOf("/") + 1);
+    await this.draft({ dir: parentDir(path), title, intent: "body" });
     await this.doc?.flush(true);
   }
 }

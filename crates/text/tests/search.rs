@@ -45,6 +45,18 @@ fn definitions_are_detected_by_leading_keywords() {
         symbol("  render(x) {"),
         Some(("render", SymbolKind::Method))
     );
+    assert_eq!(
+        symbol("pub(crate) async fn open() {"),
+        Some(("open", SymbolKind::Function))
+    );
+    assert_eq!(
+        symbol("    pub(super) fn step(&self) {"),
+        Some(("step", SymbolKind::Function))
+    );
+    assert_eq!(
+        symbol("export enum Kind {"),
+        Some(("Kind", SymbolKind::Type))
+    );
     assert_eq!(symbol("  const local = 1;"), None);
     assert_eq!(symbol("  if (x) {"), None);
 }

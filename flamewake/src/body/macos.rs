@@ -113,18 +113,18 @@ impl Body {
         self.screen
     }
 
-    pub async fn windows(&self) -> Vec<Window> {
+    pub async fn windows(&self) -> Result<Vec<Window>, Refused> {
         let mut user = Some(front());
         let all = surfaces();
         let input = self.input.lock().unwrap();
-        all.into_iter().filter(|s| s.layer == 0).map(|s| {
+        Ok(all.into_iter().filter(|s| s.layer == 0).map(|s| {
             let mut w = s.window;
             w.user = w.visible && user == Some(s.pid);
             if w.user { user = None }
             w.mine = input.mine.contains(&s.pid);
             w.agent = input.keyboard.is_some_and(|t| t.id == w.id);
             w
-        }).collect()
+        }).collect())
     }
 
     pub async fn look(&self, look: Look) -> Result<Frame, Refused> {
@@ -174,7 +174,8 @@ impl Body {
             SCShareableContent::getShareableContentExcludingDesktopWindows_onScreenWindowsOnly_completionHandler(
                 false, false, &content);
         }
-        rx.next().await.ok_or(Refused::Unsupported)?
+        // The system may keep the block and never call it.
+        compio::time::timeout(Duration::from_secs(5), rx.next()).await.map_err(|_| Refused::NoAnswer)?.ok_or(Refused::Unsupported)?
     }
 
     pub fn glass(&self) -> Result<Glass, String> {

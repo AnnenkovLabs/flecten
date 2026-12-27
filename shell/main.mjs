@@ -1,26 +1,32 @@
 import { registerCloseConfirmation, registerLocaleIpc } from "./dialog-copy.mjs";
 import { productEnv } from "../shared/environment.cjs";
 import { existsSync, writeFileSync } from "node:fs";
-import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, extname, join, normalize, sep } from "node:path";
+import { dirname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import electron from "electron";
-import { cleanupAttachmentTempDirs, registerAttachmentIpc } from "./attachments.mjs";
+import { keepAttachmentsIn, registerAttachmentIpc } from "./attachments.mjs";
+import { registerPageIpc } from "./page-ipc.mjs";
 import { registerSecretClipboard } from "./secret-clipboard.mjs";
 import { createAgentBridge } from "./agent-bridge.mjs";
+import { loginPath } from "./login-path.mjs";
 import { notifications } from "./notify.mjs";
 import { resolveAgentLaunch } from "./agent-process.mjs";
 import { bundledAgent, smokeRenderer } from "./packaged-smoke.mjs";
 import { computerFiles } from "./computer-files.mjs";
 import { handleSummaryProtocol } from "./summary-protocol.mjs";
 import { handleMcpAppProtocol } from "./mcp-app-protocol.mjs";
-import { remoteBridge } from "./remote-bridge.mjs";
+import { refreshRuntimeCopy, remoteBridge } from "./remote-bridge.mjs";
+import { uiProtocol } from "./ui-protocol.mjs";
+import { prepareAppImage } from "./linux-desktop.mjs";
+import { registerProxyLogin } from "./proxy-login.mjs";
 import { captureWhenLoaded } from "./screenshot.mjs";
 import { installSessionLinks } from "./deep-links.mjs";
 import { projectSelection, registerProjectIpc } from "./projects.mjs";
 import { installUpdateRuntime } from "./update-runtime.mjs";
+import { unsavedGate } from "./unsaved.mjs";
+import { installConsent, interruptedWork } from "./update-consent.mjs";
 import { migrateRendererPreferences, preferenceMigrationDocument } from "./renderer-preferences.mjs";
 import { createShellTelemetry } from "./telemetry.mjs";
 import { registerQuitLifecycle, registerWindowRecovery } from "./window-recovery.mjs";
@@ -59,6 +65,7 @@ if (smoke && smokeOut) app.setPath("userData", join(dirname(smokeOut), "profile"
 let mainWindow = null;
 const primary = claimSingleInstance(app, () => focusWindow(mainWindow), automated);
 if (!primary) app.exit(0);
+keepAttachmentsIn(join(app.getPath("userData"), "attachments"));
 const selection = projectSelection(app.getPath("userData"), productEnv("CWD"), process.cwd());
 agentCwd = selection.cwd;
 function isTrustedIpcSender(event) {
@@ -78,43 +85,6 @@ protocol.registerSchemesAsPrivileged([
 
 nativeTheme.themeSource = "dark";
 
-const contentTypeByExtension = {
-  ".css": "text/css; charset=utf-8",
-  ".html": "text/html; charset=utf-8",
-  ".ico": "image/x-icon",
-  ".js": "text/javascript; charset=utf-8",
-  ".json": "application/json; charset=utf-8",
-  ".png": "image/png",
-  ".svg": "image/svg+xml",
-  ".ttf": "font/ttf",
-  ".woff": "font/woff",
-  ".woff2": "font/woff2",
-};
-
-function isInsideUi(filePath) {
-  return filePath === uiRoot || filePath.startsWith(`${uiRoot}${sep}`);
-}
-
-async function handleProtocol(request) {
-  if (new URL(request.url).pathname === "/profile-migration")
-    return preferenceMigrationDocument(request);
-  const pathname = decodeURIComponent(new URL(request.url).pathname);
-  const filePath = normalize(join(uiRoot, pathname));
-  if (!isInsideUi(filePath)) {
-    return new Response("Not found", { status: 404 });
-  }
-
-  try {
-    const data = await readFile(filePath);
-    const contentType = contentTypeByExtension[extname(filePath).toLowerCase()];
-    return new Response(data, {
-      headers: contentType ? { "content-type": contentType } : undefined,
-    });
-  } catch {
-    return new Response("Not found", { status: 404 });
-  }
-}
-
 let interfaceLocale = "en";
 let smokeAgent = null;
 let updateRuntime = null;
@@ -125,17 +95,17 @@ let agentLocation = null;
 let agentProjectless = false;
 const shellTelemetry = createShellTelemetry({ sendToAgent: (command) => sendToAgent(command), packaged: app.isPackaged });
 const trackedDialog = shellTelemetry.wrapDialog(dialog);
-const sessionLinks = installSessionLinks({ app, automated, emit: (message) => { if (message?.type === "session.open") shellTelemetry.onDeepLink(); sendToRenderer(message); }, focus: () => focusWindow(mainWindow), openProject: (path) => {
-  if (agentLocation === null && sameProjectPath(agentCwd, path)) return false;
-  switchProject(path);
-  return true;
-} });
+const unsaved = unsavedGate({ ipcMain, isTrusted: isTrustedIpcSender,
+  blocked: () => sendToRenderer({ type: "project.blocked" }), openChat: (id) => sendToRenderer({ type: "session.open", id }),
+  sameFolder: (location, path) => location === agentLocation && path !== null && sameProjectPath(agentCwd, path) });
 function switchProject(path, sessionId) {
+  if (unsaved.stays(null, path, sessionId)) return agentCwd;
   const cwd = selection.select(path);
   return switchRemoteProject(null, cwd, selection.projectless, sessionId);
 }
 
 function switchRemoteProject(location, path, projectless, sessionId) {
+  if (unsaved.stays(location, path, sessionId)) return agentCwd;
   agentLocation = location;
   agentProjectless = projectless;
   agentCwd = path;
@@ -175,14 +145,19 @@ function sendUpdaterStatus(status) {
   }
 }
 
+// An update ends the Windows service, leaves the macOS one on the old program and the AppImage one
+// on its old copy.
+const installed = app.isPackaged && (process.platform !== "linux" || process.env.APPIMAGE)
+  ? { profile: app.getPath("userData"), version: app.getVersion(), appImage: process.env.APPIMAGE,
+    resources: process.platform === "linux" ? process.resourcesPath : null }
+  : null;
+
 // The core runs in the flectend daemon; this app is one of its clients.
 const remote = remoteBridge({
   ipcMain, isTrusted: isTrustedIpcSender,
   record: () => bridge.record(),
   handoff: (enabled) => bridge.handoff(enabled),
-  appImage: process.platform === "linux" && process.env.APPIMAGE && app.isPackaged
-    ? { profile: app.getPath("userData"), version: app.getVersion(), resources: process.resourcesPath }
-    : null,
+  installed,
   restart: () => bridge.restart(),
   whenIdle: (retry) => bridge.whenIdle(retry),
   window: () => mainWindow,
@@ -204,6 +179,8 @@ ipcMain.handle("flecten:notify", (event, input) => {
 const bridge = createAgentBridge({
   notify,
   onDaemon: remote.connect,
+  locale: () => interfaceLocale,
+  prepareRestart: () => installed && refreshRuntimeCopy(installed, AbortSignal.timeout(60_000)),
   profile: app.getPath("userData"),
   launch: (args) => {
     const launch = resolveAgentLaunch({
@@ -251,6 +228,22 @@ function sendToAgent(command) {
   bridge.send(command);
 }
 
+// Here, not earlier: a link of another project parks the bridge. No link event can arrive before
+// this module has run to its end, and the one the app was started with is read from `argv`.
+const sessionLinks = installSessionLinks({ app, automated, emit: (message) => { if (message?.type === "session.open") shellTelemetry.onDeepLink(); sendToRenderer(message); }, focus: () => focusWindow(mainWindow), openProject: (path) => {
+  if (agentLocation === null && sameProjectPath(agentCwd, path)) return false;
+  switchProject(path);
+  // `null`: the window kept its folder, so the link's chat cannot open in it.
+  return unsaved.holds() ? null : true;
+} });
+
+const updateConsent = installConsent({
+  window: () => mainWindow,
+  dialog: trackedDialog,
+  locale: () => interfaceLocale,
+  work: () => interruptedWork(app.getPath("userData")),
+});
+
 function createWindow() {
   // Tests and screenshots start at the reference size; people get the window they left.
   const boundsFile = join(app.getPath("userData"), "window-state.json");
@@ -286,7 +279,7 @@ function createWindow() {
       app.exit(1);
     });
   });
-  registerCloseConfirmation(win, trackedDialog, () => interfaceLocale);
+  registerCloseConfirmation(win, trackedDialog, () => interfaceLocale, updateConsent.discarding);
   const trustedMedia = (contents, details) =>
     contents === win.webContents && details.isMainFrame &&
     isTrustedSenderUrl(details.requestingUrl ?? contents.getURL(), devOrigin);
@@ -368,6 +361,8 @@ function createWindow() {
 const files = computerFiles({
   record: () => bridge.record(),
   workspace: () => ({ cwd: agentCwd, location: agentLocation, id: bridge.workspaceId() }),
+  // `ATLAS_PERSONAL_DIR` inside the profile the agent runs with.
+  personal: () => join(app.getPath("userData"), "atlas"),
 });
 
 registerAttachmentIpc({
@@ -381,35 +376,7 @@ registerAttachmentIpc({
 
 registerSecretClipboard({ app, clipboard, ipcMain, isTrusted: isTrustedIpcSender });
 
-// /search in the composer: Chromium find-in-page highlights matches; an empty query clears them.
-ipcMain.handle("flecten:open-external", async (event, value) => {
-  if (!isTrustedIpcSender(event) || typeof value !== "string" || value.length > 8192) throw new Error("invalid external URL");
-  const url = new URL(value);
-  if ((url.protocol !== "http:" && url.protocol !== "https:") || url.username || url.password) throw new Error("external URL must use http or https without credentials");
-  await shell.openExternal(url.href);
-});
-
-ipcMain.handle("flecten:find-in-page", (event, text) => {
-  if (!isTrustedIpcSender(event)) return 0;
-  const contents = event.sender;
-  if (typeof text !== "string" || text.length === 0) {
-    contents.stopFindInPage("clearSelection");
-    return 0;
-  }
-  return new Promise((resolve) => {
-    const done = (matches) => {
-      clearTimeout(timer);
-      contents.removeListener("found-in-page", onFound);
-      resolve(matches);
-    };
-    const onFound = (_event, result) => {
-      if (result.finalUpdate) done(result.matches ?? 0);
-    };
-    const timer = setTimeout(() => done(0), 2000);
-    contents.on("found-in-page", onFound);
-    contents.findInPage(text.slice(0, 500));
-  });
-});
+registerPageIpc({ ipcMain, shell, isTrusted: isTrustedIpcSender });
 
 registerProjectIpc({ ipcMain, dialog: trackedDialog, BrowserWindow, shell, isTrusted: isTrustedIpcSender, selection, switchProject,
   switchRemoteProject, location: () => agentLocation,
@@ -452,11 +419,15 @@ ipcMain.on("agent:command", (event, command) => {
 });
 
 // Connect to the core immediately so it boots in parallel with Electron's Chromium initialization.
-if (primary) bridge.start();
+// Only macOS starts an app without the PATH of the person's shell.
+const pathReady = (process.platform === "darwin" && app.isPackaged ? loginPath() : Promise.resolve(null)).then((path) => {
+  if (path) process.env.PATH = path;
+});
+if (primary) void pathReady.then(() => bridge.start());
 
 app.whenReady().then(async () => {
   if (!primary) return;
-  protocol.handle("flecten", handleProtocol);
+  protocol.handle("flecten", uiProtocol(uiRoot, preferenceMigrationDocument));
   protocol.handle("flecten-summary", (request) => handleSummaryProtocol(request, shellDir));
   protocol.handle("flecten-media", files.media);
   protocol.handle("flecten-app", (request) => handleMcpAppProtocol(request));
@@ -465,11 +436,13 @@ app.whenReady().then(async () => {
     console.error("[profile] Could not migrate renderer preferences:", error);
   });
   Menu.setApplicationMenu(null);
+  await pathReady;
   bridge.start();
   createWindow();
   app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
   updateRuntime = installUpdateRuntime({
-    ipcMain, isTrusted: isTrustedIpcSender, emit: sendUpdaterStatus, automated, packaged: app.isPackaged,
+    ipcMain, isTrusted: isTrustedIpcSender, emit: sendUpdaterStatus, automated, packaged: app.isPackaged, consent: updateConsent,
+    locale: () => interfaceLocale,
   });
   if (lastStatus) updateRuntime.applyStatus(lastStatus);
   if (smoke) {
@@ -484,11 +457,13 @@ app.whenReady().then(async () => {
   app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
 
+registerProxyLogin(app);
+if (primary) prepareAppImage({ app, automated });
+
 registerQuitLifecycle({
   app,
   hasAgent: () => bridge.active(),
   stopAgent: () => { remote.stop(); return bridge.shutdown(); },
-  cleanupTempDirs: cleanupAttachmentTempDirs,
   disposeUpdater: () => {
     updateRuntime?.dispose();
     updateRuntime = null;

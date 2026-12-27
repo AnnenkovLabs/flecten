@@ -21,7 +21,8 @@ fn verdicts(request: &SubagentChildRequest, refuted: &str) -> Value {
         } else {
             "confirmed"
         };
-        json!({ "id": id, "decision": decision, "reason": "Line 2 says so." })
+        let quote = json!({ "file": "src/util.ts", "startLine": 2, "quote": "  return value;" });
+        json!({ "id": id, "decision": decision, "reason": "Line 2 says so.", "evidence": quote })
     };
     json!({ "decisions": text.split("\n### ").skip(1).map(decide).collect::<Vec<_>>() })
 }
@@ -118,7 +119,10 @@ async fn a_panel_checks_each_defect_once_and_keeps_refuted_ones_apart() {
         (first.budget.max_tokens, first.budget.max_turns),
         (Some(2_000_000), None)
     );
-    assert_eq!(first.allowed_tools, ["read", "grep", "glob", "lsp"]);
+    assert_eq!(
+        first.allowed_tools,
+        ["read", "media_read", "grep", "glob", "lsp"]
+    );
     assert!(
         json!(first.permissions)
             .as_array()
@@ -202,7 +206,10 @@ async fn an_agent_finds_the_files_of_a_scope_in_words() {
         Some(calls.len() as f64 * 10.0)
     );
     assert_eq!(calls[0].spec.id, "review-brief");
-    assert_eq!(calls[0].allowed_tools, ["read", "grep", "glob", "lsp"]);
+    assert_eq!(
+        calls[0].allowed_tools,
+        ["read", "media_read", "grep", "glob", "lsp"]
+    );
     assert!(
         calls[0]
             .system_prompt
@@ -269,4 +276,43 @@ async fn a_swarm_adds_a_challenger_and_a_judge_within_the_limit_of_sessions() {
         (&json!("Fix f1 before shipping."), &json!("done"))
     );
     assert!(prompt(calls.all().last().unwrap()).contains("## Coverage ledger"));
+}
+
+#[tokio::test]
+async fn a_failed_reviewer_starts_again_and_one_defect_in_two_wordings_is_told_once() {
+    let dir = plain(&[("src/pay.ts", PAY), ("src/util.ts", UTIL)]);
+    let failed = std::sync::atomic::AtomicBool::new(false);
+    let (service, calls) = service(&dir, Logs::default(), move |request| {
+        now(match request.spec.id.as_str() {
+            "review-r1" if !failed.swap(true, std::sync::atomic::Ordering::SeqCst) => {
+                json!("connection lost")
+            }
+            "review-r2" => {
+                let mut other = finding(90);
+                other["title"] = "Refunds show Infinity".into();
+                other["body"] = "Buyers see a broken total.".into();
+                covered(json!([other]))
+            }
+            "review-s1" => json!({ "same": [
+                { "first": "f2", "second": "f1" }, { "first": "f1", "second": "f9" },
+            ] }),
+            id if id.starts_with("review-r") => covered(json!([finding(90)])),
+            _ => json!({ "decisions": [] }),
+        })
+    });
+    let mut asked = input(json!({ "kind": "project" }), "panel");
+    let both = json!([{ "kind": "builtin", "id": "correctness" }, { "kind": "builtin", "id": "security" }]);
+    asked.lenses = serde_json::from_value(both).unwrap();
+    asked.models = serde_json::from_value(json!([
+        { "provider": "openai", "model": "gpt-5" }, { "provider": "anthropic", "model": "opus" },
+    ]))
+    .unwrap();
+    let run = json!(review(&service, asked).await);
+    let ids = calls.ids();
+    assert_eq!(ids.iter().filter(|id| *id == "review-r1").count(), 2);
+    assert_eq!(run["jobs"][0]["status"], "done", "{run}");
+    assert!(ids.contains(&"review-s1".to_owned()), "{ids:?}");
+    let findings = run["findings"].as_array().unwrap();
+    assert_eq!(findings.len(), 1, "{run}");
+    assert_eq!(findings[0]["sources"].as_array().unwrap().len(), 2);
 }

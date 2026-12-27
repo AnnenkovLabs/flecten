@@ -50,6 +50,8 @@ type Listener = Arc<dyn Fn(&ChatGptState) + Send + Sync>;
 struct State {
     directory: Option<PathBuf>,
     endpoints: ChatGptEndpoints,
+    /// The proxy of the ChatGPT provider, for the calls the pool makes itself.
+    proxy: Option<String>,
     stored: StoredAccounts,
     /// Counts replacements of `stored`, so that a slow read does not undo a newer write.
     revision: u64,
@@ -152,6 +154,7 @@ impl ChatGptPool {
         Self(Arc::new(Mutex::new(State {
             directory: None,
             endpoints: ChatGptEndpoints::default(),
+            proxy: None,
             stored: StoredAccounts::default(),
             revision: 0,
             limits: HashMap::new(),

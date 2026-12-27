@@ -134,6 +134,10 @@ async fn a_working_chat_keeps_the_process_from_a_restart_and_stops_on_demand() {
         .get(json!({ "type": "status", "forRestart": true }))
         .await;
     assert_eq!(answer["restartable"], false);
+    assert_eq!(
+        answer["work"],
+        json!({ "chats": 1, "tasks": 0, "terminals": 0 })
+    );
     // The run may end before the answer to the request.
     sidecar
         .send(json!({ "type": "stop", "sessionId": CHAT }))

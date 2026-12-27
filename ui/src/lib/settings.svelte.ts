@@ -54,6 +54,8 @@ export class SettingsStore {
   settings = $state<HarnessSettings | null>(null);
   baseline = $state<HarnessSettings | null>(null);
   subagentRoles = $state<{ id: string; name: string; description: string }[]>([]);
+  /** Role files that could not be used. */
+  subagentRoleIssues = $state<{ source: string; message: string }[]>([]);
   terminalProfiles = $state<TerminalProfile[]>([]);
   info = $state<AgentInfo | null>(null);
   catalog = $state<CatalogSummary[]>([]);
@@ -216,6 +218,7 @@ export class SettingsStore {
       this.settings = response.settings.config;
       this.baseline = clone(response.settings.config);
       this.subagentRoles = response.settings.subagentRoles ?? [];
+      this.subagentRoleIssues = response.settings.subagentRoleIssues ?? [];
       this.terminalProfiles = response.settings.terminalProfiles ?? [];
       this.info = {
         ...response.settings.info,
@@ -251,6 +254,20 @@ export class SettingsStore {
   select(id: string): void {
     this.selected = id;
     this.testResult = null;
+  }
+
+  /** Leads to the providers when there is no model to choose from. */
+  connectProvider(): void {
+    this.providerTab = "models";
+    if (this.open) this.requestedSection = "providers";
+    else void this.openPanel("providers");
+  }
+
+  openAdd(mode: "ready" | "custom"): void {
+    this.addOpen = true;
+    this.addMode = mode;
+    this.error = "";
+    if (this.catalog.length === 0) void this.loadCatalog();
   }
 
   async addReady(id: string): Promise<void> {
@@ -345,11 +362,11 @@ export class SettingsStore {
       return;
     }
     const active = this.settings.providers[this.settings.provider];
-    if (!active) {
+    if (!active && Object.keys(this.settings.providers).length > 0) {
       this.error = t("Select an active provider");
       return;
     }
-    if (!this.settings.model || !active.models[this.settings.model]) {
+    if (active && !active.models[this.settings.model]) {
       const first = Object.keys(active.models)[0];
       if (!first) {
         this.error = t("The active provider has no models");
@@ -398,11 +415,6 @@ export class SettingsStore {
 
   removeProvider(id: string): void {
     if (!this.settings) return;
-    const ids = Object.keys(this.settings.providers);
-    if (ids.length <= 1) {
-      this.error = t("Cannot delete the last provider");
-      return;
-    }
     delete this.settings.providers[id];
     this.clearApiKeys = this.clearApiKeys.filter((entry) => entry !== id);
     if (this.selected === id) {

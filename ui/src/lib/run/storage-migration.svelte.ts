@@ -42,9 +42,10 @@ export class StorageMigration {
   }
 
   start = (): Promise<void> => this.#request("storage.migrate");
+  repair = (): Promise<void> => this.#request("storage.repair");
   accept = (): Promise<void> => this.#request("storage.accept");
 
-  async #request(type: "storage.migrate" | "storage.accept"): Promise<void> {
+  async #request(type: "storage.migrate" | "storage.accept" | "storage.repair"): Promise<void> {
     const generation = this.#generation;
     const response = await requestAgent({ type });
     if (generation === this.#generation && response.migration) this.apply(response.migration);

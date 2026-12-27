@@ -75,9 +75,10 @@ pub enum Button {
 pub enum Refused {
     /// The user is typing or moving the mouse in the same program.
     UserBusy,
-    /// The window was where the user does not see it and has just been brought to their screen.
-    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    /// The window is not where the picture had it: just brought to the user's screen, moved, or another one is over it.
     Moved,
+    /// A call before this one in the same answer was refused.
+    Earlier,
     /// The thing to click on is nowhere in the picture.
     Missing,
     /// The target window is gone.
@@ -86,6 +87,9 @@ pub enum Refused {
     Locked,
     /// This OS or program cannot take this input.
     Unsupported,
+    /// The desktop did not answer in time: whether it took the request is not known.
+    #[cfg_attr(windows, allow(dead_code))]
+    NoAnswer,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

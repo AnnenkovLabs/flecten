@@ -118,10 +118,9 @@ impl ReadTracker {
         }
         changes
     }
-}
 
-impl fl_ports::ReadTracker for ReadTracker {
-    fn record(&self, path: &str, content: &str) {
+    /// Takes the content as known and gives the key of the file.
+    fn note(&self, path: &str, content: &str) -> String {
         let key = key(path);
         let hash = sha256(content.as_bytes());
         let current = std::fs::metadata(path).ok().map(|data| stamp(&data));
@@ -139,6 +138,35 @@ impl fl_ports::ReadTracker for ReadTracker {
             None => state.stats.remove(&key),
         };
         state.told.remove(&key);
+        key
+    }
+}
+
+impl fl_ports::ReadTracker for ReadTracker {
+    fn record(&self, path: &str, content: &str) {
+        let key = self.note(path, content);
+        let mut state = self.state();
+        state.untouch(&key);
+        state.touched.push(key);
+    }
+
+    fn record_glimpsed(&self, path: &str, content: &str) {
+        self.note(path, content);
+    }
+
+    fn record_change(&self, path: &str, before: &str, after: &str) {
+        if self.verify(path, before) == ReadState::Current {
+            return self.record(path, after);
+        }
+        let key = key(path);
+        let mut state = self.state();
+        state.paths.insert(key.clone(), path.to_owned());
+        // An outside change that was already told is not told again because of this one.
+        let told = Told::Content(sha256(before.as_bytes()));
+        if state.told.get(&key) == Some(&told) {
+            let now = Told::Content(sha256(after.as_bytes()));
+            state.told.insert(key.clone(), now);
+        }
         state.untouch(&key);
         state.touched.push(key);
     }
@@ -162,6 +190,8 @@ impl fl_ports::ReadTracker for ReadTracker {
         let mut state = self.state();
         state.ranges.clear();
         state.symbols.clear();
+        // The instructions of a subfolder left the history with the reads that carried them.
+        state.instructions.clear();
     }
 
     fn mark_instruction_seen(&self, path: &str) -> bool {

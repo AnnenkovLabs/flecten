@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { splitAnswerStream } from "../../ui/src/lib/markdown/summary-stream";
+import { summaryText } from "../../ui/src/lib/markdown/summary-text";
 import { SummaryHtmlStream } from "../../ui/src/lib/markdown/summary-tokenizer";
 
 describe("splitAnswerStream", () => {
@@ -116,6 +117,35 @@ describe("splitAnswerStream", () => {
     });
     const fenced = "Example:\n```\n<status><p>x</p></status>\n```";
     expect(splitAnswerStream(fenced)).toEqual({ text: fenced, summary: "", started: false });
+  });
+});
+
+describe("splitAnswerStream boundaries", () => {
+  it("keeps a tag mentioned inside a sentence as text", () => {
+    for (const source of ["Use the <summary> tag.", "Write ``<summary>`` here."]) {
+      expect(splitAnswerStream(source)).toEqual({ text: source, summary: "", started: false });
+    }
+  });
+
+  it("keeps the words after a closed block", () => {
+    expect(splitAnswerStream("<summary><p>ok</p></summary>\nOne more thing.")).toEqual({
+      text: "One more thing.",
+      summary: "<p>ok</p>",
+      started: true,
+    });
+  });
+
+  it("counts a nested tag with attributes", () => {
+    const body = '<details><summary class="a">More</summary><p>x</p></details>';
+    expect(splitAnswerStream(`<summary>${body}</summary>`).summary).toBe(body);
+  });
+});
+
+describe("summaryText", () => {
+  it("reads a card as the person sees it", () => {
+    const card =
+      '<style>p{}</style><p class="lead">Done &amp; checked</p><div class="bars"><div class="bar" data-label="Tests" data-value="72%"></div></div><script>x()</script>';
+    expect(summaryText(card)).toBe("Done & checked\nTests 72%");
   });
 });
 

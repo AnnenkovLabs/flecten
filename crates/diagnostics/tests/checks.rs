@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use fl_base::Abort;
 use fl_diagnostics::{DiagnosticsService, compute_diagnostic_delta, run_fast_native_check};
@@ -28,7 +29,7 @@ fn a_moved_message_is_not_new_but_a_second_one_is() {
 async fn a_write_that_breaks_json_or_typescript_is_told() {
     let dir = fl_base::testing::temp_dir();
     let cwd: &std::path::Path = &dir;
-    let service = DiagnosticsService::new(cwd, false);
+    let service = DiagnosticsService::new(cwd, Arc::new(|| false));
     for (name, good, bad) in [
         ("a.json", "{\"ok\": true}\n", "{\"ok\": "),
         ("a.ts", "const a: number = 1;\n", "const a: number = ;\n"),

@@ -98,7 +98,12 @@ pub fn vision_messages<'a>(
     signal: &'a Abort,
 ) -> BoxFuture<'a, Result<Arc<Vec<Message>>>> {
     Box::pin(async move {
-        let pictures = |turn: &&UserMessage| turn.images.iter().flatten().any(is_picture);
+        let pictures = |turn: &&UserMessage| {
+            turn.images
+                .iter()
+                .flatten()
+                .any(|image| is_picture(image) && image.at_seconds.is_none())
+        };
         if !messages
             .iter()
             .filter_map(Message::as_user)

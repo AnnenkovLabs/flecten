@@ -1,7 +1,6 @@
 //! The last resort when a request is too long and there is nothing to summarize, such as one huge
 //! message: bodies are cut in place.
 
-use fl_base::hash::stable_id;
 use fl_base::truncate::truncate_middle;
 use fl_base::{Result, utf16};
 use fl_events::{Message, UserMessage};
@@ -81,12 +80,10 @@ fn cut(
         return None;
     }
     let log = known_pointer(text).is_none().then(|| {
-        let id = message.as_tool().map_or_else(
-            // The place of a message changes, its text does not.
-            || format!("overflow-{}", stable_id(text, 16)),
-            |result| result.tool_call_id.clone(),
-        );
-        LogFile::new(&context.log_dir, &id, text)
+        let id = message
+            .as_tool()
+            .map_or("overflow", |result| &result.tool_call_id);
+        LogFile::new(&context.log_dir, id, text)
     });
     let pointer = log
         .as_ref()
@@ -128,6 +125,8 @@ mod tests {
     use fl_events::{ImagePart, ToolMessage};
     use fl_ports::testing::tool_context;
 
+    use fl_base::hash::stable_id;
+
     use super::*;
 
     fn turn(content: &str) -> UserMessage {
@@ -149,6 +148,7 @@ mod tests {
             path: None,
             data: "AAAA".into(),
             name: None,
+            at_seconds: None,
             estimated_tokens: None,
         };
         let seen = UserMessage {
@@ -196,7 +196,10 @@ mod tests {
         assert!(error.starts_with("[microcompacted: earlier bash error output trimmed"));
         assert!(error.contains("FIRST ") && error.contains(" LAST\n[full output: "));
         assert_eq!(
-            std::fs::read_to_string(folder.join("logs/c_1.log")).unwrap(),
+            std::fs::read_to_string(
+                folder.join(format!("logs/c_1-{}.log", stable_id(&result.content, 8)))
+            )
+            .unwrap(),
             result.content
         );
 

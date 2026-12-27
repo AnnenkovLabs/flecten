@@ -233,12 +233,14 @@ export function createGames(options: GamesOptions): FlectenGames {
     to.head.z = to.spot.z += dz * k;
   };
 
+  const hold = (on: boolean): void => {
+    frozen = on;
+    if (on) music.hold(true);
+    resume = on ? 0 : COUNT * song.beat;
+  };
+
   const running = (frame: Frame): number => {
-    if (question !== frozen) {
-      frozen = question;
-      if (frozen) music.hold(true);
-      resume = frozen ? 0 : COUNT * song.beat;
-    }
+    if (question !== frozen) hold(question);
     let dt = 0;
     if (frozen) rate = Math.max(0, rate - frame.dt / 0.28);
     else if (resume > 0) {
@@ -320,6 +322,8 @@ export function createGames(options: GamesOptions): FlectenGames {
     signal(event) {
       if (event.type === "freeze") {
         question = event.frozen;
+        // A headset that is off sends no frames, and the music must not run on without it.
+        if (question && !frozen && phase === "play") hold(true);
         return;
       }
       if (event.type === "finished" && phase !== "idle") done = true;

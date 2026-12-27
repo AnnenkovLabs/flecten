@@ -29,7 +29,7 @@ pub use scope::ProcessScope;
 pub use tree::kill_process_tree;
 pub use usage::ProcessUsage;
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 pub(crate) use native::tool_output;
 #[cfg(target_os = "linux")]
 pub(crate) use tree::numbered;

@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use fl_base::Result;
+use fl_base::time::parse_iso;
 use fl_events::{Command, RoutedCommand, ToolResult};
 use fl_exec::sandbox::SandboxApply;
 use fl_proto::actor::Actor;
@@ -13,11 +14,12 @@ use super::links::{ChatLink, ChatState};
 use super::report::sandbox_of;
 use super::service::{Core, done};
 use super::start::origin_context;
+use crate::peers::{last_user_message, stopped};
 use crate::started::hand_over;
 
 impl Core {
     pub(super) async fn send(&self, leader: &str, id: &str, message: String) -> Result<ToolResult> {
-        let (title, link) = self.existing(id).await?;
+        let (title, link, summary) = self.existing(id).await?;
         let all = self.links.list().await?;
         if id == leader {
             return Ok(fail("A chat cannot write to itself."));
@@ -36,11 +38,28 @@ impl Core {
         if all.iter().any(|entry| entry.leader == id) {
             return Ok(fail(format!("Chat {id} leads chats of its own.")));
         }
+        // A led chat knows when the user stopped it; any other one says so in its own record.
+        let stopped_at = match &link {
+            Some(link) => link.stopped_at,
+            None => summary
+                .filter(stopped)
+                .and_then(|chat| parse_iso(&chat.updated_at)),
+        };
+        if let Some(at) = stopped_at {
+            let journal = self.watch.read(leader).await?;
+            // A leader on another computer keeps its journal there, so nothing is known of it.
+            if !journal.is_empty() && last_user_message(&journal) <= at {
+                return Ok(fail(
+                    "The user stopped that chat. Only they can let it work again: ask them first.",
+                ));
+            }
+        }
         let mut next = link
             .clone()
             .unwrap_or_else(|| ChatLink::new(id, leader, &title));
         next.title.clone_from(&title);
         (next.state, next.delivered) = (ChatState::Working, false);
+        next.stopped_at = None;
         let started = next.started;
         self.links.put(next).await?;
         // A chat the leader did not start has not been told who writes to it.

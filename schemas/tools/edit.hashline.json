@@ -1,6 +1,6 @@
 {
   "name": "edit",
-  "description": "Replace exact text in one existing file. Read it first and copy source text without displayed line numbers. Pass either one oldString/newString pair or an edits array of non-overlapping replacements against the same original contents. oldString must match once unless replaceAll=true; add surrounding lines to disambiguate. Empty newString deletes the matched text. Preserves line endings and rejects files changed since reading. Use write for a new file. In hashline mode read prints each line as LINE:HH|text. Prefer hashEdits with LINE:HH anchors copied from the latest read: replace or delete start..end, or insert_after start. For .py files prefer standard oldString/newString edits.",
+  "description": "Replace exact text in one existing file. Copy oldString from the file's current text, as any tool showed it, without displayed line numbers. Pass either one oldString/newString pair or an edits array of non-overlapping replacements against the same original contents. oldString must match once unless replaceAll=true; add surrounding lines to disambiguate. Empty newString deletes the matched text. Preserves line endings. Use write for a new file. In hashline mode read prints each line as LINE:HH|text. Prefer hashEdits with LINE:HH anchors copied from the latest read: replace or delete start..end, or insert_after start. For .py files prefer standard oldString/newString edits.",
   "parameters": {
     "type": "object",
     "properties": {

@@ -8,6 +8,29 @@ unsafe extern "C" {
     fn IsSecureEventInputEnabled() -> u8;
 }
 
+#[link(name = "ApplicationServices", kind = "framework")]
+unsafe extern "C" {
+    fn AXUIElementCreateApplication(pid: i32) -> *const std::ffi::c_void;
+    fn AXUIElementCopyAttributeValue(element: *const std::ffi::c_void, attribute: &CFString, value: *mut *const std::ffi::c_void) -> i32;
+    fn _AXUIElementGetWindow(element: *const std::ffi::c_void, id: *mut u32) -> i32;
+    fn CFRelease(object: *const std::ffi::c_void);
+}
+
+/// The window of a program that its keys go to, when the program says.
+fn focused(pid: i32) -> Option<WindowId> {
+    unsafe {
+        let app = AXUIElementCreateApplication(pid);
+        let mut window = std::ptr::null();
+        let found = AXUIElementCopyAttributeValue(app, &CFString::from_str("AXFocusedWindow"), &mut window) == 0;
+        CFRelease(app);
+        if !found { return None }
+        let mut id = 0;
+        let known = _AXUIElementGetWindow(window, &mut id) == 0;
+        CFRelease(window);
+        known.then_some(id as WindowId)
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct Target {
     pub id: WindowId,
@@ -20,6 +43,13 @@ impl Target {
     fn current(self) -> Result<Self, Refused> {
         surfaces().iter().find(|s| s.window.id == self.id && s.pid == self.pid)
             .map(Surface::target).ok_or(Refused::Gone)
+    }
+
+    /// Keys are posted to the program, so another window of it with the keyboard would get them.
+    fn typing(self) -> Result<Self, Refused> {
+        let now = self.current()?;
+        if focused(now.pid).is_some_and(|id| id != now.id) { return Err(Refused::Gone) }
+        Ok(now)
     }
 }
 
@@ -283,7 +313,7 @@ impl Body {
         let system = flags & modifier(55) != 0 && (matches!(code, 48 | 49 | 50)
             || flags & modifier(56) != 0 && matches!(code, 20 | 21 | 23)
             || flags & modifier(58) != 0 && code == 53);
-        let pid = if system { Some(0) } else { keyboard.map(Target::current).transpose()?.map(|t| t.pid) };
+        let pid = if system { Some(0) } else { keyboard.map(Target::typing).transpose()?.map(|t| t.pid) };
         let front = front();
         let mut input = self.input.lock().unwrap();
         input.check(pid.unwrap_or(0), front)?;
@@ -309,7 +339,7 @@ impl Body {
 
     pub async fn text(&self, text: &str) -> Result<(), Refused> {
         let keyboard = self.input.lock().unwrap().keyboard.ok_or(Refused::Gone)?;
-        let pid = keyboard.current()?.pid;
+        let pid = keyboard.typing()?.pid;
         let mut chars = text.chars().peekable();
         while let Some(c) = chars.peek() {
             let mut units = Vec::with_capacity(20);

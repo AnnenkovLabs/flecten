@@ -12,7 +12,9 @@ use crate::adapter::Call;
 use crate::fields::{JsonObject, count, filled, has_type, text};
 
 pub(super) fn is_tool_call(item: &JsonObject) -> bool {
-    has_type(item, "function_call") || has_type(item, "custom_tool_call")
+    super::video::native(item)
+        || has_type(item, "function_call")
+        || has_type(item, "custom_tool_call")
 }
 
 /// The arguments of an item, or the free text of a custom call.
@@ -113,6 +115,9 @@ impl StreamCalls {
 
     /// An item began.
     pub fn begin(&mut self, event: &JsonObject, item: &JsonObject, call: &Call) {
+        if super::video::native(item) {
+            return;
+        }
         let index = self.place(event);
         let key = item_key(item, index);
         let new = StreamCall::new(item, &key, index);
@@ -157,6 +162,9 @@ impl StreamCalls {
 
     /// An item is over. One that the output limit cut off says so and must not run.
     pub fn end(&mut self, event: &JsonObject, item: &JsonObject, call: &Call) {
+        if super::video::native(item) {
+            return;
+        }
         let index = self.place(event);
         let key = item_key(item, index);
         let id = call_id(item).unwrap_or_default();
@@ -248,7 +256,9 @@ impl StreamCalls {
             return !ran.is_empty();
         }
         let id_of = |item: &Value| {
-            let item = item.as_object().filter(|item| is_tool_call(item))?;
+            let item = item
+                .as_object()
+                .filter(|item| is_tool_call(item) && !super::video::native(item))?;
             Some(text(item, "call_id").unwrap_or_default().to_owned())
         };
         items.retain(|item| id_of(item).is_none_or(|id| ran.iter().any(|call| call.call_id == id)));

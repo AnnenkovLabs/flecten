@@ -51,6 +51,8 @@ pub(super) enum Content {
 
 #[derive(Deserialize)]
 pub(super) struct TextPart {
+    /// Parts of other kinds, such as thinking, carry no text of their own.
+    #[serde(default)]
     text: String,
 }
 

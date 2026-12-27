@@ -9,7 +9,8 @@ use fl_proto_services::atlas::{AtlasBoard, AtlasBoardMeta, AtlasCard, AtlasSpace
 use serde_json::Value;
 
 use crate::files::{
-    checked_path, children, invalid_path, optional_text, revision, segment, text, valid_path,
+    AtlasCode, atlas_error, checked_path, children, invalid_path, optional_text, revision, segment,
+    text, valid_path,
 };
 use crate::frontmatter::split_page;
 
@@ -56,7 +57,10 @@ pub(crate) fn parse_meta(value: Value) -> Result<AtlasBoardMeta> {
 
 pub(crate) fn board_meta(root: &Path, path: &str) -> Result<AtlasBoardMeta> {
     let file = checked_path(root, Some(&format!("{}/board.json", board_path(path)?)))?;
-    parse_meta(parse_json(&text(&file)?)?)
+    let text = text(&file)?;
+    let mut meta = parse_meta(parse_json(&text)?)?;
+    meta.revision = Some(revision(&text));
+    Ok(meta)
 }
 
 pub(crate) fn parse_card(text: &str) -> Result<AtlasCard> {
@@ -80,19 +84,32 @@ pub(crate) fn read_board(
 ) -> Result<AtlasBoard> {
     let meta = board_meta(root, path)?;
     let mut cards = Vec::new();
+    let mut damaged = Vec::new();
     for file in children(&checked_path(root, Some(&format!("{path}/cards")))?)? {
         signal.check()?;
         if file.kind != fl_base::fs::EntryKind::File || !file.name.ends_with(".md") {
             continue;
         }
         let target = checked_path(root, Some(&format!("{path}/cards/{}", file.name)))?;
-        cards.push(parse_card(&text(&target)?)?);
+        // One bad file, as after a merge, must not close the whole board.
+        let Ok(mut card) = text(&target).and_then(|text| parse_card(&text)) else {
+            damaged.push(file.name);
+            continue;
+        };
+        // A card outside every column would be on no screen.
+        if let Some(first) = meta.columns.first()
+            && !meta.columns.iter().any(|column| column.id == card.status)
+        {
+            card.status.clone_from(&first.id);
+        }
+        cards.push(card);
     }
     Ok(AtlasBoard {
         meta,
         space,
         path: path.to_owned(),
         cards,
+        damaged,
     })
 }
 
@@ -101,16 +118,23 @@ pub(crate) async fn save_board(
     path: &str,
     board: AtlasBoardMeta,
     signal: &Abort,
-) -> Result<()> {
+) -> Result<String> {
     let file = checked_path(root, Some(&format!("{}/board.json", board_path(path)?)))?;
-    let previous = match optional_text(&file)? {
-        Some(current) => Some(parse_meta(parse_json(&current)?)?),
+    let written = optional_text(&file)?;
+    let current = written.as_deref().map(revision);
+    // A board sent with the revision it was read at replaces only that one.
+    if board.revision.is_some() && board.revision != current {
+        return Err(atlas_error(AtlasCode::Conflict, Some(current.as_deref())));
+    }
+    let previous = match written {
+        Some(written) => Some(parse_meta(parse_json(&written)?)?),
         None => None,
     };
     let now = time::now_iso();
     let meta = AtlasBoardMeta {
         created_at: previous.map_or_else(|| now.clone(), |meta| meta.created_at),
         updated_at: now,
+        revision: None,
         ..board
     };
     let meta = serde_json::to_value(meta).map_err(|error| Error::internal(error.to_string()))?;
@@ -118,5 +142,8 @@ pub(crate) async fn save_board(
     let value = serde_json::to_value(meta).map_err(|error| Error::internal(error.to_string()))?;
     let cards = checked_path(root, Some(&format!("{path}/cards")))?;
     std::fs::create_dir_all(&cards).map_err(|error| Error::file("create", &cards, error))?;
-    write_atomic(&file, stringify_pretty(&value).into_bytes(), None, signal).await
+    let text = stringify_pretty(&value);
+    let next = revision(&text);
+    write_atomic(&file, text.into_bytes(), None, signal).await?;
+    Ok(next)
 }

@@ -9,7 +9,9 @@ use fl_base::{Abort, BoxFuture, Error, Result, Serializer, redact, task, time};
 use fl_events::Event;
 use fl_events::event::ErrorEvent;
 use fl_ports::GitHubChannel;
-use fl_proto_services::lines::LinesSettings;
+use fl_proto_services::lines::{
+    LinesJournalKind, LinesLine, LinesSettings, LinesTaskState, LinesTrust,
+};
 use serde_json::{Value, json};
 use tokio::sync::Notify;
 
@@ -21,11 +23,20 @@ use crate::lock;
 use crate::options::{Here, Options};
 use crate::plugins::Plugins;
 use crate::templates::templates;
+use crate::wake::Wake;
 
 const EMIT_DELAY: Duration = Duration::from_millis(300);
 const TICK: Duration = Duration::from_secs(60);
 
 pub(crate) type Log = Box<dyn Fn(&Event) + Send + Sync>;
+
+/// A line that did not load.
+pub(crate) struct Broken {
+    /// Its place in the list.
+    pub at: usize,
+    pub config: LinesLine,
+    pub error: Error,
+}
 
 /// The lines of a profile with their inbox, presence, plugins and schedule.
 pub struct LinesRuntime {
@@ -38,6 +49,8 @@ pub struct LinesRuntime {
     pub(crate) last_day: Mutex<String>,
     pub(crate) lines: Mutex<Vec<Arc<Line>>>,
     pub(crate) all_paused: AtomicBool,
+    /// Lines whose files could not be read; their entry in the list is kept.
+    pub(crate) broken: Mutex<Vec<Broken>>,
     presence: Mutex<Presence>,
     awareness: Mutex<Awareness>,
     github: OnceLock<Arc<dyn GitHubChannel>>,
@@ -60,6 +73,7 @@ impl LinesRuntime {
             last_day: Mutex::new(time::local_date(time::now_ms())),
             lines: Mutex::default(),
             all_paused: AtomicBool::new(false),
+            broken: Mutex::default(),
             awareness: Mutex::default(),
             github: OnceLock::new(),
             diagnostics: OnceLock::new(),
@@ -213,13 +227,23 @@ impl LinesRuntime {
 
     /// Starts the schedule and greets the person in lines that have no chat yet.
     pub fn start(self: &Arc<Self>) {
+        for broken in lock(&self.broken).iter() {
+            let (name, error) = (&broken.config.name, &broken.error.message);
+            let text = format!("The line {name} is off, its files cannot be read: {error}");
+            self.background(Box::pin(std::future::ready(Err(Error::invalid(text)))));
+        }
         self.background(Box::pin(self.clone().rebuild_inbox()));
         self.background(Box::pin(self.clone().start_queued()));
+        self.background(Box::pin(self.clone().find_lost_tasks()));
         if let Some(github) = self.github() {
             github.start();
         }
         for line in self.lines() {
             line.background(line.clone().greet());
+            let owed = line.clone();
+            line.background(Box::pin(async move {
+                owed.run_owed(time::now_ms(), true).await
+            }));
         }
         let home = self.clone();
         self.jobs.start(
@@ -263,10 +287,27 @@ impl LinesRuntime {
     /// Queued tasks start once their computer is online; a slow one holds up only its own line.
     pub(crate) async fn start_queued(self: Arc<Self>) -> Result<()> {
         let lines = self.lines();
-        let starts = lines
-            .iter()
-            .filter(|line| !line.paused())
-            .map(|line| line.tasks.start_queued(&line.signal));
+        let starts = lines.iter().filter(|line| !line.paused()).map(|line| {
+            let home = self.clone();
+            async move {
+                // A task that could not start wakes its line like any that failed.
+                for (task, reason) in line.tasks.start_queued(&line.signal).await? {
+                    let mut wake = Wake::new(
+                        LinesJournalKind::Task,
+                        task.project.clone(),
+                        LinesTrust::Relay,
+                        format!("queued/{}", task.session_id),
+                        reason,
+                    );
+                    wake.project = Some(task.project.clone());
+                    wake.session_id = Some(task.session_id.clone());
+                    wake.state = Some(LinesTaskState::Failed);
+                    wake.reason = Some(LinesTaskState::Failed.as_str().to_owned());
+                    home.wake_for_task(line.clone(), task, wake).await?;
+                }
+                Ok::<_, Error>(())
+            }
+        });
         futures_util::future::try_join_all(starts).await?;
         Ok(())
     }

@@ -117,6 +117,16 @@ async fn only_an_answer_that_was_cut_off_is_worth_the_same_request_again() {
 }
 
 #[tokio::test]
+async fn an_answer_with_its_reason_is_whole_without_the_last_mark() {
+    let answer = sse(&[json!({
+        "choices": [{ "delta": { "content": "ok" }, "finish_reason": "stop" }],
+    })]);
+    let outcome = read(&setup("openai-chat", HOST), &answer, json!({})).await;
+    assert_eq!(outcome.error, None);
+    assert_eq!(of_type(&outcome, "done")[0]["reason"], "end");
+}
+
+#[tokio::test]
 async fn an_empty_error_in_a_chunk_is_no_error() {
     let answer = sse(&[json!({
         "error": null,
@@ -164,4 +174,26 @@ async fn frames_that_are_no_objects_do_not_end_a_gemini_answer() {
     let outcome = read(&setup("gemini", HOST), &answer, json!({})).await;
     assert_eq!(outcome.error, None);
     assert_eq!(of_type(&outcome, "text")[0]["delta"], "ok");
+}
+
+#[tokio::test]
+async fn a_gemini_answer_stopped_for_an_unclear_reason_is_not_complete() {
+    for (reason, error) in [
+        ("STOP", None),
+        (
+            "OTHER",
+            Some("provider stream stopped: finish reason: OTHER"),
+        ),
+        (
+            "LANGUAGE",
+            Some("provider stream stopped: finish reason: LANGUAGE"),
+        ),
+    ] {
+        let answer = sse(&[json!({ "candidates": [{
+            "content": { "parts": [{ "text": "half" }] },
+            "finishReason": reason,
+        }] })]);
+        let outcome = read(&setup("gemini", HOST), &answer, json!({})).await;
+        assert_eq!(outcome.error.as_deref(), error, "{reason}");
+    }
 }

@@ -2,6 +2,8 @@
 
 use std::collections::BTreeMap;
 
+use fl_base::error::codes;
+use fl_base::{Error, Result};
 use fl_proto::web_search::{
     WebSearchAuth, WebSearchConfig, WebSearchDepth, WebSearchFreshness, WebSearchHit,
     WebSearchProviderConfig, WebSearchProviderId, WebSearchProviderMeta, WebSearchSafeSearch,
@@ -104,11 +106,12 @@ impl<'a> Provider<'a> {
             .or_else(|| set(&self.entry.api_key).map(str::to_owned))
     }
 
-    pub(super) fn require_key(&self) -> Result<String, String> {
+    pub(super) fn require_key(&self) -> Result<String> {
         self.key().ok_or_else(|| {
             let hint = set(&self.entry.api_key_env).or(self.meta.default_api_key_env);
             let hint = hint.map(|name| format!(" ({name})")).unwrap_or_default();
-            format!("{} requires an API key{hint}", self.meta.name)
+            let message = format!("{} requires an API key{hint}", self.meta.name);
+            Error::new(codes::PROVIDER_FAILED, message)
         })
     }
 

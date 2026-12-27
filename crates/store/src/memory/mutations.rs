@@ -34,9 +34,14 @@ pub(super) fn is_valid(input: &mut MemoryReconciliation) -> bool {
             .all(|target| check_target(&target.id, target.expected_revision).is_ok())
 }
 
+fn is_past(expires_at: Option<&str>, now: i64) -> bool {
+    expires_at
+        .and_then(moment)
+        .is_some_and(|expires| expires <= now)
+}
+
 fn is_expired(record: &MemoryRecord, now: i64) -> bool {
-    let expires = record.expires_at.as_deref().and_then(moment);
-    expires.is_some_and(|expires| expires <= now)
+    is_past(record.expires_at.as_deref(), now)
 }
 
 fn says_the_same(record: &MemoryRecord, draft: &MemoryWrite) -> bool {
@@ -177,6 +182,11 @@ pub(super) fn reconcile(
         result.forgotten.push(records.file.records[index].clone());
     }
     for draft in input.save {
+        if is_past(draft.expires_at.as_deref(), now) {
+            return Err(Error::invalid(
+                "expiresAt is already past; give a future time or omit it",
+            ));
+        }
         let current = records
             .position(&draft.key)
             .map(|index| &records.file.records[index]);
@@ -190,7 +200,13 @@ pub(super) fn reconcile(
             continue;
         }
         let expected = current.map(|record| record.revision);
-        if draft.expected_revision.filter(|revision| *revision > 0) != expected {
+        let given = draft.expected_revision.filter(|revision| *revision > 0);
+        // Nobody can read the revision of a forgotten or expired record, so its key is free again.
+        let free = given.is_none()
+            && current.is_some_and(|record| {
+                record.status != MemoryStatus::Active || is_expired(record, now)
+            });
+        if given != expected && !free {
             return Err(conflict("changing"));
         }
         result.saved.push(records.save(draft));

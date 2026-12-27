@@ -80,6 +80,12 @@ pub fn default_branch<'a>(
     Box::pin(async move {
         let options = RunOptions::with_signal(signal);
         if let Some(remote) = remote {
+            // The server is asked once; its answer wins over the ref of the day of the clone, which
+            // no fetch of an older git moves. Nothing waits for it while that ref is there.
+            let shared = lookup(cwd, common, remote);
+            if let Some(Some(found)) = shared.clone().now_or_never() {
+                return Ok(Some(found));
+            }
             let prefix = format!("refs/remotes/{remote}/");
             let head = format!("{prefix}HEAD");
             let args = ["symbolic-ref", "--quiet", &head];
@@ -89,7 +95,6 @@ pub fn default_branch<'a>(
             {
                 return Ok(Some(name.to_owned()));
             }
-            let shared = lookup(cwd, common, remote);
             let found = abortable(Box::pin(shared.map(Ok)), signal).await?;
             if found.is_some() {
                 return Ok(found);

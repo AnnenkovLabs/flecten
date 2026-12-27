@@ -137,6 +137,11 @@ impl Core {
                 routing::shared_job(worker, talker, command)
             }
             Command::ContextCompact { .. } => routing::compact(worker, command),
+            // The Worker writes the same files.
+            Command::CheckpointRestore(_) if self.is_worker_busy() => {
+                Box::pin(async { Err(Error::invalid("Stop the agent before restoring files.")) })
+            }
+            Command::CheckpointRestore(_) => self.restore_files(command),
             Command::Run(run) if run.summary_wake => self.start_talker(*run),
             Command::Run(run) => self.run(*run),
             Command::QueueAdd(message) => {
@@ -151,6 +156,22 @@ impl Core {
             }
             _ => talker.send(command),
         }
+    }
+
+    /// The Talker carries it out; the Worker hears of it too, for he has files in mind as well.
+    fn restore_files(self: &Arc<Self>, command: Command) -> Reply {
+        let reply = self.talker.send(command);
+        let core = self.clone();
+        Box::pin(async move {
+            let reply = reply.await?;
+            if let CommandReply::Json(restored) = &reply
+                && let Some(text) = fl_session::restored_note(restored)
+            {
+                core.worker
+                    .append_history(vec![fl_session::restored_message(&text)]);
+            }
+            Ok(reply)
+        })
     }
 
     fn start_talker(&self, run: RunCommand) -> Reply {

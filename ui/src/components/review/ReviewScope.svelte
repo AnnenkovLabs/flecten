@@ -37,6 +37,9 @@
     <span class="review-skeleton-line"></span>
   </div>
 {:else}
+  {#if overview?.gitError}
+    <p class="st-error" role="alert">{t("Git failed: {0}", [overview.gitError])}</p>
+  {/if}
   <ReviewSegmented label={t("What to review")} options={tabs} value={tab} onChange={open} />
   {#if tab === "changes"}
     <ReviewChangeRail {review} />

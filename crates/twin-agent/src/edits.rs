@@ -1,5 +1,6 @@
 //! What the user changes by hand.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use fl_base::{Abort, Error, Result, codes, time};
@@ -11,6 +12,7 @@ use fl_proto_services::twin::{
 use fl_twin_data::{TwinState, build_taught_twin_candidate};
 use serde_json::Value;
 
+use crate::evidence::earned_layer;
 use crate::state::{Project, append_entry};
 
 /// Every source once, in the order given.
@@ -35,6 +37,26 @@ fn entry<'a>(state: &'a mut TwinState, id: &str) -> Option<&'a mut TwinEntry> {
         .entries
         .iter_mut()
         .find(|entry| entry.candidate.id == id)
+}
+
+/// Removes an entry and its place under patterns. A pattern that is no longer seen in two
+/// sessions is one case again.
+fn forget_entry(entries: &mut Vec<TwinEntry>, id: &str) {
+    entries.retain(|entry| entry.candidate.id != id);
+    let left: HashMap<String, TwinCandidate> = entries
+        .iter()
+        .map(|entry| (entry.candidate.id.clone(), entry.candidate.clone()))
+        .collect();
+    let left: HashMap<&str, &TwinCandidate> = left.iter().map(|(id, c)| (id.as_str(), c)).collect();
+    for entry in entries {
+        if !entry.candidate.basis.iter().any(|basis| basis == id) {
+            continue;
+        }
+        let case = &mut entry.candidate;
+        (case.layer, case.basis) = earned_layer(case.layer, &case.basis, &case.evidence, &left);
+        entry.revision += 1;
+        entry.updated_at = time::now_iso();
+    }
 }
 
 impl Project {
@@ -86,10 +108,12 @@ impl Project {
         if let Some(Some(model)) = &settings.training_model {
             (self.options.validate_choice)(model)?;
         }
-        if settings.enabled == Some(false) {
+        let is_off = settings.enabled == Some(false);
+        if is_off {
             self.stop_import("Twin disabled by the user.").await;
         }
-        self.edit(move |state| {
+        let project = self.clone();
+        let saved = self.edit(move |state| {
             state.enabled = settings.enabled.unwrap_or(state.enabled);
             if let Some(ids) = settings.source_ids {
                 state.source_ids = distinct(&ids);
@@ -98,8 +122,12 @@ impl Project {
                 state.training_model = model;
             }
             Ok(())
-        })
-        .await
+        });
+        let saved = saved.await?;
+        if is_off {
+            project.switch_off();
+        }
+        Ok(saved)
     }
 
     pub async fn review(self: Arc<Self>, input: Value) -> Result<TwinSnapshot> {
@@ -145,9 +173,7 @@ impl Project {
             if entry.revision != forget.expected_revision {
                 return Err(conflict("forgetting"));
             }
-            state
-                .entries
-                .retain(|entry| entry.candidate.id != forget.id);
+            forget_entry(&mut state.entries, &forget.id);
             Ok(())
         })
         .await

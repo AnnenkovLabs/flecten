@@ -49,7 +49,7 @@ All condition fields use exact literal matching:
 
 - `tool`: canonical tool name; `*` or omitted matches any tool.
 - `path`: exact path; relative paths resolve against the project root.
-- `pathPrefix`: directory prefix on path boundaries (`src` matches `src/a.ts` but not `src-other/a.ts`).
+- `pathPrefix`: directory prefix on path boundaries (`src` matches `src/a.ts` but not `src-other/a.ts`). `path` and `pathPrefix` also match a file that is reached through a link.
 - `command`: exact full shell command string.
 - `commandPrefix`: exact command or prefix bounded by space or tab (`git status` matches `git status --short` but not `git statuses`).
 
@@ -57,7 +57,7 @@ Populated fields combine with logical AND; regular expressions and shell globs a
 
 Tool, path, and command filters apply only to events carrying those fields; `tool: "write"` never matches an event without tool metadata. Create separate hook entries to express OR combinations.
 
-Path matching inspects structured argument fields (`path`, `file_path`, `filePath`, `paths`, `source`, `destination`, `target`) plus `read`/`write`/`external_path` permission targets. Command matching inspects `command`, `cmd`, and `shell` permission targets without scanning arbitrary JSON substrings.
+Path matching inspects structured argument fields (`path`, `file_path`, `filePath`, `paths`, `source`, `destination`, `target`, `saveTo`), every file an `apply_patch` call names in its patch (the new place of a moved file included), plus `read`/`write`/`external_path` permission targets. Command matching inspects `command`, `cmd`, and `shell` permission targets without scanning arbitrary JSON substrings.
 
 ## Execution Policy
 

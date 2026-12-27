@@ -7,7 +7,7 @@ use fl_base::Result;
 use fl_base::json::to_fixed;
 use fl_base::markdown::markdown_value;
 use fl_base::redact::redact;
-use fl_config::{cost_of, model_of};
+use fl_config::{cost_of, priced_model};
 use fl_context::effective_working_set_limit;
 use fl_events::tool::UntrustedSource;
 use fl_ports::Tool;
@@ -118,9 +118,17 @@ async fn usage(
     let models: Vec<String> = used
         .models
         .iter()
-        .map(|(address, (choice, usage))| {
-            let model = model_of(&settings, &choice.provider, &choice.model);
-            let cost = cost_of(usage, model, None);
+        .map(|(address, (choice, requests))| {
+            let model = priced_model(&settings, &choice.provider, &choice.model);
+            let cost: Option<f64> = requests
+                .iter()
+                .map(|request| cost_of(request, model.as_ref(), None))
+                .sum();
+            let usage = requests
+                .iter()
+                .fold(fl_events::Usage::default(), |total, request| {
+                    total.add(request)
+                });
             match cost {
                 Some(cost) => total += cost,
                 None => unpriced = true,

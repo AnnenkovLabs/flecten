@@ -82,7 +82,9 @@ pub(super) const PULL_DETAIL: &str = concat!(
             ... on Bot { login }
           } }
         }
-        commits(last: 1) { nodes { commit { statusCheckRollup {
+        commits(last: 1) { nodes { commit {
+          checkSuites(first: 100) { nodes { status workflowRun { url } } }
+          statusCheckRollup {
           "#,
     check_contexts!(),
     r#"
@@ -146,6 +148,12 @@ pub(super) const LIST_PULLS: &str = concat!(
   }
 "#
 );
+
+pub(super) const REPOSITORY_PARENT: &str = r#"
+  query RepositoryParent($owner: String!, $name: String!) {
+    repository(owner: $owner, name: $name) { parent { nameWithOwner } }
+  }
+"#;
 
 pub(super) const REPOSITORY_ID: &str = r#"
   query RepositoryId($owner: String!, $name: String!) {

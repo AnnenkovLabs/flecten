@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use fl_base::paths::{project_paths, session_paths};
 use fl_ports::{SessionLogs, SessionOptions};
-use fl_store::attachments::{load_session_media, save_session_media};
+use fl_store::attachments::{load_session_media, save_media_with_limit};
 use fl_store::queue::save_queue;
 
 use crate::SessionStorage;
@@ -33,8 +33,8 @@ pub fn connect_session_files(
     };
     options.save_media = {
         let cwd = cwd.clone();
-        Some(Arc::new(move |id, parts| {
-            save_session_media(&cwd, &id, parts)
+        Some(Arc::new(move |id, parts, limit| {
+            save_media_with_limit(&cwd, &id, parts, limit)
         }))
     };
     options.load_media = {

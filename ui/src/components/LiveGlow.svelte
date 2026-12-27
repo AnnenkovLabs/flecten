@@ -1,44 +1,11 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { reducedMotion } from "../lib/media.svelte";
-  import { fallbackToken } from "../lib/markdown/tokens";
-  import { themeState } from "../lib/theme.svelte";
 
   const VERT = `
     attribute vec2 p;
     void main() {
       gl_Position = vec4(p, 0.0, 1.0);
-    }
-  `;
-
-  const GLOW_FRAG = `
-    precision mediump float;
-    uniform vec3 uAccent;
-    uniform vec3 uAccentHover;
-    uniform vec2 uRes;
-    uniform float uTime;
-    uniform float uActivity;
-    uniform float uPad;
-
-    void main() {
-      vec2 uv = gl_FragCoord.xy / uRes;
-
-      float t = uTime * (0.08 + 0.08 * uActivity);
-      float w1 = sin(uv.x * 9.0 + sin(uv.y * 3.0 + t * 1.1) * 2.0 + t * 0.6);
-      float w2 = sin(uv.x * 17.0 - sin(uv.y * 5.0 - t * 0.8) * 1.4 - t * 0.4);
-      float f = smoothstep(0.3, 0.9, 0.5 + 0.3 * w1 + 0.2 * w2);
-      f = mix(0.7, 1.0, f);
-
-      float v = 1.0 - smoothstep(0.0, 0.5, abs(uv.y - 0.5));
-      v = pow(v, 1.3);
-      float x = clamp((uv.x - uPad) / max(0.0001, 1.0 - 2.0 * uPad), 0.0, 1.0);
-      float band = 0.78 + 0.22 * sin(x * 3.14159);
-      float edge = smoothstep(0.0, uPad, uv.x) * (1.0 - smoothstep(1.0 - uPad, 1.0, uv.x));
-      float flicker = 0.94 + 0.04 * sin(uTime * 2.2) + 0.02 * sin(uTime * 5.7 + 1.3);
-
-      float a = f * v * band * edge * 0.15 * flicker;
-      vec3 col = mix(uAccent, uAccentHover, f);
-      gl_FragColor = vec4(col * a, a);
     }
   `;
 
@@ -113,11 +80,10 @@
   `;
 
   interface Props {
-    variant?: "row" | "surface";
     activity?: number;
   }
 
-  let { variant = "row", activity = 0.55 }: Props = $props();
+  let { activity = 0.55 }: Props = $props();
 
   let canvas: HTMLCanvasElement;
   let visible = $state(true);
@@ -129,7 +95,7 @@
     time: WebGLUniformLocation;
     activity: WebGLUniformLocation;
     pad: WebGLUniformLocation;
-    padV: WebGLUniformLocation | null;
+    padV: WebGLUniformLocation;
   } | null = null;
   let raf = 0;
   let started = 0;
@@ -153,15 +119,6 @@
     return gl.getUniformLocation(program, name);
   }
 
-  function paintAccent(): void {
-    if (!gl) return;
-    const style = getComputedStyle(document.documentElement);
-    for (const [name, token] of [["uAccent", "--primary"], ["uAccentHover", "--primary-hover"]] as const) {
-      const hex = style.getPropertyValue(token).trim() || fallbackToken(token);
-      gl.uniform3fv(uniform(name), [1, 3, 5].map((index) => Number.parseInt(hex.slice(index, index + 2), 16) / 255));
-    }
-  }
-
   function init(): boolean {
     gl = canvas.getContext("webgl", {
       alpha: true,
@@ -173,10 +130,7 @@
     if (!gl) return false;
 
     const vert = compile(gl.VERTEX_SHADER, VERT);
-    const frag = compile(
-      gl.FRAGMENT_SHADER,
-      variant === "surface" ? SURFACE_FRAG : GLOW_FRAG,
-    );
+    const frag = compile(gl.FRAGMENT_SHADER, SURFACE_FRAG);
     if (!vert || !frag) return false;
 
     program = gl.createProgram();
@@ -195,18 +149,16 @@
     gl.vertexAttribPointer(location, 2, gl.FLOAT, false, 0, 0);
     gl.useProgram(program);
 
-    if (variant === "row") paintAccent();
-
     const res = uniform("uRes");
     const time = uniform("uTime");
     const activityUniform = uniform("uActivity");
     const pad = uniform("uPad");
     const padV = uniform("uPadV");
-    if (!res || !time || !activityUniform || !pad || (variant === "surface" && !padV)) return false;
+    if (!res || !time || !activityUniform || !pad || !padV) return false;
 
     uniforms = { res, time, activity: activityUniform, pad, padV };
     gl.clearColor(0, 0, 0, 0);
-    phase = variant === "surface" ? Math.random() * 42_000 : 0;
+    phase = Math.random() * 42_000;
     started = performance.now() - phase;
     return true;
   }
@@ -223,7 +175,7 @@
     }
     gl.uniform2f(uniforms.res, width, height);
     gl.uniform1f(uniforms.pad, 24 / Math.max(1, rect.width));
-    if (uniforms.padV) gl.uniform1f(uniforms.padV, 14 / Math.max(1, rect.height));
+    gl.uniform1f(uniforms.padV, 14 / Math.max(1, rect.height));
     draw(performance.now());
   }
 
@@ -295,14 +247,6 @@
   });
 
   $effect(() => {
-    void themeState.current;
-    void themeState.colors;
-    if (!gl || variant !== "row") return;
-    paintAccent();
-    draw(performance.now());
-  });
-
-  $effect(() => {
     const reduced = reducedMotion.current;
     const shown = visible;
     if (!gl) return;
@@ -319,7 +263,6 @@
 <canvas
   bind:this={canvas}
   class="live-glow"
-  class:is-surface={variant === "surface"}
   class:is-ready={ready}
   aria-hidden="true"
 ></canvas>
@@ -328,26 +271,17 @@
   .live-glow {
     position: absolute;
     left: -24px;
-    top: -30px;
+    top: -10px;
     z-index: -1;
     display: block;
     width: calc(100% + 48px);
-    height: 80px;
-    opacity: 1;
-    pointer-events: none;
-    transition: opacity 1200ms var(--ease);
-  }
-
-  .live-glow.is-surface {
-    left: -24px;
-    top: -10px;
-    width: calc(100% + 48px);
     height: calc(100% + 20px);
     opacity: 0;
+    pointer-events: none;
     transition: opacity 220ms var(--ease);
   }
 
-  .live-glow.is-surface.is-ready {
+  .live-glow.is-ready {
     opacity: 1;
   }
 </style>

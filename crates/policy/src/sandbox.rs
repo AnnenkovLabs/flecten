@@ -8,7 +8,7 @@ use fl_base::paths::{canonical_path, resolve, resolve_from};
 use fl_base::{BoxFuture, task};
 use fl_ports::{
     DEFAULT_PROTECTED_READ_PREFIXES, DEFAULT_PROTECTED_WRITE_PREFIXES, MemoryAccess,
-    SandboxDecision, SandboxPolicy, browser_folder, expand_home,
+    SandboxDecision, SandboxPolicy, browser_folder, expand_home, is_env_file,
 };
 
 use crate::shell::{parse_shell, program_name, programs, shell_paths};
@@ -110,6 +110,16 @@ impl WorkspacePolicy {
             ));
         };
         let shown = shown(&real.path);
+        let is_env = |path: &Path| {
+            let name = path.file_name().map(|name| name.to_string_lossy());
+            name.is_some_and(|name| is_env_file(&name))
+        };
+        // A folder of this name is a Python environment.
+        if (is_env(&lexical) || is_env(&real.path)) && !real.path.is_dir() {
+            return deny(format!(
+                "{label} \"{shown}\" denied: protected path \".env\"."
+            ));
+        }
         if let Some(prefix) = prefixes
             .iter()
             .find(|prefix| self.protects(prefix, mode, &lexical, &real.path))

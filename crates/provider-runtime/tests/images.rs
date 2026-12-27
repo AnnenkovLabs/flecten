@@ -19,6 +19,7 @@ fn part(media_type: &str, bytes: &[u8]) -> ImagePart {
         inline: None,
         path: None,
         name: None,
+        at_seconds: None,
         estimated_tokens: None,
     }
 }

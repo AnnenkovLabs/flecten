@@ -1,5 +1,6 @@
 use std::fs;
 use std::path::Path;
+use std::sync::Arc;
 
 use fl_base::testing::temp_dir;
 use fl_delegation::subagents::{
@@ -11,7 +12,7 @@ use fl_events::approval::{PermissionAction, PermissionPolicy, PermissionRule};
 use fl_events::subagent::{SubagentBudget, SubagentSource, SubagentSpec};
 use serde_json::{Value, json};
 
-use crate::support::{answer, child, spec};
+use crate::support::{Tools, answer, child, spec};
 
 fn markdown(name: &str) -> String {
     format!(
@@ -32,7 +33,12 @@ fn definition(name: &str) -> Value {
 }
 
 fn load(directory: &Path) -> Result<Vec<SubagentSpec>, String> {
-    load_subagent_definitions(&[directory.to_owned()]).map_err(|error| error.message)
+    let found =
+        load_subagent_definitions(&[directory.to_owned()]).map_err(|error| error.message)?;
+    match found.broken.into_iter().next() {
+        Some(file) => Err(file.message),
+        None => Ok(found.specs),
+    }
 }
 
 /// The error of one wrong file.
@@ -59,7 +65,9 @@ fn markdown_and_json_files_become_kinds_in_the_order_of_their_paths() {
     .unwrap();
     fs::write(folder.join("README.md"), "not a kind").unwrap();
     let missing = folder.join("missing");
-    let specs = load_subagent_definitions(&[folder.to_path_buf(), missing]).unwrap();
+    let specs = load_subagent_definitions(&[folder.to_path_buf(), missing])
+        .unwrap()
+        .specs;
     let [planner, scout] = &specs[..] else {
         panic!("two kinds")
     };
@@ -196,11 +204,13 @@ fn a_definition_replaces_a_built_in_kind_but_never_another_definition() {
 
     fs::write(second.join("explore.md"), markdown("explore")).unwrap();
     let folders = [first.to_path_buf(), second.to_path_buf()];
-    let error = load_subagent_definitions(&folders).unwrap_err().message;
+    let found = load_subagent_definitions(&folders).unwrap();
+    let error = &found.broken[0].message;
     assert!(
         error.starts_with("duplicate subagent definition: explore ("),
         "{error}"
     );
+    assert_eq!(found.specs.len(), 1);
     let named = |file: &str| SubagentSpec {
         source_path: Some(file.to_owned()),
         ..spec("scout")
@@ -215,4 +225,39 @@ fn a_definition_replaces_a_built_in_kind_but_never_another_definition() {
         same.unwrap_err().message,
         "subagent already registered: scout"
     );
+}
+
+#[test]
+fn a_broken_file_costs_its_own_kind_and_no_built_in_one_takes_its_place() {
+    let folder = temp_dir();
+    fs::write(folder.join("explore.md"), "Only text.").unwrap();
+    let flying = markdown("flying").replace("  - grep", "  - fly");
+    fs::write(folder.join("flying.md"), flying).unwrap();
+    fs::write(folder.join("scout.md"), markdown("scout")).unwrap();
+    let runtime = create_subagent_runtime(CreateSubagentRuntimeOptions {
+        specs: None,
+        definitions: Vec::new(),
+        directories: vec![folder.to_path_buf()],
+        run_child: child(|_| async { Ok(answer("{}")) }),
+        tools: Some(Arc::new(Tools(vec![
+            "read",
+            "media_read",
+            "grep",
+            "glob",
+            "lsp",
+            "web_fetch",
+            "write",
+            "edit",
+            "apply_patch",
+            "bash",
+            "terminal",
+            "jobs",
+            "todo",
+        ]))),
+    })
+    .unwrap();
+    assert!(runtime.registry.get("explore").is_none());
+    assert!(runtime.registry.get("flying").is_none());
+    assert!(runtime.registry.get("scout").is_some());
+    assert_eq!(runtime.registry.broken.len(), 2);
 }

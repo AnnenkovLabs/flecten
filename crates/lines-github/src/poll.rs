@@ -44,6 +44,7 @@ impl Hub {
             return Ok(());
         }
         let done = self.look().await;
+        *lock(&self.failed) = done.as_ref().err().map(|error| error.message.clone());
         if let Err(error) = done
             && error.code == RATE_LIMITED
         {
@@ -66,18 +67,18 @@ impl Hub {
         if time::now_ms() - self.app.store.data().refreshed_at > 10 * MINUTE {
             self.app.refresh().await?;
         }
+        let mut failed = Ok(());
         for (repo, owner) in self.owners(true).await? {
             if owner.line.paused() {
                 continue;
             }
             // One repository that fails does not hold up the others.
-            if let Err(error) = self.repo(&repo).await
-                && error.code == RATE_LIMITED
-            {
-                return Err(error);
+            match self.repo(&repo).await {
+                Err(error) if error.code == RATE_LIMITED => return Err(error),
+                done => failed = failed.and(done),
             }
         }
-        self.poll_cards().await
+        self.poll_cards().await.and(failed)
     }
 
     /// Drops the binds of tasks long settled or gone, and comment records nothing has touched.

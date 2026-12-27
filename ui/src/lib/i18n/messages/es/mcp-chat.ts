@@ -13,6 +13,13 @@ export default {
   "Widget from {0}: {1}": ["Widget de ", 0, ": ", 1],
   Expand: "Ampliar",
   "Saved copy, the service is not connected": "Copia guardada, el servicio no está conectado",
+  "The result is too large for the widget, so it got only the text":
+    "El resultado es demasiado grande para el widget, así que solo recibió el texto",
+  "Port {0} is taken on this computer, so the sign-in cannot come back": [
+    "El puerto ",
+    0,
+    " está ocupado en este equipo, así que el inicio de sesión no puede volver",
+  ],
   "The widget did not open": "El widget no se abrió",
   "{0} asks you to open a page": [0, " te pide abrir una página"],
   "{0} needs you to sign in to continue": [0, " necesita que inicies sesión para continuar"],

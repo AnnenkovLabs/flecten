@@ -4,7 +4,8 @@ import { LiveChrome } from "./live-chrome";
 
 /**
  * One browser process of each kind, and one of each without extensions, started on first use
- * and stopped when nobody needs it.
+ * and stopped when nobody needs it. The Chrome of devtools mode is one of its own: it trusts
+ * localhost, which browse mode must not.
  */
 
 type OnProgress = (progress: InstallProgress) => void;
@@ -27,7 +28,8 @@ interface Entry {
   stale?: boolean;
 }
 
-const keyOf = (kind: Engine["kind"], extensions: boolean) => (extensions ? kind : `${kind} clean`);
+const keyOf = (kind: Engine["kind"], extensions: boolean, loopback = false) =>
+  `${kind}${extensions ? "" : " clean"}${loopback ? " loopback" : ""}`;
 
 export class Engines {
   readonly #running = new Map<string, Entry>();
@@ -58,9 +60,10 @@ export class Engines {
     extensions: boolean,
     onProgress: OnProgress,
     signal: AbortSignal,
+    loopback = false,
   ): Promise<Lease> {
-    const key = keyOf(kind, extensions);
-    const entry = this.#running.get(key) ?? this.#start(kind, extensions, onProgress);
+    const key = keyOf(kind, extensions, loopback);
+    const entry = this.#running.get(key) ?? this.#start(kind, extensions, loopback, onProgress);
     clearTimeout(entry.stop);
     entry.users += 1;
     let held = true;
@@ -95,13 +98,18 @@ export class Engines {
     entry.stop.unref?.();
   }
 
-  #start(kind: Engine["kind"], extensions: boolean, onProgress: OnProgress): Entry {
+  #start(
+    kind: Engine["kind"],
+    extensions: boolean,
+    loopback: boolean,
+    onProgress: OnProgress,
+  ): Entry {
     const signal = AbortSignal.any([this.#disposed.signal, AbortSignal.timeout(INSTALL_MS)]);
     const engine = this.core
       .engine(kind, extensions, onProgress, signal)
-      .then((parts) => this.#launch(kind, parts, extensions));
+      .then((parts) => this.#launch(kind, parts, extensions, loopback));
     const entry: Entry = { engine, users: 0 };
-    const key = keyOf(kind, extensions);
+    const key = keyOf(kind, extensions, loopback);
     this.#running.set(key, entry);
     const forget = () => {
       if (this.#running.get(key) === entry) this.#running.delete(key);
@@ -114,10 +122,15 @@ export class Engines {
   }
 
   /** A browser that does not start with the extensions starts without them, and says so. */
-  async #launch(kind: Engine["kind"], parts: EngineParts, extensions: boolean): Promise<Engine> {
-    if (!extensions) return launchEngine(kind, parts);
+  async #launch(
+    kind: Engine["kind"],
+    parts: EngineParts,
+    extensions: boolean,
+    loopback: boolean,
+  ): Promise<Engine> {
+    if (!extensions) return launchEngine(kind, parts, undefined, loopback);
     const without = async (reason: string | undefined) => {
-      const engine = await launchEngine(kind, parts);
+      const engine = await launchEngine(kind, parts, undefined, loopback);
       if (kind === "camoufox") this.core.notify("engine.closed", {});
       engine.problems.push(
         `The browser did not start with the extensions (${reason}), so it runs without them.`,
@@ -125,7 +138,7 @@ export class Engines {
       return engine;
     };
     if (parts.problem) return without(parts.problem);
-    return launchEngine(kind, parts, this.live).catch((error: unknown) =>
+    return launchEngine(kind, parts, this.live, loopback).catch((error: unknown) =>
       without((error instanceof Error ? error.message : String(error)).split("\n")[0]),
     );
   }

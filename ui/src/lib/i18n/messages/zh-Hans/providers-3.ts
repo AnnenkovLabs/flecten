@@ -35,6 +35,7 @@ export default {
   "Image input": "支持图片输入",
   "PDF input": "支持 PDF 文档输入",
   "Audio input": "支持音频输入",
+  "Video input": "支持视频输入",
   Verified: "已验证",
   "Select model {0}": ["选择模型 ", 0],
   "Configure model {0}": ["设置模型 ", 0],

@@ -2,7 +2,7 @@
 
 use fl_base::Result;
 use fl_base::error::codes;
-use fl_context::last_effort;
+use fl_context::{last_effort, summarized_memory};
 use fl_events::difficulty::restate_difficulty;
 use fl_events::event::{CompactionSource, ContextCompacted};
 use fl_events::hooks::{CompactHookPayload, CompactHookReason, HookInput, HookName, HookOutcome};
@@ -124,6 +124,7 @@ pub(super) async fn commit(frame: &Frame<'_>, done: Done<'_>) -> Result<Compacti
             context_summary: context_summary.clone().map(Box::new),
             difficulty,
             sent_at,
+            memory_references: summarized_memory(done.messages),
             working_language: language.map(|_| WorkingLanguage::English),
             source_language: language.map(|language| language.language()),
             ..UserMessage::default()

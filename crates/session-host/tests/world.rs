@@ -49,6 +49,8 @@ pub struct FakeSession {
     pub subagent: AtomicBool,
     pub queue: AtomicUsize,
     pub disposed: AtomicBool,
+    /// It has an open terminal, which outlives a change of the history.
+    pub terminal: AtomicBool,
 }
 
 struct Factory(Arc<World>);
@@ -106,6 +108,7 @@ impl SessionFactory for Factory {
                 subagent: AtomicBool::new(false),
                 queue: AtomicUsize::new(0),
                 disposed: AtomicBool::new(false),
+                terminal: AtomicBool::new(false),
             });
             world.sessions.lock().unwrap().push(Arc::clone(&session));
             Ok(session as Arc<dyn SessionHandle>)
@@ -310,6 +313,14 @@ impl SessionHandle for FakeSession {
         self.waiting.lock().unwrap().clear();
         self.answered.notify_one();
         Box::pin(async {})
+    }
+
+    fn release(&self) -> BoxFuture<'static, bool> {
+        let (end, kept) = (self.dispose(), self.terminal.load(SeqCst));
+        Box::pin(async move {
+            end.await;
+            kept
+        })
     }
 }
 

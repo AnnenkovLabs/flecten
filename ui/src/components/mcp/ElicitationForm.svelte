@@ -9,7 +9,7 @@
     values: Record<string, ElicitationValue>;
     errors: Record<string, string>;
   }
-  let { fields, values = $bindable(), errors }: Props = $props();
+  let { fields, values, errors }: Props = $props();
   const uid = $props.id();
   const INPUTS = { email: "email", uri: "url", date: "date", "date-time": "datetime-local" } as const;
 

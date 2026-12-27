@@ -16,8 +16,7 @@ use serde_json::Value;
 
 use crate::{
     ApprovalGate, BoundarySource, ChatRequest, Checkpoints, ChildChat, EventSink, Mailbox,
-    PermissionEngine, PermissionIntent, ReadTracker, RunBudget, RunClock, ShellCheckpoints,
-    ToolContext,
+    PermissionEngine, PermissionIntent, RunBudget, RunClock, ShellCheckpoints, ToolContext,
 };
 
 /// The folder a subagent works in, with what is bound to it.
@@ -63,7 +62,10 @@ pub struct SubagentChildRequest {
     pub parent_approvals: Option<Arc<dyn ApprovalGate>>,
     /// Session whose user answers approvals.
     pub approval_session_id: Option<String>,
-    pub parent_reads: Option<Arc<dyn ReadTracker>>,
+    /// The child judges the project, so files of the project give it no instructions.
+    pub ignores_project_rules: bool,
+    /// A child that used up its budget still hands in what it has found.
+    pub reports_when_cut: bool,
     pub permission_intent: Option<PermissionIntent>,
     pub parent_authorize: Option<AuthorizeForParent>,
     pub parent_folder: Option<ParentFolder>,

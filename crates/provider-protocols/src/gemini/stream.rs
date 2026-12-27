@@ -4,8 +4,8 @@ use fl_base::Result;
 use fl_events::provider::{ModelEvent, StopReason};
 use fl_events::usage::Usage;
 use fl_provider_wire::{
-    HttpResponse, OutputIssue, Refusal, output_error, stream_blocked, stream_incomplete,
-    stream_interrupted, stream_refused, tool_argument_object,
+    FailureKind, HttpResponse, OutputIssue, Refusal, output_error, stream_blocked, stream_error,
+    stream_incomplete, stream_interrupted, stream_refused, tool_argument_object,
 };
 use futures_util::StreamExt;
 use serde_json::{Value, json};
@@ -217,8 +217,15 @@ impl Answer {
             "RECITATION" | "BLOCKLIST" | "PROHIBITED_CONTENT" | "SPII" => {
                 Err(stream_refused(Refusal::ContentFilter))
             }
-            _ if !self.calls.is_empty() => Ok(StopReason::ToolUse),
-            _ => Ok(StopReason::End),
+            "STOP" | "FINISH_REASON_UNSPECIFIED" | "" if !self.calls.is_empty() => {
+                Ok(StopReason::ToolUse)
+            }
+            "STOP" | "FINISH_REASON_UNSPECIFIED" | "" => Ok(StopReason::End),
+            // `OTHER`, `LANGUAGE` and newer reasons leave the answer unfinished.
+            _ => Err(stream_error(
+                FailureKind::Unknown,
+                format!("provider stream stopped: finish reason: {finish}"),
+            )),
         }
     }
 }

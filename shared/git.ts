@@ -39,6 +39,8 @@ export const GitFileSchema = z.object({
   state: z.enum(["added", "modified", "deleted", "renamed", "conflicted"]),
   insertions: z.number().int().nonnegative(),
   deletions: z.number().int().nonnegative(),
+  /** Staged in part and changed again. */
+  partial: z.boolean().optional(),
 });
 export type GitFile = z.infer<typeof GitFileSchema>;
 

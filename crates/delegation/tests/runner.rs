@@ -75,12 +75,13 @@ async fn a_child_gets_its_own_prompt_and_the_context_of_the_parent_apart() {
 }
 
 #[tokio::test]
-async fn a_run_past_its_limits_or_with_a_foreign_tool_fails_and_keeps_its_cost() {
+async fn a_run_past_its_limits_fails_and_a_refused_call_does_not() {
     let limited = |max_turns, max_tokens, max_cost| {
         with_budget(SubagentBudget {
             max_turns,
             max_tokens,
             max_cost,
+            max_wall_clock_ms: None,
         })
     };
     let tokens = run(limited(None, Some(4), None), answer(FOUND)).await;
@@ -115,9 +116,8 @@ async fn a_run_past_its_limits_or_with_a_foreign_tool_fails_and_keeps_its_cost()
         tool_calls: vec![called("bash")],
         ..answer(FOUND)
     };
-    let tool = run(spec("scout"), tool).await;
-    let expected = "Subagent \"scout\" used a tool that is not allowed: bash. Allowed tools: none.";
-    assert_eq!(error(tool), expected);
+    // The call was refused inside the child, which went on and reported.
+    assert!(run(spec("scout"), tool).await.ok);
 }
 
 #[tokio::test]

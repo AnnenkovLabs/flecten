@@ -31,6 +31,8 @@ pub struct ReportInput<'a> {
     pub max_tokens: u64,
     pub price: UsagePrice,
     pub price_for: Option<PriceSource>,
+    /// The budget ended the work, and one more answer may tell what came of it.
+    pub cut: bool,
 }
 
 struct Turn<'a> {
@@ -97,6 +99,9 @@ impl Turn<'_> {
     }
 }
 
+/// What a child whose budget is gone may still write as its report.
+const CUT_REPORT_TOKENS: f64 = 8_000.0;
+
 fn no_budget(input: &ReportInput, result: &SubagentChildResult, tokens: u64, output: f64) -> bool {
     let request = input.request;
     let Some(max) = request.budget.max_cost else {
@@ -119,9 +124,10 @@ pub async fn format_subagent_report(
 ) -> SubagentChildResult {
     let request = input.request;
     let Err(invalid) = parse_subagent_result(&request.spec, &result.text) else {
+        result.error = result.error.filter(|_| !input.cut);
         return result;
     };
-    if result.error.is_some() {
+    if result.error.is_some() && !input.cut {
         return result;
     }
     let invalid = invalid.message;
@@ -150,17 +156,21 @@ pub async fn format_subagent_report(
         .map_or(f64::INFINITY, |max| max as f64)
         - result.usage.input
         - result.usage.output;
-    let output = remaining - input_tokens as f64;
+    let output = match input.cut {
+        true => CUT_REPORT_TOKENS,
+        false => remaining - input_tokens as f64,
+    };
     let turns = result.turns.unwrap_or(0);
     if request
         .task_budget
         .as_ref()
         .is_some_and(|budget| budget.exhausted().is_some())
         || request.signal.is_aborted()
-        || request.budget.max_turns.is_some_and(|max| turns >= max)
-        || remaining <= 0.0
-        || output < 1.0
-        || no_budget(&input, &result, input_tokens, output)
+        || !input.cut
+            && (request.budget.max_turns.is_some_and(|max| turns >= max)
+                || remaining <= 0.0
+                || output < 1.0
+                || no_budget(&input, &result, input_tokens, output))
     {
         result.error = Some(format!("{invalid} No budget remains to format the report."));
         return result;

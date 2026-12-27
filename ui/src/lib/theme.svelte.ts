@@ -128,6 +128,7 @@ function writeThemeColors(theme: ThemeId, overrides: ThemeColorOverrides): void 
   themeState.colors = next;
   persistThemeColors();
   applyTheme();
+  notifyListeners(themeState.current);
 }
 
 /** A drag in the colour picker: live and direct, without a transition. */

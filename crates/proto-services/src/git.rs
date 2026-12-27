@@ -40,6 +40,9 @@ pub struct GitFile {
     pub state: GitFileState,
     pub insertions: u64,
     pub deletions: u64,
+    /// Staged in part and changed again. A commit of the panel takes the whole file.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub partial: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

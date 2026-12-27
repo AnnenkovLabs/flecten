@@ -219,7 +219,7 @@ export interface AgentRestoreResult {
   restored: string[];
   removed: string[];
   unchanged: string[];
-  skipped: Array<{ path: string; reason: "conflict" | "protected" }>;
+  skipped: Array<{ path: string; reason: "conflict" | "protected" | "blocked" }>;
 }
 
 export interface AgentApproval {
@@ -270,6 +270,8 @@ export interface AgentCheckpoint {
 export interface AgentFilePreview {
   path: string;
   size: number;
+  /** Milliseconds since 1970. */
+  modified?: number;
   text: string;
   truncated: boolean;
   binary: boolean;

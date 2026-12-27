@@ -1,8 +1,10 @@
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use fl_base::hash::sha256_hex;
-use fl_base::paths::resolve_state_root;
+use fl_base::paths::{home_dir, resolve_state_root};
 use fl_base::redact::Redactor;
+use fl_base::utf16;
 use fl_proto_services::twin::{TwinSource, TwinSourceId, TwinSourceStatus};
 
 /// Candidates that may wait for review.
@@ -37,6 +39,8 @@ pub struct SourceMessage {
     pub before: Option<String>,
     /// Steps the agent took because of them.
     pub after: Option<String>,
+    /// When the words were said, in epoch milliseconds. Absent for memory stores.
+    pub said_at: Option<i64>,
 }
 
 /// What discovery found for one source.
@@ -49,18 +53,54 @@ pub struct SourceDiscovery {
     pub home: PathBuf,
 }
 
+/// The folder a program was told to use by its environment. Only the profile of the user has one:
+/// another home is read as it lies.
+pub(crate) fn program_dir(home: &Path, variable: &str, inside_home: &str) -> PathBuf {
+    let set = (home == home_dir()).then(|| std::env::var_os(variable));
+    chosen_dir(home, set.flatten(), inside_home)
+}
+
+fn chosen_dir(home: &Path, set: Option<OsString>, inside_home: &str) -> PathBuf {
+    set.filter(|value| !value.is_empty())
+        .map_or_else(|| home.join(inside_home), PathBuf::from)
+}
+
 /// Every source that can be imported, before any scan.
 pub fn source_definitions(cwd: &Path, home: &Path) -> Vec<TwinSource> {
     use TwinSourceId::*;
     let values = [
-        (Claude, "Claude Code", home.join(".claude/projects")),
-        (Codex, "Codex", home.join(".codex/sessions")),
+        (
+            Claude,
+            "Claude Code",
+            program_dir(home, "CLAUDE_CONFIG_DIR", ".claude").join("projects"),
+        ),
+        (
+            Codex,
+            "Codex",
+            program_dir(home, "CODEX_HOME", ".codex").join("sessions"),
+        ),
         (Cursor, "Cursor", home.join(".cursor/chats")),
-        (Omp, "Oh My Pi", home.join(".omp/agent/sessions")),
-        (Kilo, "Kilo Code", home.join(".local/share/kilo")),
+        (
+            Omp,
+            "Oh My Pi",
+            program_dir(home, "PI_CODING_AGENT_DIR", ".omp/agent").join("sessions"),
+        ),
+        (
+            Kilo,
+            "Kilo Code",
+            program_dir(home, "XDG_DATA_HOME", ".local/share").join("kilo"),
+        ),
         (Deepseek, "DeepSeek Harness", home.join(".dsh/sessions")),
-        (Opencode, "OpenCode", home.join(".local/share/opencode")),
-        (Hermes, "Hermes Agent", home.join(".hermes/sessions")),
+        (
+            Opencode,
+            "OpenCode",
+            program_dir(home, "XDG_DATA_HOME", ".local/share").join("opencode"),
+        ),
+        (
+            Hermes,
+            "Hermes Agent",
+            program_dir(home, "HERMES_HOME", ".hermes").join("sessions"),
+        ),
         (
             Commandcode,
             "Command Code",
@@ -88,6 +128,19 @@ pub(crate) fn safe(text: &str, secrets: &[String]) -> String {
     Redactor::new(secrets).text(text).into_owned()
 }
 
+/// Longer words keep their start and their end, where a remark about a paste stands.
+pub fn clip_words(text: &str) -> String {
+    const LIMIT: usize = 16_000;
+    if utf16::len(text) <= LIMIT {
+        return text.to_owned();
+    }
+    let (head, tail) = (
+        utf16::head(text, LIMIT / 2),
+        utf16::tail(text, LIMIT / 2 - 3),
+    );
+    format!("{head}\n…\n{tail}")
+}
+
 impl SourceMessage {
     /// A message whose identity is the digest of `identity`.
     pub(crate) fn new(
@@ -108,6 +161,7 @@ impl SourceMessage {
             preceding_assistant: None,
             before: None,
             after: None,
+            said_at: None,
         }
     }
 }
@@ -115,4 +169,26 @@ impl SourceMessage {
 /// A short stable name for a session.
 pub(crate) fn session_key(value: &str) -> String {
     sha256_hex(value.as_bytes())[..32].to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_program_folder_can_be_moved_and_long_words_keep_both_ends() {
+        let home = Path::new("/home/u");
+        assert_eq!(
+            chosen_dir(home, Some("/elsewhere".into()), ".codex"),
+            Path::new("/elsewhere")
+        );
+        assert_eq!(
+            chosen_dir(home, Some("".into()), ".codex"),
+            home.join(".codex")
+        );
+        let long = format!("start {} end", "x".repeat(20_000));
+        let clipped = clip_words(&long);
+        assert_eq!(utf16::len(&clipped), 16_000);
+        assert!(clipped.starts_with("start ") && clipped.ends_with(" end"));
+    }
 }

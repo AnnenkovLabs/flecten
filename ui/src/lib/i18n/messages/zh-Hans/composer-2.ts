@@ -33,4 +33,6 @@ export default {
   "Fresh look": "全新视角",
   "A fresh look found the result unfinished": "全新视角认为结果尚未完成",
   "The fresh look did not take place": "全新视角检查未能进行",
+  "The recording is kept.": "录音已保留。",
+  "Discard recording": "丢弃录音",
 } as const;

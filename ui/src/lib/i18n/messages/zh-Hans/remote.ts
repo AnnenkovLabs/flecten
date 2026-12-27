@@ -39,6 +39,8 @@ export default {
   Disconnect: "断开连接",
   "No devices yet.": "暂无设备。",
   "Keep this computer awake while agents work": "智能体工作时保持电脑唤醒",
+  "A laptop can still go to sleep when its lid is closed.":
+    "合上盖子时，笔记本电脑仍可能进入睡眠。",
   "Keep Flecten running after closing the window": "关闭窗口后保持 Flecten 运行",
   "Remote access stops when you close Flecten.": "关闭 Flecten 后远程访问将停止。",
   "Send a test notification": "发送测试通知",

@@ -2,6 +2,7 @@ import { spawn as spawnProcess } from "node:child_process";
 import { createRequire } from "node:module";
 import { setTimeout as sleep } from "node:timers/promises";
 import { watchAgentOutput } from "./agent-output.mjs";
+import { messageCopy } from "./dialog-copy.mjs";
 
 const { DAEMON_PROTOCOL_VERSION, readDaemonRecord, waitForReplacement } = createRequire(import.meta.url)(
   "../shared/daemon-protocol.cjs",
@@ -32,7 +33,8 @@ export async function call(record, method, path, body, timeoutMs, fetchImpl) {
 
 /**
  * The running daemon of the profile, or null when there is none. A daemon that speaks another
- * protocol version is reported, never silently replaced: it may be doing someone's work.
+ * protocol version is reported with its record: it may be doing someone's work, so only
+ * `replaceOutdated` asks it to make place.
  */
 export async function locateDaemon(profile, { fetch: fetchImpl = globalThis.fetch } = {}) {
   const record = readDaemonRecord(profile);
@@ -44,9 +46,11 @@ export async function locateDaemon(profile, { fetch: fetchImpl = globalThis.fetc
     return null;
   }
   if (!hello || hello.protocolVersion !== DAEMON_PROTOCOL_VERSION) {
-    throw new Error(
-      `A running Flecten host (version ${hello?.version ?? "unknown"}) is not compatible with this app. Stop it with "flecten host stop" and try again.`,
-    );
+    throw Object.assign(new Error(messageCopy("en").hostIncompatible), {
+      code: "host_incompatible",
+      record,
+      older: hello?.protocolVersion < DAEMON_PROTOCOL_VERSION,
+    });
   }
   return { record };
 }
@@ -68,8 +72,31 @@ export async function waitForRelease(profile, record) {
 }
 
 export async function observeRestart(profile, record, deps) {
-  await waitForReplacement(record, () => locateDaemon(profile, deps));
+  // The daemon that is being replaced may be the one of the older protocol.
+  await waitForReplacement(record, () => locateDaemon(profile, deps).catch((error) => {
+    if (error.code === "host_incompatible") return { record: error.record };
+    throw error;
+  }));
   return "restarted";
+}
+
+/**
+ * A daemon of an older protocol makes place for a new one, as it does after an update, and only
+ * when it is idle. Resolves to the new daemon; otherwise says in plain words why it stays.
+ */
+export async function replaceOutdated(profile, found, { prepare, copy = messageCopy("en"), deps = {} } = {}) {
+  if (found.older) {
+    let result;
+    try {
+      await prepare?.();
+      result = await restartDaemon(profile, found.record, deps);
+      if (result === "restarted") return await locateDaemon(profile, deps);
+    } catch (error) {
+      console.error("[host] Could not replace the old background service:", error);
+    }
+    if (result === "busy") throw new Error(copy.hostBusy);
+  }
+  throw new Error(copy.hostIncompatible);
 }
 
 /** A remote workspace is opened through the API once the daemon starts. */

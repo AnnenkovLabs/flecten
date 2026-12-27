@@ -34,6 +34,7 @@ pub struct SessionModelOptions {
     pub context: ContextLimits,
     pub price: UsagePrice,
     pub price_for: PriceSource,
+    pub audio_types: Option<Vec<String>>,
     pub modalities: Option<Arc<Vec<String>>>,
     pub vision: Option<Arc<dyn VisionDescriber>>,
 }
@@ -50,6 +51,7 @@ impl SessionModelOptions {
         options.context = self.context;
         options.price = Some(self.price);
         options.price_for = Some(self.price_for);
+        options.audio_types = self.audio_types;
         options.modalities = self.modalities;
         options.vision = self.vision;
     }
@@ -59,7 +61,7 @@ impl SessionModelOptions {
 pub(crate) fn price_source(config: &Arc<HarnessConfig>) -> PriceSource {
     let config = config.clone();
     Arc::new(move |provider, model| {
-        let definition = model_of(&config, provider, model)?.clone();
+        let definition = fl_config::priced_model(&config, provider, model)?;
         let own = provider == config.provider && model == config.model;
         let variant = config.variant.clone().filter(|_| own);
         Some(Arc::new(move |usage: &fl_events::Usage| {
@@ -112,6 +114,7 @@ pub fn session_model_options(
         context: context_limits(config),
         price: usage_price(config),
         price_for: price_source(config),
+        audio_types: fl_config::audio_types(config),
         modalities: input_modalities(config).map(Arc::new),
         vision: usable_vision(config, make),
     }

@@ -22,6 +22,7 @@ mod schema;
 mod secrets;
 mod select;
 mod small_tasks;
+mod system_proxy;
 mod terminal_env;
 mod validate;
 
@@ -40,7 +41,8 @@ pub use mcp_secrets::{
 };
 pub use migrate::migrate_config;
 pub use modalities::{
-    context_window, cost_of, input_modalities, max_output_tokens, model_context, model_of,
+    audio_types, context_window, cost_of, input_modalities, max_output_tokens, model_context,
+    model_of, priced_model,
 };
 pub use notes::{
     ModelAddress, ModelNote, connected_models, find_note, model_notes, model_notes_text, note_for,
@@ -57,6 +59,7 @@ pub use secrets::{
 };
 pub use select::{infer_provider, parse_address, provider_config};
 pub use small_tasks::{SmallTasksTarget, choice_target, small_tasks_target};
+pub use system_proxy::{ProxyChoice, system_proxy};
 pub use terminal_env::{
     CONTAINER_TOOLCHAIN_ENV, default_terminal_env_allowlist, default_terminal_shell,
     full_terminal_env_allowlist,

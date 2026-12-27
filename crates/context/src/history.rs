@@ -1,9 +1,11 @@
 //! What a tool result, the clock and a rewind look like in the history. The live loop and the replay
 //! of a journal build the same bytes with it, so the prompt cache survives a restart.
 
+use std::collections::BTreeMap;
+
 use fl_base::markdown::markdown_data;
 use fl_base::utf16;
-use fl_events::memory_command::{MemoryReference, check_memory_references};
+use fl_events::memory_command::{MemoryLevel, MemoryReference, check_memory_references};
 use fl_events::tool::{Provenance, UntrustedSource};
 use fl_events::{
     AssistantMessage, Message, SentEffort, ToolCall, ToolMessage, ToolResult, UserMessage,
@@ -123,6 +125,11 @@ pub fn tool_message(call: &ToolCall, result: &ToolResult) -> ToolMessage {
     ToolMessage {
         tool_call_id: call.id.clone(),
         name: call.name.clone(),
+        media_facts: result
+            .data
+            .as_ref()
+            .filter(|data| data["kind"] == "media")
+            .and_then(|data| serde_json::from_value(data.clone()).ok()),
         content: tool_content(result),
         is_error: (!result.ok).then_some(true),
         loaded_tools: load.map(|load| load.loaded),
@@ -142,6 +149,33 @@ pub fn append_stamp(messages: &mut [Message], text: &str) -> bool {
         last.load_note = Some(joined(&[last.load_note.as_deref(), Some(text)]));
     }
     true
+}
+
+/// The records that a summary of `messages` may still retell. The summary carries them, so a later
+/// change of one is still withdrawn. A summarized record is not visible: it may be delivered again.
+pub fn summarized_memory(messages: &[Message]) -> Option<Vec<MemoryReference>> {
+    let mut retold = BTreeMap::new();
+    let references = messages.iter().flat_map(|message| match message {
+        Message::User(turn) => turn.memory_references.as_deref(),
+        Message::Tool(result) => result.memory_references.as_deref(),
+        Message::Assistant(_) => None,
+    });
+    for reference in references.flatten() {
+        // A catalog lists topics, not facts.
+        if reference.id.starts_with("catalog:") {
+            continue;
+        }
+        if reference.level == MemoryLevel::Invalidated {
+            retold.remove(&reference.id);
+        } else {
+            let summarized = MemoryReference {
+                level: MemoryLevel::Summarized,
+                ..reference.clone()
+            };
+            retold.insert(reference.id.clone(), summarized);
+        }
+    }
+    (!retold.is_empty()).then(|| retold.into_values().collect())
 }
 
 /// The level in force; after a compaction it becomes the base level of the request.
@@ -216,6 +250,7 @@ pub fn apply_context_rewind(
             synthetic: true,
             // A level the person raised inside the rewound stretch stays raised.
             effort: last_effort(&removed),
+            memory_references: summarized_memory(&removed),
             ..UserMessage::default()
         }
         .into(),

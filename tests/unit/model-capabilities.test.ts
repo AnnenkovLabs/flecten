@@ -5,15 +5,16 @@ test("picker capabilities use declared input support and respect explicit overri
   expect(
     modelCapabilities({
       reasoning: true,
-      modalities: { input: ["image", "pdf", "audio"] },
+      modalities: { input: ["image", "pdf", "audio", "video"] },
     }).map(({ label }) => label),
-  ).toEqual(["Рассуждения", "Изображения", "PDF", "Аудио"]);
+  ).toEqual(["Рассуждения", "Изображения", "PDF", "Аудио", "Видео"]);
   expect(
     modelCapabilities({
       vision: false,
       pdf: false,
       audio: false,
-      modalities: { input: ["image", "pdf", "audio"] },
+      video: false,
+      modalities: { input: ["image", "pdf", "audio", "video"] },
     }),
   ).toEqual([]);
   expect(modelCapabilities({ modalities: { output: ["image", "audio"] } })).toEqual([]);

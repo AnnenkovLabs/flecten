@@ -8,7 +8,15 @@ use serde::{Deserialize, Serialize};
 
 use crate::number::opt_count;
 
-pub const MAX_ATTACHMENT_BYTES: u64 = 10 * 1024 * 1024;
+pub fn max_attachment_bytes(media_type: &str) -> u64 {
+    if media_type.starts_with("audio/") {
+        50 * 1024 * 1024
+    } else {
+        10 * 1024 * 1024
+    }
+}
+pub const MAX_TOOL_FILES: usize = 40;
+pub const MAX_VIDEO_FILES: usize = 241;
 pub const MAX_ATTACHMENT_FILES: usize = 5;
 const MAX_BLOCKS: usize = 100;
 const MAX_BLOCK_UNITS: usize = 250_000;
@@ -42,6 +50,8 @@ pub struct AttachmentReference {
     pub inline: Option<InlineImage>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub at_seconds: Option<f64>,
     #[serde(
         default,
         deserialize_with = "opt_count",
@@ -64,6 +74,8 @@ pub struct AttachmentEntry {
 /// Everything that went with one message, so that it can be sent again after the files changed.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct AttachmentSnapshot {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recordings: Option<Vec<crate::message::Recording>>,
     pub media: Vec<AttachmentReference>,
     pub blocks: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -86,8 +98,22 @@ impl Validate for AttachmentReference {
 
 fn check_reference(reference: &AttachmentReference, path: &str) -> Result<(), Issue> {
     ensure(is_sha256(&reference.id), path, "id", "Invalid string")?;
-    let size = (1..=MAX_ATTACHMENT_BYTES).contains(&reference.bytes);
-    ensure(size, path, "bytes", "Expected a number from 1 to 10485760")?;
+    ensure(
+        reference
+            .at_seconds
+            .is_none_or(|time| time.is_finite() && time >= 0.),
+        path,
+        "atSeconds",
+        "Expected a non-negative timestamp",
+    )?;
+    let limit = max_attachment_bytes(reference.media_type.as_str());
+    let size = (1..=limit).contains(&reference.bytes);
+    ensure(
+        size,
+        path,
+        "bytes",
+        &format!("Expected a number from 1 to {limit}"),
+    )?;
     reference.inline.clone().validate(&join(path, "inline"))?;
     opt_len(&reference.name, 1, 255, path, "name")?;
     ensure(
@@ -103,9 +129,10 @@ pub(crate) fn check_attachments(
     list: Option<&[AttachmentReference]>,
     path: &str,
     key: &str,
+    limit: usize,
 ) -> Result<(), Issue> {
     let list = list.unwrap_or_default();
-    count(list.len(), 0, MAX_ATTACHMENT_FILES, path, key)?;
+    count(list.len(), 0, limit, path, key)?;
     let path = join(path, key);
     list.iter()
         .enumerate()
@@ -114,7 +141,24 @@ pub(crate) fn check_attachments(
 
 impl Validate for AttachmentSnapshot {
     fn validate(&mut self, path: &str) -> Result<(), Issue> {
-        check_attachments(Some(&self.media), path, "media")?;
+        check_attachments(Some(&self.media), path, "media", MAX_ATTACHMENT_FILES)?;
+        count(
+            self.recordings.as_deref().unwrap_or_default().len() + self.media.len(),
+            0,
+            MAX_ATTACHMENT_FILES,
+            path,
+            "recordings",
+        )?;
+        for video in self.recordings.iter().flatten() {
+            len(&video.path, 1, MAX_BLOCK_UNITS, path, "recordings")?;
+            ensure(
+                crate::media::recording_type(std::path::Path::new(&video.path))
+                    .is_some_and(|mime| mime.starts_with("video/") && mime == video.media_type),
+                path,
+                "recordings",
+                "Expected a video file",
+            )?;
+        }
         count(self.blocks.len(), 0, MAX_BLOCKS, path, "blocks")?;
         let blocks = self
             .blocks

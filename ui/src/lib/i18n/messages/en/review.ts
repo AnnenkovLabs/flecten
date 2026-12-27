@@ -162,4 +162,17 @@ export default {
     "Put a REVIEW.md in the project root to give reviewers your own rules.",
   "The chat could not start. Finish the current answer and try again.":
     "The chat could not start. Finish the current answer and try again.",
+  "Agents: {0} or more": ["Agents: ", 0, " or more"],
+  "Git failed: {0}": ["Git failed: ", 0],
+  "Marked as intended: {0}": ["Marked as intended: ", 0],
+  "Git could not read the repository": "Git could not read the repository",
+  "Shallow clone: the parent commit is missing": "Shallow clone: the parent commit is missing",
+  submodule: "submodule",
+  "file with secrets": "file with secrets",
+  "The project is too large: some files were not listed for this review":
+    "The project is too large: some files were not listed for this review",
+  "Changes outside the open folder were not reviewed: {0}": [
+    "Changes outside the open folder were not reviewed: ",
+    0,
+  ],
 } as const;

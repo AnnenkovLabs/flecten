@@ -1,14 +1,16 @@
 //! Which calls a hook listens to.
 
-use std::path::{MAIN_SEPARATOR, Path};
+use std::path::{Path, PathBuf};
 
-use fl_base::paths::resolve_from;
+use fl_base::paths::{below, canonical_or_resolved, resolve_from};
 use fl_events::approval::PermissionAction;
 use fl_events::hooks::HookInput;
+use fl_ports::expand_home;
 use fl_proto::hooks::{HookConfiguration, HookMatcher, HookMatcherFields};
+use fl_text::{PatchOp, parse_apply_patch};
 use serde_json::Value;
 
-const PATH_FIELDS: [&str; 7] = [
+const PATH_FIELDS: [&str; 8] = [
     "path",
     "file_path",
     "filePath",
@@ -16,6 +18,7 @@ const PATH_FIELDS: [&str; 7] = [
     "source",
     "destination",
     "target",
+    "saveTo",
 ];
 const COMMAND_FIELDS: [&str; 2] = ["command", "cmd"];
 
@@ -52,7 +55,23 @@ impl<'a> Call<'a> {
             })
     }
 
-    fn paths(&self) -> Vec<String> {
+    /// The files a patch names in its text, the new places of moved ones included. One that
+    /// cannot be read names none: `apply_patch` reads it with the same parser and changes nothing.
+    fn patched(&self) -> Vec<String> {
+        let patch = self.args.and_then(|args| args.get("patch")?.as_str());
+        let patch = patch.filter(|_| self.tools.contains(&"apply_patch"));
+        let files = patch.and_then(|patch| parse_apply_patch(patch).ok());
+        let paths = files.into_iter().flatten().flat_map(|file| {
+            let moved = match file.op {
+                PatchOp::Update { move_to, .. } => move_to,
+                _ => None,
+            };
+            std::iter::once(file.path).chain(moved)
+        });
+        paths.collect()
+    }
+
+    fn paths(&self) -> Vec<PathBuf> {
         let target = self.input.and_then(|input| input.target.as_deref());
         let permission = self
             .input
@@ -70,8 +89,10 @@ impl<'a> Call<'a> {
             .into_iter()
             .chain(permission)
             .filter(|path| !path.is_empty());
+        let patched = self.patched();
         self.strings(&PATH_FIELDS)
             .chain(extra)
+            .chain(patched.iter().map(String::as_str))
             .map(|path| absolute(self.cwd, path))
             .collect()
     }
@@ -96,18 +117,22 @@ impl<'a> Call<'a> {
         }
         if let Some(path) = &matcher.path {
             let expected = absolute(self.cwd, path);
-            if !self.paths().contains(&expected) {
+            let is_it = |inside: PathBuf| inside.as_os_str().is_empty();
+            if !self
+                .paths()
+                .iter()
+                .any(|path| within(&expected, path).is_some_and(is_it))
+            {
                 return false;
             }
         }
         if let Some(prefix) = &matcher.path_prefix {
             let expected = absolute(self.cwd, prefix);
-            let base = expected.strip_suffix(MAIN_SEPARATOR).unwrap_or(&expected);
-            let inside = |path: &String| {
-                path.strip_prefix(base)
-                    .is_some_and(|rest| rest.is_empty() || rest.starts_with(MAIN_SEPARATOR))
-            };
-            if !self.paths().iter().any(inside) {
+            if !self
+                .paths()
+                .iter()
+                .any(|path| within(&expected, path).is_some())
+            {
                 return false;
             }
         }
@@ -131,10 +156,15 @@ impl<'a> Call<'a> {
     }
 }
 
-fn absolute(cwd: &str, path: &str) -> String {
-    resolve_from(Path::new(cwd), Path::new(path))
-        .to_string_lossy()
-        .into_owned()
+/// The file as the tools find it: from `cwd`, with `~` as the home folder.
+fn absolute(cwd: &str, path: &str) -> PathBuf {
+    resolve_from(Path::new(cwd), &expand_home(path))
+}
+
+/// The part of `path` below `root`, as both are written or as the links in them lead: a link must
+/// not take a file out of the sight of the hook that guards it.
+fn within(root: &Path, path: &Path) -> Option<PathBuf> {
+    below(root, path).or_else(|| below(&canonical_or_resolved(root), &canonical_or_resolved(path)))
 }
 
 /// Whether the matcher of a hook fits the input of an event.

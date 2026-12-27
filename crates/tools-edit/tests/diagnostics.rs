@@ -12,7 +12,7 @@ use crate::support::{Quiet, context, edit, patch, run, seen};
 async fn a_result_names_new_errors_and_not_the_ones_that_moved() {
     let dir = temp_dir();
     let mut context = context(&dir);
-    context.diagnostics = Some(Arc::new(DiagnosticsService::new(&dir, false)));
+    context.diagnostics = Some(Arc::new(DiagnosticsService::new(&dir, Arc::new(|| false))));
     seen(
         &context,
         "broken.ts",

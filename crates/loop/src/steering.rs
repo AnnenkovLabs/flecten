@@ -62,6 +62,10 @@ async fn apply(steer: SteeringMessage, options: &mut LoopOptions) -> Result<()> 
             memory_source: is_remembered.then(|| shown.clone()),
             working_language: language.as_ref().map(|_| WorkingLanguage::English),
             source_language: language.map(|language| language.language()),
+            recordings: steer
+                .attachment_snapshot
+                .as_ref()
+                .and_then(|s| s.recordings.clone()),
             images: Some(steer.attachments).filter(|images| !images.is_empty()),
             ..UserMessage::default()
         }

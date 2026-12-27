@@ -100,7 +100,7 @@ pub(crate) async fn deliver_news(options: &LoopOptions, is_first_turn: bool) -> 
             notify(
                 options,
                 &format!(
-                    "<system-reminder>\nThe following tracked files changed on disk outside your tool edits. Re-read them before editing:\n{}\n</system-reminder>",
+                    "<system-reminder>\nThe following tracked files changed on disk outside your tool edits. An edit still applies where its old text is unchanged; read a file again before you rely on the rest of it:\n{}\n</system-reminder>",
                     list.join("\n")
                 ),
             );

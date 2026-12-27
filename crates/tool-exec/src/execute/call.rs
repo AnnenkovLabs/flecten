@@ -13,6 +13,7 @@ use serde_json::Value;
 use super::prepare::ReadyCall;
 use super::{Executor, QueuedCall, nested};
 use crate::external::{external_directories, external_request, refreshed, with_open_folders};
+use crate::path_locks::lock_files;
 use crate::recheck::recheck;
 use crate::request::permission_request;
 use crate::results::{add_hook_context, add_notice, denied, failed, stopped};
@@ -144,6 +145,11 @@ impl Executor {
             return failed(error.message);
         }
         let prepared = &ready.prepared;
+        let (name, args) = (&prepared.call.name, &prepared.call.args);
+        // Other chats and subagents change files of the same folder.
+        let Ok(_files) = lock_files(name, args, &ready.context.cwd, signal).await else {
+            return stopped();
+        };
         let context = with_open_folders(&refreshed(&ready.context));
         // Paths are resolved again: a link may have changed while the question was open.
         match permission_request(&prepared.call, &*prepared.tool, &context).await {

@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::Duration;
 
 use fl_base::Result;
 use tokio::time::Instant;
@@ -10,6 +11,9 @@ use crate::formats::{nul_input, nul_list};
 use crate::shadow_git::Call;
 use crate::snapshot_types::{CaptureRequest, Snapshot};
 use crate::snapshots::{CLEANUP, Inner, TIME_LIMIT, WRITE_FAILED};
+
+/// The cleaning runs beside the work, so it may take its time.
+const SWEEP: Duration = Duration::from_secs(300);
 
 impl Inner {
     pub(crate) async fn take(
@@ -104,6 +108,14 @@ impl Inner {
         let mut listed = nul_list(&out.stdout);
         listed.truncate(limit);
         Ok((listed, out.truncated || out.code != 0))
+    }
+
+    /// Removes what earlier commands left in the shadow repository and its index does not name. A
+    /// day is longer than any command that still needs its first snapshot.
+    pub(crate) async fn drop_old_objects(&self) -> Result<()> {
+        let call = Call::until(Instant::now() + SWEEP);
+        self.git.run(&["prune", "--expire=1.day.ago"], call).await?;
+        Ok(())
     }
 
     /// The first index of the repository and its tree.

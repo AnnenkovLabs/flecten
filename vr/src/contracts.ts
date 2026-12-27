@@ -139,7 +139,8 @@ export type VoiceEvent =
   | { type: "speech.started" }
   | { type: "level"; person: number; mate: number }
   | { type: "speech.ended" }
-  | { type: "heard"; text: string; language?: string }
+  /** `chat` is the one that was open while it was said; recognition can take longer than a switch. */
+  | { type: "heard"; text: string; language?: string; chat?: string }
   | { type: "failed"; error: string };
 
 /** Real things from the work that a scene may show, by the name its author uses. */
@@ -173,7 +174,12 @@ export interface Card {
   id: string;
   kind: "question" | "approval";
   title: string;
+  /** The whole text being decided on: the command, the path, the plan. The board pages through it. */
   detail?: string;
+  /** In plain words why an approval needs care. */
+  risks?: ReadonlyArray<string>;
+  /** Several of the plain choices may be picked, then confirmed with `done`. */
+  multiple?: boolean;
   /** For approvals the harness marks as dangerous: hold to allow. */
   dangerous?: boolean;
   choices: ReadonlyArray<{ id: string; label: string; tone: "yes" | "no" | "plain" }>;
@@ -181,11 +187,11 @@ export interface Card {
 
 /** What Flecten is doing, as the room needs it. */
 export type AgentEvent =
-  | { type: "connection"; state: "connecting" | "online" | "offline" | "unpaired" }
+  | { type: "connection"; state: "connecting" | "online" | "offline" | "unpaired" | "empty" }
   | { type: "phase"; phase: "idle" | "talking" | "working" }
   /** A complete spoken sentence of the answer, in order. */
   | { type: "sentence"; turn: string; text: string }
-  | { type: "answer"; turn: string; question: string; text: string }
+  | { type: "answer"; chat: string; turn: string; question: string; text: string }
   | {
       type: "action";
       id: string;
@@ -201,11 +207,19 @@ export type AgentEvent =
   | { type: "setup" }
   | { type: "finished"; ok: boolean };
 
+/** What the person picked on a card, or said to it. */
+export interface CardChoice {
+  id?: string;
+  /** The picks of a question that allows several. */
+  ids?: readonly string[];
+  text?: string;
+}
+
 export interface Agent {
   on(listener: (event: AgentEvent) => void): () => void;
   send(text: string, voiced: boolean): Promise<void>;
   stop(): Promise<void>;
-  answer(cardId: string, choice: { id?: string; text?: string }): Promise<void>;
+  answer(cardId: string, choice: CardChoice): Promise<void>;
   projects(): Promise<ReadonlyArray<{ path: string; name: string }>>;
   open(path: string): Promise<void>;
   openChat(id: string | undefined): Promise<void>;

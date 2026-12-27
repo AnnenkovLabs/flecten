@@ -142,6 +142,12 @@ impl SocketHandler for Connected {
         self.frame(Value::Null);
     }
 
+    fn heard(&mut self) {
+        if let Some(connection) = &self.connection {
+            connection.heard();
+        }
+    }
+
     fn closed(&mut self, code: u16) {
         *self
             .listening
@@ -185,7 +191,7 @@ impl Connected {
             .map(str::to_owned);
         if let Some(id) = request_id {
             // Repeated after a lost network, although the first one did arrive.
-            if again && self.workspace.awaits(&id) {
+            if !self.workspace.arrives(&id) && again {
                 return;
             }
             if let Some(lines) = &self.lines

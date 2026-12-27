@@ -56,6 +56,7 @@ pub fn deliver_tool_media<'a>(
                 UserMessage {
                     content: text.clone(),
                     images: Some(images),
+                    media_of: Some(call.id.clone()),
                     synthetic: true,
                     ..UserMessage::default()
                 }
@@ -64,6 +65,7 @@ pub fn deliver_tool_media<'a>(
             (options.base.emit)(EventKind::NoticeApplied(Box::new(NoticeApplied {
                 text,
                 attachments: Some(attachments),
+                media_of: Some(call.id.clone()),
                 ..NoticeApplied::default()
             })));
         }

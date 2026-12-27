@@ -231,4 +231,20 @@ async fn answers() {
     )
     .unwrap();
     assert_eq!(sent["variables"]["input"]["expectedHeadOid"], "1234567890");
+
+    // Every check passed, but a workflow of the commit has not ended.
+    let file = folder.join("detail");
+    let mut answer: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    let commit = &mut answer["data"]["repository"]["pullRequest"]["commits"]["nodes"][0]["commit"];
+    let contexts = &mut commit["statusCheckRollup"]["contexts"];
+    contexts["nodes"].as_array_mut().unwrap().remove(0);
+    contexts["totalCount"] = json!(1);
+    let run = json!({ "url": "https://github.com/o/r/actions/runs/1" });
+    for (workflow, checks) in [(run, "pending"), (Value::Null, "passing")] {
+        answer["data"]["repository"]["pullRequest"]["commits"]["nodes"][0]["commit"]["checkSuites"] =
+            json!({ "nodes": [{ "status": "QUEUED", "workflowRun": workflow }] });
+        std::fs::write(&file, answer.to_string()).unwrap();
+        let detail = read_pull_snapshot(&repo, 7, &signal).await.unwrap().detail;
+        assert_eq!(json!(detail.pull.checks), json!(checks));
+    }
 }

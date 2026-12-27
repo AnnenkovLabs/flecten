@@ -36,7 +36,7 @@ fn sources(blocks: &[Block], cwd: &Path, reads: &dyn ReadTracker) -> HashMap<Str
             continue;
         };
         let text = decode_file_bytes(&bytes).text;
-        reads.record(&full.to_string_lossy(), &text);
+        reads.record_glimpsed(&full.to_string_lossy(), &text);
         let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
         let lines = split_lines(text).into_iter().map(str::to_owned).collect();
         sources.insert(block.path.clone(), Source { full, lines });
@@ -156,8 +156,12 @@ pub(super) fn result(
         output.push(format!(
             "[{limit} {unit} limit reached; refine the pattern]"
         ));
-    } else if capped {
-        output.push("[Output capped; refine the pattern]".into());
+    }
+    if capped {
+        // Which files got in depends on the threads of the search.
+        output.push(
+            "[Output capped part way through the search: another call can see other files, so offset does not continue this one; narrow the pattern or path]".into(),
+        );
     }
     let mut output = output.join("\n");
     if output.is_empty() {

@@ -16,6 +16,7 @@ export default {
   "Use chat model": "使用对话模型",
   "Use main model": "使用主模型",
   "Subagent models": "子代理模型",
+  "Role issues: {0}": ["角色问题：", 0],
   "Choose a default for each role. Unset roles inherit the model of the agent that starts them.":
     "为每个角色选择默认模型。未设置的角色沿用启动它们的代理的模型。",
   "Use parent model": "使用父代理模型",

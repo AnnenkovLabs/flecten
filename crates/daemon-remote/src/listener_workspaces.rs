@@ -11,6 +11,7 @@ use fl_daemon_core::{
     refuse, workspace_action,
 };
 use fl_proto::Validate;
+use fl_proto_services::atlas::ATLAS_PERSONAL_DIR;
 use fl_proto_services::server::ProjectLocation;
 use serde_json::json;
 
@@ -137,7 +138,8 @@ impl Listener {
             allow(&request, &["GET"])?;
             let scheme = part(5).unwrap_or_default();
             let rest = parts.get(6..).unwrap_or_default();
-            return protocol(request, workspace.cwd(), scheme, rest).await;
+            let personal = self.storage.profile.join(ATLAS_PERSONAL_DIR);
+            return protocol(request, workspace.cwd(), &personal, scheme, rest).await;
         }
         if part(5).is_some() {
             return Err(not_found());

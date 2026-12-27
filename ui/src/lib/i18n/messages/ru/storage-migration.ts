@@ -26,4 +26,9 @@ export default {
   "Migration in progress": "Идёт перенос",
   "Retry migration": "Повторить перенос",
   "Open another project": "Открыть другой проект",
+  "The record of this update is damaged, for example after a power cut. Your chats are in place. Flecten will set the record aside and check the chats again.":
+    "Служебная запись этого обновления повреждена, например после отключения питания. Чаты на месте. Flecten отложит эту запись и проверит чаты заново.",
+  "The record of this update is damaged while your chats were being moved. All copies are still in its folder. Keep a copy of the project folder and write to us.":
+    "Служебная запись этого обновления повредилась, пока чаты переносились. Все копии остались в её папке. Сохраните копию папки проекта и напишите нам.",
+  "Repair and continue": "Исправить и продолжить",
 } as const;

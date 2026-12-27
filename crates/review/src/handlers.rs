@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use crate::service::ReviewService;
 
-const COMMANDS: [&str; 8] = [
+const COMMANDS: [&str; 10] = [
     "review.overview",
     "review.suggest",
     "review.start",
@@ -18,6 +18,8 @@ const COMMANDS: [&str; 8] = [
     "review.list",
     "review.triage",
     "review.delete",
+    "review.forget",
+    "review.unsuggest",
 ];
 
 async fn answer(service: ReviewService, input: CommandInput) -> Result<ReviewReply> {
@@ -32,6 +34,12 @@ async fn answer(service: ReviewService, input: CommandInput) -> Result<ReviewRep
         "review.list" => service.list().await,
         "review.triage" => service.triage(ReviewTriageInput::parse(value)?).await,
         "review.delete" => service.delete(&id()?).await,
+        "review.forget" => {
+            let entry =
+                serde_json::from_value(value.clone()).map_err(|e| Error::invalid(e.to_string()))?;
+            service.forget(entry).await
+        }
+        "review.unsuggest" => service.unsuggest().await,
         other => Err(Error::invalid(format!("unknown command: {other}"))),
     }
 }

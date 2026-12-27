@@ -72,6 +72,10 @@ impl Shared {
     }
 
     pub async fn elicit(&self, params: Value) -> ElicitResult {
+        // A server may ask although the capability was not declared: nobody is there to answer.
+        if self.info.capabilities.elicitation.is_none() {
+            return ElicitResult::new(ElicitationAction::Decline);
+        }
         let answer = self.events.elicit(params).await;
         let result = ElicitResult::new(match answer.action {
             McpElicitationAction::Accept => ElicitationAction::Accept,
@@ -171,5 +175,27 @@ impl ClientHandler for Handler {
 
     fn get_info(&self) -> ClientConfig {
         self.0.info.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Nobody;
+
+    impl ClientEvents for Nobody {
+        fn list_changed(&self, _: ServerList) {}
+
+        fn elicit(&self, _: Value) -> BoxFuture<'static, McpElicitationResponse> {
+            Box::pin(std::future::pending())
+        }
+    }
+
+    #[tokio::test]
+    async fn a_question_where_nobody_can_answer_is_declined_at_once() {
+        let shared = Shared::new(Arc::new(Nobody), false, ProtocolVersion::V_2025_11_25);
+        let answer = shared.elicit(json!({"message": "Name?"})).await;
+        assert_eq!(answer.action, ElicitationAction::Decline);
     }
 }

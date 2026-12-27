@@ -724,7 +724,7 @@ checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
 
 [[package]]
 name = "fl-agent"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "fl-app",
  "fl-base",
@@ -735,7 +735,7 @@ dependencies = [
 
 [[package]]
 name = "fl-agent-context"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "fl-base",
  "fl-context",
@@ -752,7 +752,7 @@ dependencies = [
 
 [[package]]
 name = "fl-agent-services"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "fl-app-config",
  "fl-base",
@@ -777,7 +777,7 @@ dependencies = [
 
 [[package]]
 name = "fl-agent-tools"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "fl-atlas",
  "fl-base",
@@ -801,7 +801,7 @@ dependencies = [
 
 [[package]]
 name = "fl-app"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -866,7 +866,7 @@ dependencies = [
 
 [[package]]
 name = "fl-app-config"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "axum",
  "fl-base",
@@ -889,7 +889,7 @@ dependencies = [
 
 [[package]]
 name = "fl-atlas"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "fl-base",
  "fl-ports",
@@ -908,7 +908,7 @@ dependencies = [
 
 [[package]]
 name = "fl-base"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "futures-util",
  "jiff 0.2.46",
@@ -926,7 +926,7 @@ dependencies = [
 
 [[package]]
 name = "fl-browser"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -950,7 +950,7 @@ dependencies = [
 
 [[package]]
 name = "fl-browser-extensions"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -971,7 +971,7 @@ dependencies = [
 
 [[package]]
 name = "fl-browser-vault"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "aes",
  "base64 0.23.1",
@@ -993,7 +993,7 @@ dependencies = [
 
 [[package]]
 name = "fl-checkpoints"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "fl-base",
  "fl-config",
@@ -1009,7 +1009,7 @@ dependencies = [
 
 [[package]]
 name = "fl-computers"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -1022,6 +1022,7 @@ dependencies = [
  "fl-proto-services",
  "futures-util",
  "globset",
+ "hyper-util",
  "libc",
  "reqwest",
  "ring",
@@ -1031,6 +1032,7 @@ dependencies = [
  "serde_json",
  "tokio",
  "tokio-tungstenite 0.30.0",
+ "tower-service",
  "unicode-normalization",
  "url",
  "windows-sys 0.61.2",
@@ -1038,13 +1040,14 @@ dependencies = [
 
 [[package]]
 name = "fl-config"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "fl-base",
  "fl-events",
  "fl-proto",
  "fl-proto-services",
  "futures-util",
+ "hyper-util",
  "indexmap",
  "serde",
  "serde_json",
@@ -1055,7 +1058,7 @@ dependencies = [
 
 [[package]]
 name = "fl-context"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "fl-base",
  "fl-config",
@@ -1073,7 +1076,7 @@ dependencies = [
 
 [[package]]
 name = "fl-conversation"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "fl-agent-context",
  "fl-agent-services",
@@ -1104,7 +1107,7 @@ dependencies = [
 
 [[package]]
 name = "fl-daemon"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "axum",
  "fl-app",
@@ -1132,7 +1135,7 @@ dependencies = [
 
 [[package]]
 name = "fl-daemon-core"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "axum",
  "fl-base",
@@ -1152,7 +1155,7 @@ dependencies = [
 
 [[package]]
 name = "fl-daemon-remote"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -1178,7 +1181,7 @@ dependencies = [
 
 [[package]]
 name = "fl-delegation"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "fl-base",
  "fl-context",
@@ -1196,7 +1199,7 @@ dependencies = [
 
 [[package]]
 name = "fl-diagnostics"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "fl-base",
  "fl-ports",
@@ -1209,7 +1212,7 @@ dependencies = [
 
 [[package]]
 name = "fl-events"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "base64 0.23.1",
  "fl-base",
@@ -1221,9 +1224,10 @@ dependencies = [
 
 [[package]]
 name = "fl-exec"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "fl-base",
+ "fl-checkpoints",
  "fl-config",
  "fl-events",
  "fl-ports",
@@ -1239,7 +1243,7 @@ dependencies = [
 
 [[package]]
 name = "fl-git"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "fl-base",
  "fl-ports",
@@ -1256,13 +1260,15 @@ dependencies = [
 
 [[package]]
 name = "fl-hooks"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "fl-base",
+ "fl-config",
  "fl-events",
  "fl-exec",
  "fl-ports",
  "fl-proto",
+ "fl-text",
  "futures-util",
  "reqwest",
  "rustls",
@@ -1273,7 +1279,7 @@ dependencies = [
 
 [[package]]
 name = "fl-images"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -1296,7 +1302,7 @@ dependencies = [
 
 [[package]]
 name = "fl-lines"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "fl-atlas",
  "fl-base",
@@ -1316,7 +1322,7 @@ dependencies = [
 
 [[package]]
 name = "fl-lines-github"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -1341,7 +1347,7 @@ dependencies = [
 
 [[package]]
 name = "fl-loop"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "fl-agent-context",
  "fl-base",
@@ -1366,7 +1372,7 @@ dependencies = [
 
 [[package]]
 name = "fl-mcp"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -1392,7 +1398,7 @@ dependencies = [
 
 [[package]]
 name = "fl-mcp-host"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "base64 0.23.1",
  "fl-base",
@@ -1418,7 +1424,7 @@ dependencies = [
 
 [[package]]
 name = "fl-memory"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "fl-base",
  "fl-context",
@@ -1434,7 +1440,7 @@ dependencies = [
 
 [[package]]
 name = "fl-modules"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "base64 0.23.1",
  "fl-base",
@@ -1454,7 +1460,7 @@ dependencies = [
 
 [[package]]
 name = "fl-move"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "fl-base",
  "fl-config",
@@ -1473,7 +1479,7 @@ dependencies = [
 
 [[package]]
 name = "fl-observability"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "fl-base",
  "fl-config",
@@ -1491,7 +1497,7 @@ dependencies = [
 
 [[package]]
 name = "fl-orchestration"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "fl-app-config",
  "fl-base",
@@ -1514,7 +1520,7 @@ dependencies = [
 
 [[package]]
 name = "fl-policy"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "base64 0.23.1",
  "fl-base",
@@ -1530,7 +1536,7 @@ dependencies = [
 
 [[package]]
 name = "fl-ports"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "fl-base",
  "fl-config",
@@ -1545,7 +1551,7 @@ dependencies = [
 
 [[package]]
 name = "fl-prompt"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "fl-base",
  "fl-context",
@@ -1561,7 +1567,7 @@ dependencies = [
 
 [[package]]
 name = "fl-proto"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "fl-base",
  "indexmap",
@@ -1573,7 +1579,7 @@ dependencies = [
 
 [[package]]
 name = "fl-proto-services"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "emojis",
  "fl-proto",
@@ -1584,7 +1590,7 @@ dependencies = [
 
 [[package]]
 name = "fl-provider-catalog"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "bytes",
  "fl-base",
@@ -1604,7 +1610,7 @@ dependencies = [
 
 [[package]]
 name = "fl-provider-protocols"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "fl-base",
  "fl-config",
@@ -1622,7 +1628,7 @@ dependencies = [
 
 [[package]]
 name = "fl-provider-runtime"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -1644,7 +1650,7 @@ dependencies = [
 
 [[package]]
 name = "fl-provider-wire"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "bytes",
  "fl-base",
@@ -1664,7 +1670,7 @@ dependencies = [
 
 [[package]]
 name = "fl-review"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "base64 0.23.1",
  "fl-base",
@@ -1687,7 +1693,7 @@ dependencies = [
 
 [[package]]
 name = "fl-session"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "fl-agent-context",
  "fl-base",
@@ -1710,7 +1716,7 @@ dependencies = [
 
 [[package]]
 name = "fl-session-host"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "bytes",
  "fl-base",
@@ -1730,7 +1736,7 @@ dependencies = [
 
 [[package]]
 name = "fl-skills"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "fl-base",
  "fl-config",
@@ -1749,7 +1755,7 @@ dependencies = [
 
 [[package]]
 name = "fl-store"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "base64 0.23.1",
  "fl-base",
@@ -1768,7 +1774,7 @@ dependencies = [
 
 [[package]]
 name = "fl-text"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "rustc-hash",
  "serde",
@@ -1779,7 +1785,7 @@ dependencies = [
 
 [[package]]
 name = "fl-tool-exec"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "fl-base",
  "fl-events",
@@ -1796,7 +1802,7 @@ dependencies = [
 
 [[package]]
 name = "fl-tool-util"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "fl-base",
  "fl-context",
@@ -1815,11 +1821,13 @@ dependencies = [
 
 [[package]]
 name = "fl-tools-edit"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "fl-base",
+ "fl-checkpoints",
  "fl-diagnostics",
  "fl-events",
+ "fl-policy",
  "fl-ports",
  "fl-text",
  "fl-tool-util",
@@ -1831,13 +1839,15 @@ dependencies = [
 
 [[package]]
 name = "fl-tools-fs"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "fancy-regex 0.22.0",
  "fl-base",
+ "fl-checkpoints",
  "fl-events",
  "fl-policy",
  "fl-ports",
+ "fl-proto",
  "fl-text",
  "fl-tool-util",
  "globset",
@@ -1851,7 +1861,7 @@ dependencies = [
 
 [[package]]
 name = "fl-tools-session"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -1879,7 +1889,7 @@ dependencies = [
 
 [[package]]
 name = "fl-tools-shell"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "base64 0.23.1",
  "fl-base",
@@ -1899,13 +1909,14 @@ dependencies = [
 
 [[package]]
 name = "fl-tools-web"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "encoding_rs",
  "fl-base",
  "fl-events",
  "fl-ports",
  "fl-proto",
+ "html5ever",
  "reqwest",
  "rustls",
  "serde",
@@ -1916,7 +1927,7 @@ dependencies = [
 
 [[package]]
 name = "fl-twin-agent"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "base64 0.23.1",
  "fl-agent-services",
@@ -1948,7 +1959,7 @@ dependencies = [
 
 [[package]]
 name = "fl-twin-data"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "fl-base",
  "fl-proto",
@@ -1963,7 +1974,7 @@ dependencies = [
 
 [[package]]
 name = "fl-workspace"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "fl-base",
  "fl-events",
@@ -2398,9 +2409,11 @@ dependencies = [
  "pin-project-lite",
  "socket2",
  "sync_wrapper",
+ "system-configuration",
  "tokio",
  "tower-service",
  "tracing",
+ "windows-registry",
 ]
 
 [[package]]
@@ -4529,6 +4542,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "system-configuration"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "501336eb7ba9e417300a6a0fa985721065467aa83a6dcf0422a8e43e4c0328fa"
+dependencies = [
+ "bitflags 2.13.2",
+ "core-foundation",
+ "system-configuration-sys",
+]
+
+[[package]]
+name = "system-configuration-sys"
+version = "0.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8e1d1b10ced5ca923a1fcb8d03e96b8d3268065d724548c0211415ff6ac6bac4"
+dependencies = [
+ "core-foundation-sys",
+ "libc",
+]
+
+[[package]]
 name = "tendril"
 version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4674,6 +4708,7 @@ dependencies = [
  "futures-util",
  "log",
  "rustls",
+ "rustls-native-certs",
  "rustls-pki-types",
  "tokio",
  "tokio-rustls",
@@ -5303,6 +5338,17 @@ checksum = "f0a017bb8eab108f37103deaa4eaad24ce324c30c6f72628a59250be24c87466"
 dependencies = [
  "windows-core 0.101.0",
  "windows-time",
+]
+
+[[package]]
+name = "windows-registry"
+version = "0.101.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "12fbe4d85e19fcacc2735a3585205c4fb144b6a434db14d4c17919f2caca2ae7"
+dependencies = [
+ "windows-link 0.101.0",
+ "windows-result 0.101.0",
+ "windows-strings 0.101.0",
 ]
 
 [[package]]

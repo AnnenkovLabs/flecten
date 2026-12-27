@@ -36,6 +36,8 @@ export default {
   "{0} of {1} files": [0, " de ", 1, " archivos"],
   "Only the first {0} files are listed": ["Solo se muestran los primeros ", 0, " archivos."],
   "Files that are not listed stay uncommitted.": "Los archivos que no aparecen quedan sin commit.",
+  "Partly staged. The commit takes the whole file.":
+    "Preparado solo en parte. El commit incluye el archivo completo.",
   "Select at least one file": "Selecciona al menos un archivo",
   "New branch": "Rama nueva",
   "The new branch gets its name from the message.": "El nombre de la rama nueva sale del mensaje.",

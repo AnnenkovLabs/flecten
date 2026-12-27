@@ -50,6 +50,9 @@ pub(super) async fn run(args: ReadArgs, context: ToolContext) -> Result<ToolResu
             args.path
         )));
     }
+    if fl_events::media::recording_type(&path).is_some() {
+        return crate::media_read::metadata(path, context).await;
+    }
     let Ok(sample) = sample_file(&path, info.len(), SAMPLE_BYTES) else {
         return Ok(failed(format!("Cannot read {}", args.path)));
     };

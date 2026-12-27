@@ -32,7 +32,7 @@ pub use hashline::{
     HashApplied, HashEditOp, HashOp, HashRef, apply_hash_edits, format_hashline, hash_line,
     parse_hash_ref, strip_hashline_prefix,
 };
-pub use mutation_path::mutation_path;
+pub use mutation_path::{link_target, mutation_path};
 pub use paths::{
     display_path, ensure_inside, is_inside, outside_why, resolve_tool_path,
     windows_reserved_path_error,

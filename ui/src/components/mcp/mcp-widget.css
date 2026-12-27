@@ -52,7 +52,7 @@
 }
 
 .mcp-layer .act:hover {
-  background: rgba(240, 239, 237, 0.05);
+  background: color-mix(in srgb, var(--text) 5%, transparent);
   color: var(--text);
 }
 
@@ -96,7 +96,7 @@
   position: absolute;
   inset: 0;
   border-radius: calc(10px * var(--round));
-  background: rgba(240, 239, 237, 0.03);
+  background: color-mix(in srgb, var(--text) 3%, transparent);
 }
 
 .mcp-layer .failed {

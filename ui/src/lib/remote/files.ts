@@ -11,14 +11,19 @@ const uploads = new Map<string, PickedFile>();
 const blobs = new Map<string, Blob>();
 
 async function upload(file: Blob, name: string, id: string) {
-  const response = await request(`/api/workspaces/${encodeURIComponent(id)}/uploads`, {
-    method: "POST",
-    headers: {
-      "Content-Type": file.type || "application/octet-stream",
-      "X-File-Name": encodeURIComponent(name),
+  const response = await request(
+    `/api/workspaces/${encodeURIComponent(id)}/uploads`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": file.type || "application/octet-stream",
+        "X-File-Name": encodeURIComponent(name),
+      },
+      body: file,
     },
-    body: file,
-  });
+    // A slow link gets the time the size needs, at 32 KB a second.
+    30000 + file.size / 32,
+  );
   const { path } = z.object({ path: z.string() }).parse(await response.json());
   const picked = { path, name, size: file.size, kind: fileTypeFromPath(name)?.kind ?? "file" };
   uploads.set(path, picked);

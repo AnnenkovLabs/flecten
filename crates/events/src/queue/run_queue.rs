@@ -10,6 +10,10 @@ use super::item::{NewQueueItem, QueueItem, QueueItemMode, QueueItemState, Serial
 #[derive(Debug, Default)]
 pub struct RunQueue {
     items: Vec<QueueItem>,
+    /// The message the user is rewriting. It is not kept over a restart.
+    held: Option<String>,
+    /// The mode that was asked for while the held message was next.
+    refused: Option<Option<QueueItemMode>>,
 }
 
 fn state_error(id: &str, state: QueueItemState, action: &str) -> Error {
@@ -47,7 +51,10 @@ impl RunQueue {
     pub fn restore(serialized: Value) -> Result<Self> {
         let mut data: SerializedQueue = fl_base::json::read(serialized)?;
         data.validate("").map_err(rejected)?;
-        Ok(Self { items: data.items })
+        Ok(Self {
+            items: data.items,
+            ..Self::default()
+        })
     }
 
     /// Adds an item; with a client id the same message sent twice stays one item.
@@ -91,18 +98,44 @@ impl RunQueue {
         };
         next.validate("").map_err(rejected)?;
         item.clone_from(&next);
+        self.release(id);
         Ok(next)
     }
 
     pub fn remove(&mut self, id: &str) -> Result<QueueItem> {
         let index = self.index(id)?;
         open(&self.items[index], "remove")?;
+        self.release(id);
         Ok(self.items.remove(index))
+    }
+
+    /// Keeps a waiting message, and those behind it, from going out while it is rewritten.
+    // ponytail: one held message a chat, and a window that dies while editing leaves it held until
+    // the message is edited, sent or removed, or the core restarts; tie it to the client if so.
+    pub fn hold(&mut self, id: &str) -> Result<()> {
+        let index = self.index(id)?;
+        open(&self.items[index], "hold")?;
+        self.held = Some(id.to_owned());
+        self.refused = None;
+        Ok(())
+    }
+
+    pub fn release(&mut self, id: &str) {
+        if self.held.as_deref() == Some(id) {
+            self.held = None;
+            self.refused = None;
+        }
+    }
+
+    /// What was asked for while the held message `id` stood in the way.
+    pub fn refused_by(&self, id: &str) -> Option<Option<QueueItemMode>> {
+        self.refused.filter(|_| self.held.as_deref() == Some(id))
     }
 
     /// Promotes a pending item to immediate steering and moves it ahead of unpromoted items.
     pub fn promote(&mut self, id: &str, dispatched_at: Option<u64>) -> Result<QueueItem> {
         let index = self.index(id)?;
+        self.release(id);
         let item = &mut self.items[index];
         if item.state != QueueItemState::Pending {
             return Err(state_error(id, item.state, "send"));
@@ -141,6 +174,10 @@ impl RunQueue {
         let next = self.items.iter_mut().find(|item| {
             item.state == QueueItemState::Pending && mode.is_none_or(|mode| item.mode == mode)
         })?;
+        if self.held.as_ref() == Some(&next.id) {
+            self.refused = Some(mode);
+            return None;
+        }
         next.state = QueueItemState::Sending;
         Some(next.clone())
     }

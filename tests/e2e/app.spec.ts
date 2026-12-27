@@ -162,6 +162,11 @@ const CODE_AND_DIAGRAM = [
   "  B -- да --> C[Ответ из кеша]",
   "  B -- нет --> D[Провайдер]",
   "```",
+  "",
+  "```mermaid",
+  "sequenceDiagram",
+  "  Агент->>Модель: Контекст",
+  "```",
   "<summary><p>Пример и схема готовы.</p></summary>",
 ].join("\n");
 
@@ -175,13 +180,24 @@ test("labels and copies code fences and draws mermaid diagrams with their text",
     await page.getByRole("button", { name: "Отправить", exact: true }).click();
 
     await expect(page.getByRole("button", { name: "Остановка", exact: true })).toBeHidden();
-    const diagram = page.locator(".mermaid-diagram svg");
+    const diagram = page.locator(".mermaid-diagram svg.mermaid-flowchart");
     await expect(diagram).toBeVisible({ timeout: 30_000 });
     // Labels survive sanitizing: without them the diagram is a set of empty boxes.
     for (const label of ["Запрос", "Есть кеш?", "Ответ из кеша", "Провайдер", "да", "нет"]) {
       await expect(diagram).toContainText(label);
     }
-    await expect(page.locator(".mermaid-canvas")).toHaveAttribute(
+    // The hand-drawn plugin skips sequence diagrams: their straight lines are sketched by sketch.ts.
+    const sequence = page.locator(".mermaid-diagram svg.mermaid-sequence");
+    await expect(sequence).toContainText("Контекст");
+    await expect(sequence.locator("path.messageLine0")).toHaveCount(1);
+    await expect(sequence.locator("line")).toHaveCount(0);
+    const excalifont = await page.evaluate(() =>
+      [...document.fonts].some(
+        (face) => face.family.includes("Excalifont") && face.status === "loaded",
+      ),
+    );
+    expect(excalifont).toBe(true);
+    await expect(page.locator(".mermaid-canvas").first()).toHaveAttribute(
       "aria-label",
       "Диаграмма Mermaid, исходный код ниже",
     );

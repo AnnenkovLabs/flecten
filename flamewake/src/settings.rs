@@ -25,6 +25,8 @@ pub struct Settings {
     pub calm: bool,
     /// The first evening is over.
     pub met: bool,
+    /// Why the file could not be read: then these are the defaults and not what the user chose.
+    pub unread: Option<String>,
 }
 
 fn config() -> PathBuf {
@@ -53,7 +55,12 @@ fn language(code: &str) -> Option<Lang> {
 impl Settings {
     /// Missing file or lines: defaults. Environment variables win.
     pub fn load() -> Self {
-        let file = fs::read_to_string(config()).unwrap_or_default();
+        let path = config();
+        let (file, unread) = match fs::read_to_string(&path) {
+            Ok(text) => (text, None),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => (String::new(), None),
+            Err(e) => (String::new(), Some(format!("{}: {e}", path.display()))),
+        };
         let get = |name: &str, default: &str| {
             env::var(name).unwrap_or_else(|_| {
                 file.lines().rev().filter_map(|s| s.split_once('='))
@@ -77,6 +84,7 @@ impl Settings {
             mic: (!mic.is_empty()).then_some(mic),
             calm: get("FLAMEWAKE_CALM", "0") == "1",
             met: get("FLAMEWAKE_MET", "0") == "1",
+            unread,
         }
     }
 

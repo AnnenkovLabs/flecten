@@ -42,6 +42,8 @@ pub(crate) struct Project {
     /// An import holds it until its result is saved.
     pub imports: Serializer,
     saves: Serializer,
+    /// Aborted when Twin is switched off, and replaced by the next one.
+    switch: Mutex<Abort>,
     live: Mutex<Live>,
     /// Why the saved state could not be read. It then stays as it is on the disk.
     load_error: Option<String>,
@@ -86,6 +88,7 @@ impl Project {
             lifetime: Abort::new(),
             imports: Serializer::new(),
             saves: Serializer::new(),
+            switch: Mutex::default(),
             live: Mutex::new(live),
             load_error,
         })
@@ -93,6 +96,19 @@ impl Project {
 
     pub fn live(&self) -> MutexGuard<'_, Live> {
         self.live.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Ends the looks and lessons that run when Twin is switched off.
+    pub fn switched_off(&self) -> Abort {
+        self.switch
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    pub fn switch_off(&self) {
+        let mut switch = self.switch.lock().unwrap_or_else(PoisonError::into_inner);
+        std::mem::take(&mut *switch).cancel();
     }
 
     pub fn secrets(&self) -> Vec<String> {

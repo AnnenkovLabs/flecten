@@ -29,6 +29,8 @@ export default {
   "Couldn't load voice input settings.": "无法加载语音输入设置。",
   "The service returned invalid text.": "服务返回的文本无效。",
   "Speech wasn't recognized. Try again.": "未能识别语音，请重试。",
+  "The microphone is silent. Check that it isn't muted in the system.":
+    "麦克风没有声音。请检查它是否已在系统中静音。",
   "Microphone access is blocked. Allow it in system settings.":
     "无法访问麦克风，请在系统设置中允许访问。",
   "Couldn't record speech.": "无法录制语音。",
@@ -82,8 +84,7 @@ export default {
   "Compact now": "立即压缩",
   "Message the agent": "给 AI 助手的消息",
   "Message the agent…": "给 AI 助手发消息…",
-  "Some files could not be read. Attach them using the paperclip.":
-    "无法读取拖入的文件，请改用“附加文件”按钮。",
+  "Already attached": "已附加",
   "Drop files to attach": "松开以添加文件",
   auto: "自动",
   "Force stop": "强制停止",

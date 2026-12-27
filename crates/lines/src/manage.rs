@@ -16,7 +16,8 @@ use serde_json::{Value, json};
 
 use crate::line::Line;
 use crate::lock;
-use crate::runtime::LinesRuntime;
+use crate::lost_tasks::at_work;
+use crate::runtime::{Broken, LinesRuntime};
 use crate::templates::{Creation, install};
 use crate::watches;
 
@@ -56,8 +57,18 @@ impl LinesRuntime {
             let paused = paused.is_some_and(|value| value["paused"] == true);
             home.all_paused.store(paused, Ordering::SeqCst);
             home.files.save(LINES_FILE, &json!(configs)).await?;
-            let lines = configs.into_iter().map(|config| Line::new(&home, config));
-            *lock(&home.lines) = lines.collect::<Result<_>>()?;
+            let (mut lines, mut broken) = (Vec::new(), Vec::new());
+            for (at, config) in configs.into_iter().enumerate() {
+                match Line::new(&home, config.clone()) {
+                    Ok(line) => lines.push(line),
+                    Err(error) => broken.push(Broken { at, config, error }),
+                }
+            }
+            if lines.is_empty() && !broken.is_empty() {
+                return Err(broken.remove(0).error);
+            }
+            *lock(&home.lines) = lines;
+            *lock(&home.broken) = broken;
             home.tell_changes();
             let learned = home.presence().learn();
             learned.await?;
@@ -75,10 +86,13 @@ impl LinesRuntime {
     /// Writes the settings of the lines; `told` lets every line hear of it.
     async fn save_lines(&self, told: bool) -> Result<()> {
         let lines = self.lines();
-        let rows: Vec<_> = lines
+        let mut rows: Vec<_> = lines
             .iter()
             .map(|line| lock(&line.book).line.clone())
             .collect();
+        for broken in lock(&self.broken).iter() {
+            rows.insert(broken.at.min(rows.len()), broken.config.clone());
+        }
         self.files.save(LINES_FILE, &json!(rows)).await?;
         if told {
             let changed = lines
@@ -96,7 +110,12 @@ impl LinesRuntime {
         let work = async move {
             let creation = Creation::parse(raw)?;
             let lines = home.lines();
-            let known: Vec<_> = lines.iter().map(|line| line.id.as_str()).collect();
+            let broken: Vec<_> = lock(&home.broken)
+                .iter()
+                .map(|b| b.config.id.clone())
+                .collect();
+            let known = lines.iter().map(|line| line.id.as_str());
+            let known: Vec<_> = known.chain(broken.iter().map(String::as_str)).collect();
             let id = identifier(&creation.line.name, &known, IDENTIFIER_MAX);
             let line = Line::new(&home, creation.config(id)?)?;
             line.init().await?;
@@ -158,10 +177,19 @@ impl LinesRuntime {
             }
             let line = home.find(&id)?;
             line.stop(true).await?;
-            let (root, tasks) = {
+            // A task that was stopped says so; what still counts as at work could not be reached.
+            let (root, tasks, running) = {
                 let book = lock(&line.book);
+                let running = book.tasks.iter().filter(|task| at_work(task));
+                let running: Vec<_> = running
+                    .map(|task| format!("{} ({})", task.title, task.project))
+                    .collect();
                 let tasks = book.tasks.iter().map(|task| task.session_id.clone());
-                (book.files.root().to_owned(), tasks.collect::<Vec<_>>())
+                (
+                    book.files.root().to_owned(),
+                    tasks.collect::<Vec<_>>(),
+                    running,
+                )
             };
             let session = &line.session_id;
             let options = &home.options;
@@ -180,10 +208,17 @@ impl LinesRuntime {
             files.settled().await;
             match tokio::fs::remove_dir_all(&root).await {
                 Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-                    Err(Error::file("delete", &root, error))
+                    return Err(Error::file("delete", &root, error));
                 }
-                _ => Ok(()),
+                _ => {}
             }
+            if running.is_empty() {
+                return Ok(());
+            }
+            Err(Error::invalid(format!(
+                "The line is removed, but these tasks could not be stopped and may still run: {}.",
+                running.join(", ")
+            )))
         };
         self.updates
             .run("lines.update", Box::pin(work), &Abort::new())

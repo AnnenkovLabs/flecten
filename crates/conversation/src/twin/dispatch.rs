@@ -12,13 +12,17 @@ use fl_proto_services::twin_activity::{TwinActivity, TwinActivityState};
 pub(super) fn is_passive(tool: &str) -> bool {
     matches!(
         tool,
-        "read" | "glob" | "grep" | "lsp" | "todo" | "memory" | "skill" | "web_search" | "web_fetch"
+        "read"
+            | "media_read"
+            | "glob"
+            | "grep"
+            | "lsp"
+            | "todo"
+            | "memory"
+            | "skill"
+            | "web_search"
+            | "web_fetch"
     )
-}
-
-/// Whether a tool steers the work or reports on it, but is not the work.
-pub(super) fn is_control(tool: &str) -> bool {
-    matches!(tool, "worker" | "done" | "criterion" | "ask_talker")
 }
 
 /// What Twin says as one message.

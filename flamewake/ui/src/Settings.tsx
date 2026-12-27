@@ -79,11 +79,15 @@ export function EarsRow() {
   const w = useWords();
   const c = useStore((s) => s.checks.ears);
   useEffect(() => { send({ type: "check", what: "ears" }); }, []);
-  const loading = c && !c.ok && c.progress > 0 && c.progress < 1;
+  // Only a running download reports less than the whole.
+  const loading = c && !c.ok && c.progress < 1;
   return (
     <Row title={w.settings.ears} lead={w.settings.earsLead} note={c && !c.ok && !loading && c.text ? c.text : undefined}>
       {!c ? <span className="state wait">{w.settings.allowing}</span> : c.ok ? <span className="state ok">{w.settings.earsOk}</span> : loading ? (
-        <span className="meter" style={{ ["--p" as string]: `${c.progress * 100}%` }} role="progressbar" aria-valuenow={Math.round(c.progress * 100)} aria-valuemin={0} aria-valuemax={100}><b>{Math.round(c.progress * 100)} %</b></span>
+        <>
+          <span className="meter" style={{ ["--p" as string]: `${c.progress * 100}%` }} role="progressbar" aria-valuenow={Math.round(c.progress * 100)} aria-valuemin={0} aria-valuemax={100}><b>{Math.round(c.progress * 100)} %</b></span>
+          <button type="button" className="textlink" onClick={() => send({ type: "cancel_download" })}>{w.earsCancel}</button>
+        </>
       ) : (
         <button type="button" className="btn" onClick={() => send({ type: "fix", what: "ears" })}>{w.earsDownload}</button>
       )}

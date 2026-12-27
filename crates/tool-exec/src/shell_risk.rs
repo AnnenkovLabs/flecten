@@ -59,6 +59,11 @@ async fn uncovered(
         return Ok(None);
     };
     let ignored = checkpoints.ignored(&inside).await?;
+    if let Some(path) = ignored.unsaved {
+        return Ok(Some(format!(
+            "\"{path}\" is too large for a snapshot; cannot be undone."
+        )));
+    }
     let limits = checkpoints.limits();
     Ok(ignored.over.then(|| {
         format!(

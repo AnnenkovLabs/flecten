@@ -14,8 +14,8 @@ use super::input::{AudioInput, parse_audio};
 use super::{MAX_TEXT, VoiceService};
 use crate::runner::lock;
 
-const MAX_API_BYTES: usize = 2 * 1024 * 1024;
-const MAX_LOCAL_BYTES: usize = 2_900_044;
+/// 90 seconds of 16 kHz mono PCM16 WAV, which the window sends to every engine.
+const MAX_BYTES: usize = 2_900_044;
 
 fn transcript(body: &str) -> Result<String> {
     let value = fl_base::json::parse(body)?;
@@ -71,14 +71,10 @@ impl VoiceService {
             .map(|destination| destination.engine)
             .or(voice.engine)
             .unwrap_or(VoiceEngine::Api);
-        let limit = match engine {
-            VoiceEngine::Api => MAX_API_BYTES,
-            VoiceEngine::Local => MAX_LOCAL_BYTES,
-        };
         let bytes = STANDARD
             .decode(&input.audio)
             .ok()
-            .filter(|bytes| bytes.len() <= limit)
+            .filter(|bytes| bytes.len() <= MAX_BYTES)
             .ok_or_else(|| Error::invalid("Recording exceeds 90 seconds or is corrupted."))?;
         let abort = Abort::any(&[abort, self.0.lifetime.clone()]);
         match engine {

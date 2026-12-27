@@ -9,6 +9,7 @@ use tokio::io::AsyncReadExt;
 use tokio::process::{Child, Command};
 use tokio::time::{Instant, sleep_until};
 
+use crate::foreign_git::{check_git_trust, untrusted_git_variables};
 use crate::{Abort, BoxFuture, Error, KeyedSerializer, Result, Turn, process, strings};
 
 /// The variables of a git process. It gets nothing else.
@@ -101,9 +102,30 @@ impl GitOutput {
     }
 }
 
-/// Runs git and collects its output. Fails only when the process cannot start; any exit code is a
-/// result. Dropping the future kills the process.
+/// Runs git and collects its output. Fails only when the process cannot start or the project is not
+/// trusted enough; any exit code is a result. Dropping the future kills the process.
 pub fn run_git<'a>(
+    binary: &'a OsStr,
+    args: &'a [&'a str],
+    cwd: &'a Path,
+    environment: &'a GitEnvironment,
+    call: GitCall,
+) -> BoxFuture<'a, Result<GitOutput>> {
+    // A git folder that the caller names is one of ours, with settings of ours.
+    if environment.contains_key("GIT_DIR") {
+        return start_git(binary, args, cwd, environment, call);
+    }
+    Box::pin(async move {
+        check_git_trust()?;
+        let mut environment = environment.clone();
+        environment.extend(untrusted_git_variables(&|name| {
+            environment.get(name).cloned()
+        }));
+        start_git(binary, args, cwd, &environment, call).await
+    })
+}
+
+pub(crate) fn start_git<'a>(
     binary: &'a OsStr,
     args: &'a [&'a str],
     cwd: &'a Path,

@@ -35,6 +35,7 @@ export default {
   "Image input": "Imagens na entrada",
   "PDF input": "Documentos PDF na entrada",
   "Audio input": "Áudio na entrada",
+  "Video input": "Vídeo na entrada",
   Verified: "verificado",
   "Select model {0}": ["Selecionar modelo ", 0],
   "Configure model {0}": ["Configurar modelo ", 0],

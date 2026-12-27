@@ -10,7 +10,7 @@ use fl_proto::reasoning_effort::ReasoningEffort;
 use serde_json::{Value, json};
 
 use super::refused::is_refused;
-use crate::compat::cache_control;
+use crate::compat::{cache_control, from_elsewhere};
 use crate::fields::{filled, has_type, list, text};
 use crate::input_media::{anthropic_media, user_parts};
 
@@ -37,9 +37,18 @@ impl Turn {
     }
 }
 
+/// An id another model gave can hold characters that this API refuses.
+fn call_id(id: &str) -> String {
+    let allowed = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '-';
+    id.replace(|c| !allowed(c), "_")
+}
+
 /// The blocks of the answer as the API sent them. Thinking without a signature, or that the API
 /// refused, cannot go back.
-fn native_blocks(message: &AssistantMessage) -> Option<Vec<Value>> {
+fn native_blocks(message: &AssistantMessage, server: &str) -> Option<Vec<Value>> {
+    if from_elsewhere(message, server) {
+        return None;
+    }
     let data = message.provider_data.as_ref()?.as_object()?;
     if text(data, "kind") != Some("anthropic") {
         return None;
@@ -65,7 +74,8 @@ fn assistant_blocks(message: &AssistantMessage) -> Vec<Value> {
             Value::Object(_) => call.args.clone(),
             _ => json!({}),
         };
-        json!({ "type": "tool_use", "id": call.id, "name": call.name, "input": input })
+        let id = call_id(&call.id);
+        json!({ "type": "tool_use", "id": id, "name": call.name, "input": input })
     });
     text.into_iter().chain(calls).collect()
 }
@@ -79,7 +89,7 @@ fn tool_result(message: &ToolMessage, references: &HashSet<&str>) -> (Value, Opt
         .filter(|name| references.contains(name.as_str()))
         .map(|name| json!({ "type": "tool_reference", "tool_name": name }))
         .collect();
-    let id = &message.tool_call_id;
+    let id = call_id(&message.tool_call_id);
     if !loaded.is_empty() {
         // Text cannot stand beside references, and an error result may hold text only; the note
         // says what went wrong.
@@ -148,6 +158,7 @@ pub(super) fn anthropic_messages(
     cache: Option<PromptCacheTtl>,
     updates: &HashMap<usize, ReasoningEffort>,
     references: &HashSet<&str>,
+    server: &str,
 ) -> Result<Vec<Value>> {
     let mut turns: Vec<Turn> = Vec::new();
     let mut notes: Vec<Value> = Vec::new();
@@ -165,7 +176,8 @@ pub(super) fn anthropic_messages(
                 push_user(&mut turns, blocks, user.ephemeral);
             }
             Message::Assistant(answer) => {
-                let blocks = native_blocks(answer).unwrap_or_else(|| assistant_blocks(answer));
+                let blocks =
+                    native_blocks(answer, server).unwrap_or_else(|| assistant_blocks(answer));
                 if !blocks.is_empty() {
                     turns.push(Turn::new("assistant", blocks));
                 }

@@ -170,7 +170,10 @@ class FlamewakeStore {
         this.open = false;
         break;
       default:
-        void this.send(page);
+        void this.send(page).then((taken) => {
+          // The page has already cleared its field: without this the words would be gone.
+          if (!taken && page.type === "say") this.#post({ type: "refused", text: page.text });
+        });
     }
   };
 

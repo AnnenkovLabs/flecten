@@ -98,4 +98,14 @@ export default {
   Table: "Table",
   Preview: "Preview",
   Code: "Code",
+  Compare: "Compare",
+  "On disk on the left, your text on the right.": "On disk on the left, your text on the right.",
+  "Keep my version": "Keep my version",
+  "Close comparison": "Close comparison",
+  "Unsaved changes restored: {0}": ["Unsaved changes restored: ", 0],
+  "Only the first part of this diff is shown.": "Only the first part of this diff is shown.",
+  "Not all changes are listed.": "Not all changes are listed.",
+  "Left unchanged:": "Left unchanged:",
+  "Mixed line endings. Saving will write them all as CRLF.":
+    "Mixed line endings. Saving will write them all as CRLF.",
 } as const;

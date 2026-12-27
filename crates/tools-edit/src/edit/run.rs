@@ -2,36 +2,30 @@
 
 use std::collections::BTreeMap;
 use std::io::ErrorKind;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
+use fl_base::Result;
 use fl_base::fs::write_atomic;
-use fl_base::{Result, paths::canonical_existing_path};
 use fl_events::ToolResult;
 use fl_ports::{PostWriteNotes, ReadState, ToolContext, WrittenFile};
 use fl_tool_util::{
     changed_by, decode_file_bytes, display_path, encode_file_text, format_diagnostic_delta,
-    mutation_path,
+    link_target, mutation_path,
 };
 use serde_json::json;
 
 use super::EditArgs;
-use super::plan::plan;
-use crate::support::{Kept, Original, failed, sections, succeeded};
+use super::plan::{Planned, plan};
+use crate::support::{Kept, Original, failed, knowledge, sections, succeeded};
 
-/// The file a path leads to, which a link must keep pointing at.
-pub(crate) fn link_target(path: &Path) -> PathBuf {
-    let link = std::fs::symlink_metadata(path).is_ok_and(|info| info.file_type().is_symlink());
-    link.then(|| canonical_existing_path(path).ok())
-        .flatten()
-        .unwrap_or_else(|| path.to_owned())
-}
-
-/// The path the change is written to, and the file as it is, if the model may change it.
+/// The path the change is written to, the file as it is and its new text, if the model may make this
+/// change. The old text is the proof that the model knows the place, wherever it saw it: a file it
+/// did not read, or that changed since, takes any edit whose whole old text is still there.
 async fn prepare(
     args: &EditArgs,
     context: &ToolContext,
-) -> std::result::Result<(PathBuf, PathBuf, Original), String> {
+) -> std::result::Result<(PathBuf, PathBuf, Original, Planned), String> {
     let name = &args.path;
     let path = mutation_path(
         &context.cwd,
@@ -57,34 +51,37 @@ async fn prepare(
         return Err(format!("{name} is not a regular file"));
     }
     let original = Original::read(&path).map_err(cannot)?;
-    match context
-        .reads
-        .verify(&path.to_string_lossy(), &original.text)
-    {
-        ReadState::Current => {}
-        ReadState::Unread => {
-            return Err(format!(
-                "Read {name} before editing it. The file must be read in this session."
-            ));
+    let known = knowledge(context, &path, name, &original).await?;
+    if let Some(refusal) = original.refusal(name) {
+        return Err(refusal);
+    }
+    let body = original.text.strip_prefix('\u{feff}');
+    let planned = plan(args, body.unwrap_or(&original.text));
+    let cause = match planned {
+        Ok(planned) if known == ReadState::Current || !planned.guessed => {
+            return Ok((path, target, original, planned));
         }
+        Ok(_) => "The edit names its place only roughly.".to_owned(),
+        Err(error) => error,
+    };
+    Err(match known {
+        ReadState::Current => cause,
+        ReadState::Unread => format!(
+            "{name} was not read in this session. Read it and edit its current text. {cause}"
+        ),
         ReadState::Changed => {
-            let display = display_path(&context.cwd, &path);
             let by = changed_by(
                 context.checkpoints.as_deref(),
                 Some(&context.session_id),
                 &path,
-                &display,
+                &display_path(&context.cwd, &path),
             )
             .await;
-            return Err(format!(
-                "{name} changed after it was read. Read it again before editing.{by}"
-            ));
+            format!(
+                "{name} changed after it was read.{by} Read it again and edit its current text. {cause}"
+            )
         }
-    }
-    match original.refusal(name) {
-        Some(refusal) => Err(refusal),
-        None => Ok((path, target, original)),
-    }
+    })
 }
 
 pub(super) async fn run(
@@ -92,7 +89,7 @@ pub(super) async fn run(
     context: ToolContext,
     notes: Arc<dyn PostWriteNotes>,
 ) -> Result<ToolResult> {
-    let (path, target, original) = match prepare(&args, &context).await {
+    let (path, target, original, planned) = match prepare(&args, &context).await {
         Ok(ready) => ready,
         Err(error) => return Ok(failed(error)),
     };
@@ -101,10 +98,6 @@ pub(super) async fn run(
         .text
         .strip_prefix('\u{feff}')
         .unwrap_or(&original.text);
-    let planned = match plan(&args, body) {
-        Ok(planned) => planned,
-        Err(error) => return Ok(failed(error)),
-    };
     if planned.body == body {
         return Ok(failed("The edit leaves the file unchanged"));
     }
@@ -123,12 +116,14 @@ pub(super) async fn run(
         }
         None => BTreeMap::new(),
     };
+    // A checkpoint keeps the file itself: it follows no link.
+    let file = display_path(&context.cwd, &target);
     let mut kept = Kept::capture(
         &context,
         "edit",
         format!("edit {display}"),
-        vec![display.clone()],
-        BTreeMap::from([(display.clone(), Some(original.image()))]),
+        vec![file.clone()],
+        BTreeMap::from([(file, Some(original.image()))]),
     )
     .await;
 
@@ -141,7 +136,9 @@ pub(super) async fn run(
         let cause = cause.unwrap_or_else(|| error.to_string());
         return Ok(failed(format!("Cannot write {}: {cause}", args.path)));
     }
-    context.reads.record(&path.to_string_lossy(), &recorded);
+    context
+        .reads
+        .record_change(&path.to_string_lossy(), &original.text, &recorded);
     kept.finish(&context).await;
 
     // The file is written: a failing check must not report the edit as failed.

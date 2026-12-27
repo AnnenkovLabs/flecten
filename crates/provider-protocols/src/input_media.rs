@@ -32,7 +32,7 @@ fn is_audio(part: &ImagePart) -> bool {
     part.media_type.starts_with("audio/")
 }
 
-fn data_url(part: &ImagePart) -> String {
+pub(crate) fn data_url(part: &ImagePart) -> String {
     format!("data:{};base64,{}", part.media_type, part.data)
 }
 
@@ -64,8 +64,14 @@ pub(crate) fn chat_media(part: &ImagePart) -> Result<Value> {
 
 pub(crate) fn responses_media(part: &ImagePart) -> Result<Value> {
     if is_audio(part) {
+        if matches!(
+            part.media_type.as_str(),
+            "audio/wav" | "audio/mpeg" | "audio/mp4" | "audio/webm" | "audio/ogg"
+        ) {
+            return Ok(json!({"type":"input_audio","audio_url":data_url(part)}));
+        }
         return Err(refused(
-            "This Responses connection does not accept audio input. Select a Chat Completions or Gemini audio model.",
+            "This connection accepts WAV, MP3, M4A, WebM or OGG audio.",
         ));
     }
     if part.media_type == PDF {

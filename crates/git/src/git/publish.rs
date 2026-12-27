@@ -44,7 +44,6 @@ impl Publish {
         let input = Push {
             cwd: &cwd,
             branch: current,
-            base: base.as_deref(),
             tracking,
             subject: outcome
                 .commit

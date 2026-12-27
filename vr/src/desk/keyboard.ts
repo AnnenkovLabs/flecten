@@ -21,6 +21,8 @@ export interface Keyboard {
   object: Group;
   open(language?: BoardLanguage): void;
   close(): void;
+  /** Puts back a sentence that did not reach the agent, after anything already typed. */
+  restore(text: string): void;
   /** The same keys for a question of the board: Enter gives `done` the text, closing gives it nothing. */
   ask(title: string, initial: string, done: (text: string | undefined) => void): void;
   /** A spoken sentence answers the open question; false when nothing was asked. */
@@ -234,6 +236,15 @@ export function createKeyboard(touch: Touch, host: KeyboardHost): Keyboard {
       return true;
     },
     close,
+    restore(text) {
+      if (question) {
+        question.draft = question.draft ? `${question.draft} ${text}` : text;
+        return;
+      }
+      editor.insert(editor.text ? ` ${text}` : text);
+      top.fit();
+      line.redraw();
+    },
     get shown() {
       return open;
     },

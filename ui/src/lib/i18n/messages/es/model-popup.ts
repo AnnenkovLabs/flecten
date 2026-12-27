@@ -5,28 +5,18 @@ export default {
   Switch: "Cambiar",
   "Keep {0}": ["Mantener ", 0, ""],
   "Compacting. Switch again when it finishes.": "Compactando. Vuelve a cambiar cuando termine.",
-  "The new model will read the whole chat again: about {0} tokens.": [
-    "El nuevo modelo volverá a leer todo el chat: unos ",
-    0,
-    " tokens.",
-  ],
-  "The new model will read the whole chat again: about {0} tokens, about {1}.": [
-    "El nuevo modelo volverá a leer todo el chat: unos ",
-    0,
-    " tokens, unos ",
-    1,
-    ".",
-  ],
-  "The whole chat will be read again: about {0} tokens.": [
-    "Se volverá a leer todo el chat: unos ",
-    0,
-    " tokens.",
-  ],
-  "The whole chat will be read again: about {0} tokens, about {1}.": [
-    "Se volverá a leer todo el chat: unos ",
-    0,
-    " tokens, unos ",
-    1,
-    ".",
-  ],
+  "The cache will be reset, so your next message will cost more: the whole chat, about {0} tokens, is charged at full price.":
+    [
+      "La caché se reiniciará y tu próximo mensaje costará más: todo el chat, unos ",
+      0,
+      " tokens, se cobra de nuevo a precio completo.",
+    ],
+  "The cache will be reset, so your next message will cost more: the whole chat, about {0} tokens, is charged at full price, about {1}.":
+    [
+      "La caché se reiniciará y tu próximo mensaje costará más: todo el chat, unos ",
+      0,
+      " tokens, se cobra de nuevo a precio completo, unos ",
+      1,
+      ".",
+    ],
 };

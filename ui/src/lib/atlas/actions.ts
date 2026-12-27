@@ -191,6 +191,24 @@ export async function subpage(atlas: AtlasStore, name: string) {
   }
 }
 
+/** A picture pasted or dropped into `doc`: kept beside the page, returned as its address. */
+export async function addImage(atlas: AtlasStore, doc: DocumentBuffer, file: File) {
+  try {
+    // A draft has no folder for the picture until it has a file.
+    if (!(await doc.flush(true))) return;
+    const data = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(file);
+    });
+    const { space, path } = doc.location;
+    return (await api("atlas.image.add", { space, path, name: file.name, data })).name;
+  } catch (error) {
+    atlas.fail(error);
+  }
+}
+
 export async function createBoard(atlas: AtlasStore, name: string, space = atlas.space) {
   try {
     const used = paths(atlas, space);

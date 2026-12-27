@@ -15,6 +15,21 @@ fn clip(text: &str) -> String {
     }
 }
 
+/// Whether a tool steers the work or reports on it, but is not the work.
+pub fn is_control_tool(tool: &str) -> bool {
+    matches!(tool, "worker" | "done" | "criterion" | "ask_talker")
+}
+
+/// `describe_step` of a finished call: a failed one changed nothing.
+pub fn finished_step(name: &str, args: &Value, is_ok: bool) -> String {
+    let step = describe_step(name, args);
+    if is_ok {
+        step
+    } else {
+        format!("{step} (failed)")
+    }
+}
+
 /// One step in one line of plain text: the tool and the arguments that show what changed.
 pub fn describe_step(name: &str, args: &Value) -> String {
     let parsed;
@@ -54,13 +69,18 @@ fn kind(value: &Value) -> &str {
     value["type"].as_str().unwrap_or_default()
 }
 
-/// A finished call of this product, alone or inside a worker's event.
-fn finished_call(event: &Value) -> Option<&Value> {
+/// The step of a finished call of this product, alone or inside a worker's event.
+fn own_step(event: &Value) -> Option<String> {
     let event = match kind(event) {
         "worker.event" => &event["event"],
         _ => event,
     };
-    (kind(event) == "tool.finished").then(|| &event["call"])
+    let call = &event["call"];
+    let name = call["name"].as_str()?;
+    (kind(event) == "tool.finished" && !is_control_tool(name)).then(|| {
+        let is_ok = event["result"]["ok"].as_bool() != Some(false);
+        finished_step(name, &call["args"], is_ok)
+    })
 }
 
 fn step(call: &Value, args: &str) -> Option<String> {
@@ -70,10 +90,7 @@ fn step(call: &Value, args: &str) -> Option<String> {
 /// Tool calls in one stored record, in the producer's own format. Results are not read.
 pub fn recorded_steps(id: TwinSourceId, value: &Value) -> Vec<String> {
     match id {
-        TwinSourceId::Flecten => finished_call(&value["event"])
-            .and_then(|call| step(call, "args"))
-            .into_iter()
-            .collect(),
+        TwinSourceId::Flecten => own_step(&value["event"]).into_iter().collect(),
         TwinSourceId::Codex => {
             let payload = &value["payload"];
             if kind(value) != "response_item"

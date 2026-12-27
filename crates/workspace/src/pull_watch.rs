@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use fl_base::redact::redact;
 use fl_base::task::TaskScope;
-use fl_base::time::{iso, now_ms};
+use fl_base::time::{iso, now_ms, parse_iso};
 use fl_base::{Abort, BoxFuture, Error, Result, prompt};
 use fl_events::command::{Command, RunCommand};
 use fl_events::{Event, EventKind, RoutedCommand, RunStopReason};
@@ -29,7 +29,9 @@ const IDLE: i64 = 120_000;
 const UNWATCHED: i64 = 300_000;
 const MAX_BACKOFF: i64 = 900_000;
 const MAX_READS: usize = 4;
-const MAX_COMMENT_ROUNDS: u32 = 10;
+const MAX_ROUNDS: u32 = 10;
+/// A chat that slept this long is not in a circle of its own pushes.
+const ROUND_BREAK: i64 = 24 * 60 * 60 * 1000;
 
 /// Whether a chat works or waits for the person.
 pub type Busy = Arc<dyn Fn(String) -> BoxFuture<'static, Result<bool>> + Send + Sync>;

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { t } from "../i18n.svelte";
 import type { AgentCommand, AgentEvent } from "../types";
 import { openWorkspace, session, type Workspace } from "./api";
 import { remote } from "./state.svelte";
@@ -9,6 +10,16 @@ const frameSchema = z.object({
 });
 const helloSchema = z.object({ epoch: z.string(), cursor: z.number(), resumed: z.boolean() });
 type Phase = typeof remote.phase;
+/** The daemon closes a socket that sends more. */
+const MAX_COMMAND_BYTES = 4 * 1024 * 1024;
+type Command =
+  AgentCommand | { type: "status"; forRestart: true; syncSessions: true; requestId: string };
+interface Waiting {
+  id: string | undefined;
+  line: string;
+  /** Once true, the daemon may already have it, so it goes out marked as a repeat. */
+  written: boolean;
+}
 
 function delay(failures: number) {
   return (0.5 + Math.random() / 2) * Math.min(30000, 1000 * 2 ** failures);
@@ -32,7 +43,20 @@ export function connect(
     workspace.state === "starting"
       ? `${remote.session?.daemon.epoch}-${workspace.bootCursor}`
       : null;
-  const queue: string[] = [];
+  /** Commands without a reply yet, in the order sent. */
+  let waiting: Waiting[] = [];
+  function write(entry: Waiting) {
+    socket?.send(`{"command":${entry.line}${entry.written ? ',"again":true' : ""}}`);
+    entry.written = true;
+    // Nothing answers a command without an id.
+    if (!entry.id) waiting.splice(waiting.indexOf(entry), 1);
+  }
+  /** Answers what can no longer arrive, so its caller gives the text back. */
+  function fail(entries: Waiting[]) {
+    const error = t("Connection error");
+    for (const { id } of entries)
+      if (id) emit({ type: "response", requestId: id, ok: false, error });
+  }
   function visibility() {
     if (socket?.readyState === WebSocket.OPEN)
       socket.send(JSON.stringify({ remote: { visible: !document.hidden } }));
@@ -74,11 +98,13 @@ export function connect(
       if (current === generation && remote.session) schedule();
     }
   }
+  function renew() {
+    failures = 0;
+    replace();
+  }
   function wake() {
-    if (!ready || Date.now() - last >= 45000) {
-      failures = 0;
-      replace();
-    } else watch();
+    if (!ready || Date.now() - last >= 45000) renew();
+    else watch();
   }
   function changed() {
     visibility();
@@ -125,7 +151,9 @@ export function connect(
         failures = 0;
         report("live");
         if (gap) {
-          queue.length = 0;
+          // The daemon that knew these is gone or has forgotten them: a repeat could run one twice.
+          // Before the exit, which makes a view forget the message it is about to give back.
+          fail(waiting.splice(0));
           emit({
             type: "agent.exit",
             code: null,
@@ -134,7 +162,7 @@ export function connect(
           });
           return;
         }
-        for (const line of queue.splice(0)) ws.send(line);
+        for (const entry of [...waiting]) write(entry);
         return;
       }
       if (message.type === "stream.error") {
@@ -142,23 +170,32 @@ export function connect(
         return;
       }
       if (cursor !== undefined) after = `${epoch}-${cursor}`;
+      if (message.type === "response")
+        waiting = waiting.filter((entry) => entry.id !== message.requestId);
       report("live");
       emit(message as AgentEvent);
     };
   }
   document.addEventListener("visibilitychange", changed);
-  window.addEventListener("online", wake);
+  // A network that came back may have left the old socket dead without a close frame.
+  window.addEventListener("online", renew);
   window.addEventListener("pageshow", wake);
   open();
   return {
-    send(
-      command:
-        | AgentCommand
-        | { type: "status"; forRestart: true; syncSessions: true; requestId: string },
-    ) {
-      const line = JSON.stringify({ command });
-      if (ready && socket?.readyState === WebSocket.OPEN) socket.send(line);
-      else queue.push(line);
+    send(command: Command) {
+      const id = "requestId" in command ? command.requestId : undefined;
+      const entry = { id, line: JSON.stringify(command), written: false };
+      if (new Blob([entry.line]).size > MAX_COMMAND_BYTES - 32) {
+        // Later, because a caller that is still sending cannot take its answer yet.
+        queueMicrotask(() => fail([entry]));
+        return;
+      }
+      waiting.push(entry);
+      if (ready && socket?.readyState === WebSocket.OPEN) write(entry);
+    },
+    /** Its caller gave up, so it must not arrive after all. */
+    forget(requestId: string) {
+      waiting = waiting.filter((entry) => entry.id !== requestId);
     },
     close() {
       closed = true;
@@ -166,10 +203,11 @@ export function connect(
       clearTimeout(retry);
       clearTimeout(watchdog);
       document.removeEventListener("visibilitychange", changed);
-      window.removeEventListener("online", wake);
+      window.removeEventListener("online", renew);
       window.removeEventListener("pageshow", wake);
       socket?.close(1000);
       socket = undefined;
+      fail(waiting.splice(0));
     },
   };
 }

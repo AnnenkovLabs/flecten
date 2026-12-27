@@ -92,4 +92,13 @@ export default {
   Table: "表格",
   Preview: "预览",
   Code: "代码",
+  Compare: "比较",
+  "On disk on the left, your text on the right.": "左侧为磁盘上的版本，右侧为你的文本。",
+  "Keep my version": "保留我的版本",
+  "Close comparison": "关闭比较",
+  "Unsaved changes restored: {0}": ["已恢复未保存的更改：", 0],
+  "Only the first part of this diff is shown.": "仅显示此差异的开头部分。",
+  "Not all changes are listed.": "未列出全部更改。",
+  "Left unchanged:": "保持不变：",
+  "Mixed line endings. Saving will write them all as CRLF.": "换行符混用。保存时将全部写为 CRLF。",
 } as const;

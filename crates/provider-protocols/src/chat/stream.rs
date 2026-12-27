@@ -16,8 +16,9 @@ use super::calls::{KnownTools, PendingCalls};
 use super::chunk::{Choice, Chunk, Delta};
 use super::details::{details_text, merge_details};
 use super::receipt::{Receipt, label, sanitized};
+use super::think::ThinkTags;
 use crate::adapter::Call;
-use crate::compat::is_open_router;
+use crate::compat::{is_open_router, model_compat};
 use crate::fields::JsonObject;
 
 const TERMINAL: &str = "[DONE]";
@@ -55,6 +56,10 @@ struct Answer<'a> {
     usage: Option<Usage>,
     /// The model wrote something a person can see.
     is_visible: bool,
+    think: ThinkTags,
+    /// The first thing that was passed over as unknown. It names the fault of an answer that
+    /// stays empty, such as one of another protocol.
+    skipped: Option<&'static str>,
 }
 
 /// Emits the events of an answer. An error follows a receipt that says how far the answer came.
@@ -69,6 +74,12 @@ pub(super) async fn read(call: &Call, response: HttpResponse, started: i64) -> R
         finish: None,
         usage: None,
         is_visible: false,
+        skipped: None,
+        think: ThinkTags::new(
+            model_compat(call.runtime.model_config(&call.request.model), |compat| {
+                compat.think_tags
+            }) == Some(true),
+        ),
     };
     let ended = match answer.follow(response).await {
         Ok(()) => answer.finish(),
@@ -126,6 +137,10 @@ impl Answer<'_> {
             };
             self.chunk(fields, chunk)?;
         }
+        // Some compatible servers close the connection after the reason without the last mark.
+        if self.finish.is_some() {
+            return Ok(());
+        }
         Err(stream_incomplete(TERMINAL))
     }
 
@@ -137,6 +152,11 @@ impl Answer<'_> {
     fn unsupported(&mut self, outcome: &str) -> Error {
         self.receipt.evidence.unsupported_frames += 1;
         self.receipt.fail(outcome)
+    }
+
+    fn skip(&mut self, outcome: &'static str) {
+        self.receipt.evidence.unsupported_frames += 1;
+        self.skipped.get_or_insert(outcome);
     }
 
     fn reported(&self, error: &Value) -> Error {
@@ -158,11 +178,11 @@ impl Answer<'_> {
         let is_known = chunk.usage.is_some() || chunk.choices.is_some();
         let choice = chunk.choices.and_then(|choices| choices.into_iter().next());
         let Some(choice) = choice else {
-            return if is_known {
-                Ok(())
-            } else {
-                Err(self.unsupported("unsupported_chunk"))
-            };
+            if !is_known {
+                // Servers send notes of their own, such as a cost, between the pieces.
+                self.skip("unsupported_chunk");
+            }
+            return Ok(());
         };
         self.choice(&raw["choices"][0], choice)
     }
@@ -192,8 +212,11 @@ impl Answer<'_> {
             old_call.is_some_and(|call| call.filled_name().or(call.filled_arguments()).is_some());
         let has_known = KNOWN_DELTAS.iter().any(|key| raw.contains_key(*key));
         let has_unknown = raw.keys().any(|key| key != "function_call");
-        if has_old_call || (has_unknown && !has_known) {
+        if has_old_call {
             return Err(self.unsupported("unsupported_delta"));
+        }
+        if has_unknown && !has_known {
+            self.skip("unsupported_delta");
         }
         if delta.refusal.is_some_and(|refusal| !refusal.is_empty()) {
             return Err(self.receipt.fail("refusal"));
@@ -210,19 +233,14 @@ impl Answer<'_> {
         .flatten()
         .find(|text| !text.is_empty())
         .unwrap_or_else(|| details_text(&pieces));
-        if !reasoning.is_empty() {
-            self.receipt.evidence.reasoning_bytes += reasoning.len() as u64;
-            self.call.reasoning(&reasoning);
-        }
-        let text = delta
+        self.reasoning(&reasoning);
+        let content = delta
             .content
             .map(|content| content.into_text())
             .unwrap_or_default();
-        if !text.is_empty() {
-            self.is_visible |= !trim(&text).is_empty();
-            self.receipt.evidence.text_bytes += text.len() as u64;
-            self.call.text(&text);
-        }
+        let (thought, text) = self.think.split(content);
+        self.reasoning(&thought);
+        self.text(&text);
         for piece in delta.tool_calls.into_iter().flatten() {
             let slot = self
                 .calls
@@ -232,8 +250,26 @@ impl Answer<'_> {
         Ok(())
     }
 
+    fn reasoning(&mut self, reasoning: &str) {
+        if !reasoning.is_empty() {
+            self.receipt.evidence.reasoning_bytes += reasoning.len() as u64;
+            self.call.reasoning(reasoning);
+        }
+    }
+
+    fn text(&mut self, text: &str) {
+        if !text.is_empty() {
+            self.is_visible |= !trim(text).is_empty();
+            self.receipt.evidence.text_bytes += text.len() as u64;
+            self.call.text(text);
+        }
+    }
+
     /// The calls and the details to send back, and how the answer ended.
     fn finish(&mut self) -> Result<StopReason> {
+        let (thought, text) = self.think.rest();
+        self.reasoning(&thought);
+        self.text(&text);
         let has_calls = !self.calls.is_empty();
         // Compatible providers may leave the finish reason out even with an explicit [DONE].
         let finish = self.finish.as_deref().unwrap_or("stop");
@@ -259,7 +295,7 @@ impl Answer<'_> {
                 StopReason::End => Some("empty_completion"),
             };
             if let Some(outcome) = outcome {
-                return Err(self.receipt.fail(outcome));
+                return Err(self.receipt.fail(self.skipped.unwrap_or(outcome)));
             }
         }
         for event in calls {

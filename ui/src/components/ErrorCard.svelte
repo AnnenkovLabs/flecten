@@ -12,6 +12,7 @@
 
   const card = $derived(classifyErrorCard(item));
   const side = useChat();
+  const retry = $derived(item.returned ? undefined : onRepeat);
 
   function openProviders(): void {
     void settings.openPanel("providers");
@@ -38,8 +39,8 @@
           <button class="error-action is-primary" type="button" onclick={openProviders}>
             <Icon name="settings" size={14} /> {t("Open Providers")}
           </button>
-          {#if onRepeat}
-            <button class="error-action" type="button" onclick={() => onRepeat()}>
+          {#if retry}
+            <button class="error-action" type="button" onclick={() => retry()}>
               <Icon name="refresh" size={14} /> {t("Retry")}
             </button>
           {/if}
@@ -56,8 +57,8 @@
           <button class="error-action" type="button" onclick={() => continueTask(side?.id)}>
             <Icon name="chevron-right" size={14} /> {t("Continue")}
           </button>
-        {:else if onRepeat}
-          <button class="error-action" type="button" onclick={() => onRepeat()}>
+        {:else if retry}
+          <button class="error-action" type="button" onclick={() => retry()}>
             <Icon name="refresh" size={14} /> {t("Retry")}
           </button>
         {/if}
@@ -114,7 +115,7 @@
     align-items: center;
     padding: 2px 7px;
     border-radius: 999px;
-    background: rgba(240, 239, 237, 0.06);
+    background: color-mix(in srgb, var(--text) 6%, transparent);
     color: var(--muted);
     font-size: 11px;
     line-height: 1.3;

@@ -4,6 +4,7 @@ use fl_agent_context::{
     CompactionCause, CompactionRequest, compact_context_if_needed, deep_keep_tokens,
     effective_working_set_limit,
 };
+use fl_base::hash::stable_id;
 use fl_base::testing::temp_dir;
 use fl_events::ImagePart;
 use fl_ports::ShownRange;
@@ -19,6 +20,7 @@ pub fn picture(name: &str, path: Option<&str>) -> ImagePart {
         path: path.map(str::to_owned),
         data: "AAAA".into(),
         name: Some(name.to_owned()),
+        at_seconds: None,
         estimated_tokens: None,
     }
 }
@@ -67,7 +69,8 @@ async fn a_new_result_gets_its_share_and_older_ones_stay() {
     let cut = chat.text(5);
     assert!(cut.len() < fresh.len() * 2 / 3, "{}", cut.len());
     assert!(cut.contains("Tool result excerpt"));
-    let log = folder.join("logs").join("new.log");
+    let name = format!("new-{}.log", stable_id(&fresh, 8));
+    let log = folder.join("logs").join(name);
     assert!(cut.ends_with(&format!("[full output: {}]", log.display())));
     let saved = std::fs::read_to_string(log).unwrap();
     assert!(saved.contains("line 007499 abc") && saved.ends_with(" end"));
@@ -92,9 +95,10 @@ async fn a_quoted_pointer_does_not_count_as_saved_text() {
     compact_context_if_needed(&chat.history, &chat.options)
         .await
         .unwrap();
-    let saved = std::fs::read_to_string(folder.join("logs/c.log")).unwrap();
-    assert_eq!(saved, text);
-    assert!(chat.text(2).ends_with("c.log]"));
+    let name = format!("c-{}.log", stable_id(&text, 8));
+    let log = folder.join("logs").join(name);
+    assert_eq!(std::fs::read_to_string(&log).unwrap(), text);
+    assert!(chat.text(2).ends_with(&format!("{}]", log.display())));
 }
 
 #[tokio::test]
@@ -113,7 +117,8 @@ async fn older_results_become_previews_before_anything_is_summarized() {
     let first = chat.text(2);
     let start = "[microcompacted: earlier read output trimmed to save context]\nline 000000 abc";
     assert!(first.starts_with(start), "{first}");
-    let log = folder.join("logs").join("c0.log");
+    let name = format!("c0-{}.log", stable_id(messages[2].content(), 8));
+    let log = folder.join("logs").join(name);
     assert!(first.ends_with(&format!("\n...\n[full output: {}]", log.display())));
     assert_eq!(std::fs::read_to_string(log).unwrap(), messages[2].content());
     // The six newest results stay as they were.

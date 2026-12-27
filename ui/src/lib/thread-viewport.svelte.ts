@@ -166,7 +166,7 @@ export class ThreadViewport {
       }
     }
     if (this.#follow()) {
-      this.#adjust(scroller, scroller.scrollHeight);
+      this.#onResize();
       if (changed) this.#schedule();
       return;
     }

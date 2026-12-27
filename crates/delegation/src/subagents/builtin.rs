@@ -45,7 +45,7 @@ pub fn builtin_subagent_specs() -> Vec<SubagentSpec> {
         "Read-only investigation of questions, sources and existing work, including code.",
         prompt!("subagents/explore.md", trim),
         &[
-            &["read", "grep", "glob", "lsp", "web_fetch"][..],
+            &["read", "media_read", "grep", "glob", "lsp", "web_fetch"][..],
             &READING_BROWSER,
         ]
         .concat(),
@@ -65,6 +65,7 @@ pub fn builtin_subagent_specs() -> Vec<SubagentSpec> {
         prompt!("subagents/implement.md", trim),
         &[
             "read",
+            "media_read",
             "grep",
             "glob",
             "lsp",
@@ -89,7 +90,7 @@ pub fn builtin_subagent_specs() -> Vec<SubagentSpec> {
         "Review",
         "Read-only review of a result, artifact or change against its requirements and evidence.",
         prompt!("subagents/review.md", trim),
-        &["read", "grep", "glob", "lsp"],
+        &["read", "media_read", "grep", "glob", "lsp"],
         &[(Read, Allow), (Shell, Deny), (Write, Deny)],
         schema!("model/subagent-result.review.json"),
     );

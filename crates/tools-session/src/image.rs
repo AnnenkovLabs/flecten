@@ -10,7 +10,7 @@ use bytes::Bytes;
 use fl_base::redact::Redactor;
 use fl_base::{BoxFuture, Result, utf16};
 use fl_config::HarnessConfig;
-use fl_events::attachment::{AttachmentReference, MAX_ATTACHMENT_BYTES};
+use fl_events::attachment::{AttachmentReference, max_attachment_bytes};
 use fl_events::media::image_dimensions;
 use fl_events::{ImagePart, ToolResult};
 use fl_images::{
@@ -251,14 +251,14 @@ async fn keep(
     resize: &ResizeImage,
 ) -> Option<AttachmentReference> {
     let save = context.save_media.as_ref()?;
-    let (data, media_type) = if image.bytes.len() as u64 <= MAX_ATTACHMENT_BYTES {
+    let (data, media_type) = if image.bytes.len() as u64 <= max_attachment_bytes("image/jpeg") {
         (image.bytes.to_vec(), image.media_type)
     } else {
         shrink(
             &image.bytes,
             image.media_type,
             COPY_EDGE,
-            MAX_ATTACHMENT_BYTES as usize,
+            max_attachment_bytes("image/jpeg") as usize,
             resize,
         )?
     };

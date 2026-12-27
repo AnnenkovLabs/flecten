@@ -143,6 +143,14 @@ export function interruptedToast(interruptedCount: number, resumedCount: number)
   toast.error(t("Interrupted tasks: {0}. Open a task and click Continue", [interruptedCount]));
 }
 
+/** A run sent from this window that the core has not confirmed yet. */
+export interface LocalStart {
+  clientId: string;
+  messageId?: string;
+  /** Returns the message to the composer when the run is refused. */
+  giveBack?: (() => void) | undefined;
+}
+
 export function threadError(text: string, code: string): Extract<ThreadItem, { kind: "error" }> {
   return { kind: "error", id: nextId("err"), text, code, at: nowIso() };
 }

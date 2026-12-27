@@ -58,7 +58,9 @@
       const accent = ACCENT[name];
       return accent ? `${accent}:${value};${name}:var(--text-2)` : `${name}:${value}`;
     });
-    return `:root{${entries.join(";")}}${ACCENT_ROLES_CSS}`;
+    // The frame has the scheme of the palette inside and out, or Chromium paints it opaque.
+    const scheme = style?.colorScheme || "dark";
+    return `:root{color-scheme:${scheme};${entries.join(";")}}${ACCENT_ROLES_CSS}`;
   }
 
   let config: Promise<string> | null = null;
@@ -233,6 +235,10 @@
           });
         return;
       }
+      if (message.kind === "touched") {
+        element.dispatchEvent(new CustomEvent("flecten:card-touched", { bubbles: true }));
+        return;
+      }
       if (message.kind === "content") {
         streaming = true;
         return;
@@ -353,7 +359,6 @@
     width: 100%;
     border: 0;
     background: transparent;
-    color-scheme: dark;
     opacity: 0;
     pointer-events: none;
     transition: opacity 200ms var(--ease);

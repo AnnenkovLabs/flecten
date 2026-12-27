@@ -12,6 +12,7 @@ export default {
   Rose: "Троянда",
   Cyan: "Бірюза",
   Monochrome: "Монохром",
+  Dark: "Темна",
   Daylight: "Світла",
   Accent: "Акцент",
   "Primary buttons, focus rings, and active indicators.":

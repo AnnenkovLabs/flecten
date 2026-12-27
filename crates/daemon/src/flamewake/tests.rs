@@ -7,13 +7,17 @@ use fl_base::BoxFuture;
 use fl_base::paths::add_project;
 use fl_base::testing::temp_dir;
 use fl_daemon_core::{
-    DEFAULT_RING_LIMITS, RegistryOptions, Retention, RuntimeHandlers, RuntimeProcess,
+    DEFAULT_RING_LIMITS, Observe, RegistryOptions, Retention, RuntimeHandlers, RuntimeProcess,
     WorkspaceRegistry,
 };
+#[cfg(unix)]
+use fl_ports::CommandInput;
 use fl_proto_services::flamewake::FlamewakeDaemonAsk;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
+#[cfg(unix)]
+use super::engine::{Flamewake, FlamewakeOptions};
 use super::pass::Pass;
 use crate::lines::LinesObserver;
 
@@ -54,15 +58,8 @@ impl RuntimeProcess for Fake {
     }
 }
 
-#[tokio::test]
-async fn a_passed_task_is_accepted_and_then_told() {
-    let folder = temp_dir();
-    let project = folder.join("project");
-    std::fs::create_dir(&project).expect("a folder");
-    add_project(&folder, &project).expect("a project");
-    let pass: Arc<OnceLock<Weak<Pass>>> = Arc::default();
-    let observed = Arc::clone(&pass);
-    let registry = Arc::new(WorkspaceRegistry::new(RegistryOptions {
+fn registry(observe: Observe) -> Arc<WorkspaceRegistry> {
+    Arc::new(WorkspaceRegistry::new(RegistryOptions {
         home: None,
         server: None,
         computers: None,
@@ -73,14 +70,25 @@ async fn a_passed_task_is_accepted_and_then_told() {
             Ok(Arc::new(Fake(handlers)))
         }),
         daemon: None,
-        observe: Some(Arc::new(move |workspace, message| {
-            if let Some(pass) = observed.get().and_then(Weak::upgrade) {
-                pass.observe(workspace, message);
-            }
-        })),
+        observe: Some(observe),
         log: Arc::new(|_| {}),
         grace: Duration::from_secs(1),
         ring: DEFAULT_RING_LIMITS,
+    }))
+}
+
+#[tokio::test]
+async fn a_passed_task_is_accepted_and_then_told() {
+    let folder = temp_dir();
+    let project = folder.join("project");
+    std::fs::create_dir(&project).expect("a folder");
+    add_project(&folder, &project).expect("a project");
+    let pass: Arc<OnceLock<Weak<Pass>>> = Arc::default();
+    let observed = Arc::clone(&pass);
+    let registry = registry(Arc::new(move |workspace, message| {
+        if let Some(pass) = observed.get().and_then(Weak::upgrade) {
+            pass.observe(workspace, message);
+        }
     }));
     let (sent, mut asks) = mpsc::unbounded_channel();
     let send = Arc::new(move |ask: FlamewakeDaemonAsk| {
@@ -154,4 +162,64 @@ async fn a_passed_task_is_accepted_and_then_told() {
     }
     runs.stop();
     registry.close_all(false).await;
+}
+
+/// An engine that has no model until somebody changes a setting.
+#[cfg(unix)]
+const ENGINE: &str = r#"#!/bin/sh
+hello() {
+  echo '{"type":"hello","system":"linux","version":"1","mics":[],"needs":["key"],"settings":{"key":'"$1"',"model":null,"lang":"en","usd_per_hour":2,"private":[],"terms":[],"talk_key":"F9","mic":null,"calm":false,"met":false}}'
+}
+while read -r line; do
+  case "$line" in
+    *'"ready"'*) hello false ;;
+    *'"calm"'*) hello true ;;
+    *'"quit"'*) exit 0 ;;
+  esac
+done
+"#;
+
+#[cfg(unix)]
+#[tokio::test]
+async fn it_starts_with_flecten_only_after_it_got_a_model() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let folder = temp_dir();
+    let binary = folder.join("engine");
+    std::fs::write(&binary, ENGINE).expect("an engine");
+    std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o700)).expect("a mode");
+    let engine = Flamewake::new(FlamewakeOptions {
+        profile: folder.to_path_buf(),
+        server: false,
+        env: [("FLECTEN_FLAMEWAKE".into(), binary.into())].into(),
+        log: Arc::new(|_| {}),
+        registry: registry(Arc::new(|_, _| {})),
+        lines: Arc::default(),
+    });
+    let ask = async |command: Value| {
+        let command = CommandInput::parse(command).expect("a command");
+        let reply = engine.command(&command, "r", None).expect("its command");
+        assert_eq!(reply.await["ok"], true);
+    };
+    let saved = async |on: bool| {
+        let expected = json!({ "enabled": on });
+        for _ in 0..200 {
+            let text = std::fs::read(folder.join("flamewake.json")).unwrap_or_default();
+            if serde_json::from_slice::<Value>(&text).is_ok_and(|value| value == expected) {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+        panic!("enabled is not saved as {on}");
+    };
+
+    ask(json!({ "type": "flamewake.enable", "on": true })).await;
+    saved(false).await;
+    ask(
+        json!({ "type": "flamewake.ask", "ask": { "type": "set", "name": "calm", "value": true } }),
+    )
+    .await;
+    saved(true).await;
+    ask(json!({ "type": "flamewake.enable", "on": false })).await;
+    saved(false).await;
 }

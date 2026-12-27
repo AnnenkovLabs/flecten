@@ -60,24 +60,21 @@ impl Inner {
             }
             let previous = link.clone();
             let pending = link.pending.take().unwrap_or_default();
-            let comments_only = pending.iter().all(|item| item.kind == NewsKind::Comment)
-                && link
-                    .wake_head
-                    .as_ref()
-                    .is_none_or(|head| *head == link.pull.head_sha);
-            let rounds = if comments_only {
+            // Each push of the chat brings new checks and new comments, so a check that always
+            // fails would wake it for ever.
+            let last = previous.news.as_ref().and_then(|news| parse_iso(&news.at));
+            let rounds = if last.is_some_and(|at| now_ms() - at < ROUND_BREAK) {
                 link.rounds.unwrap_or(0) + 1
             } else {
-                0
+                1
             };
-            let paused = rounds >= MAX_COMMENT_ROUNDS;
+            let paused = rounds >= MAX_ROUNDS;
             let mut items: Vec<String> = pending.into_iter().map(|item| item.text).collect();
             if paused {
-                items.push("Flecten paused the watch after 10 rounds of comments.".into());
+                items.push("Flecten paused the watch after 10 rounds in a row.".into());
             }
             let message = watch_prompt(&link.pull, &items);
             link.rounds = Some(rounds);
-            link.wake_head = Some(link.pull.head_sha.clone());
             link.watching &= !paused;
             link.pending = Some(Vec::new());
             link.unavailable = Some(false);
@@ -115,7 +112,6 @@ impl Inner {
             link.news = previous.news;
             link.watching = previous.watching;
             link.rounds = previous.rounds;
-            link.wake_head = previous.wake_head;
             link.unavailable = previous.unavailable;
             link.pending = Some(pending);
         });

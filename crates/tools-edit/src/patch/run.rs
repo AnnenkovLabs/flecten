@@ -1,13 +1,14 @@
 //! One call of `apply_patch`.
 
 use std::collections::BTreeMap;
+use std::path::Path;
 use std::sync::Arc;
 
 use fl_base::Result;
 use fl_events::ToolResult;
 use fl_ports::{PostWriteNotes, ToolContext, WrittenFile};
 use fl_text::parse_apply_patch;
-use fl_tool_util::{decode_file_bytes, format_diagnostic_delta};
+use fl_tool_util::{decode_file_bytes, display_path, format_diagnostic_delta};
 use serde_json::{Value, json};
 
 use super::PatchArgs;
@@ -47,19 +48,18 @@ pub(super) async fn run(
         }
         None => BTreeMap::new(),
     };
+    // A checkpoint keeps the files themselves: it follows no link.
+    let file = |target: &Path| display_path(&context.cwd, target);
     let mut kept = Kept::capture(
         &context,
         "apply_patch",
         format!("apply_patch {} file(s)", files.len()),
-        changes
-            .iter()
-            .map(|change| change.display.clone())
-            .collect(),
+        changes.iter().map(|change| file(&change.target)).collect(),
         changes
             .iter()
             .map(|change| {
                 let image = change.previous.as_ref().map(|previous| previous.image());
-                (change.display.clone(), image)
+                (file(&change.target), image)
             })
             .collect(),
     )
@@ -78,9 +78,14 @@ pub(super) async fn run(
         let path = change.path.to_string_lossy();
         match change.payload() {
             // Remembered as a later read decodes it.
-            Some(payload) => context
-                .reads
-                .record(&path, &decode_file_bytes(&payload).text),
+            Some(payload) => {
+                let after = decode_file_bytes(&payload).text;
+                match &change.previous {
+                    Some(before) => context.reads.record_change(&path, &before.text, &after),
+                    None if change.known => context.reads.record(&path, &after),
+                    None => {}
+                }
+            }
             None => context.reads.forget(&path),
         }
     }

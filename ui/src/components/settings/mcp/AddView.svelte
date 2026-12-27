@@ -41,7 +41,7 @@
     const files = [...(event.dataTransfer?.files ?? [])];
     if (!files.length) return;
     event.preventDefault();
-    await open((await describeDroppedFiles(files)).accepted.map((file) => file.path));
+    await open((await describeDroppedFiles(files)).accepted.flatMap((file) => file?.path ?? []));
   }
 
   function focus(node: HTMLTextAreaElement): void {
@@ -51,6 +51,7 @@
 
 <div
   class="mcp-add"
+  data-file-drop
   class:is-dragging={dragging}
   role="group"
   aria-label={t("Add a server")}

@@ -21,18 +21,46 @@ const LINE_MAX: usize = 4 * 1024 * 1024;
 const PAUSES: [u64; 4] = [1, 2, 4, 8];
 const PAUSE_MAX: u64 = 30;
 
-/// Writes the messages in their order until the channel or the process ends.
-async fn write_all(mut pipe: ChildStdin, mut messages: mpsc::UnboundedReceiver<Outgoing>) {
-    while let Some(message) = messages.recv().await {
-        let line = format!("{}\n", json::stringify(&serde_json::json!(message)));
-        if pipe.write_all(line.as_bytes()).await.is_err() || pipe.flush().await.is_err() {
+/// The messages for the processes of a plugin, one after another.
+struct Outbox {
+    messages: mpsc::UnboundedReceiver<Outgoing>,
+    /// Taken but not yet written whole: the next process gets it.
+    held: Option<Outgoing>,
+}
+
+async fn put(pipe: &mut ChildStdin, message: &Outgoing) -> std::io::Result<()> {
+    let line = format!("{}\n", json::stringify(&serde_json::json!(message)));
+    pipe.write_all(line.as_bytes()).await?;
+    pipe.flush().await
+}
+
+/// Writes the start message, then the others in their order until the channel or the process ends.
+async fn write_all(mut pipe: ChildStdin, outbox: &mut Outbox) {
+    let start = Outgoing::Start {
+        config: json::JsonObject::new(),
+    };
+    if put(&mut pipe, &start).await.is_err() {
+        return;
+    }
+    loop {
+        if outbox.held.is_none() {
+            outbox.held = outbox.messages.recv().await;
+        }
+        let Some(message) = &outbox.held else { return };
+        if put(&mut pipe, message).await.is_err() {
             return;
         }
+        outbox.held = None;
     }
 }
 
 /// Runs the process once, until it ends or the plugin is stopped.
-async fn run(home: &Arc<LinesRuntime>, plugin: &Arc<Plugin>, copy: &dyn ModuleCopy) -> Result<()> {
+async fn run(
+    home: &Arc<LinesRuntime>,
+    plugin: &Arc<Plugin>,
+    copy: &dyn ModuleCopy,
+    outbox: &mut Outbox,
+) -> Result<()> {
     let command = js::script_command(&copy.root().join(&plugin.daemon.entry))?;
     let mut child = Command::new(&command.program)
         .args(&command.args)
@@ -45,11 +73,6 @@ async fn run(home: &Arc<LinesRuntime>, plugin: &Arc<Plugin>, copy: &dyn ModuleCo
     let (Some(stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
         return Err(Error::internal("The plugin has no pipes."));
     };
-    let (write, messages) = mpsc::unbounded_channel();
-    let _ = write.send(Outgoing::Start {
-        config: json::JsonObject::new(),
-    });
-    *lock(&plugin.write) = Some(write);
     *lock(&plugin.status) = LinesPluginStatus::Running;
     home.changed();
     // A broken line ends the process, like one that is too long.
@@ -75,7 +98,7 @@ async fn run(home: &Arc<LinesRuntime>, plugin: &Arc<Plugin>, copy: &dyn ModuleCo
     );
     let ended = tokio::select! {
         ended = read => ended,
-        () = async { write_all(stdin, messages).await; std::future::pending::<()>().await } => Ok(()),
+        () = async { write_all(stdin, outbox).await; std::future::pending::<()>().await } => Ok(()),
         reason = broken.cancelled() => Err(reason),
         reason = plugin.abort.cancelled() => Err(reason),
     };
@@ -85,7 +108,15 @@ async fn run(home: &Arc<LinesRuntime>, plugin: &Arc<Plugin>, copy: &dyn ModuleCo
 
 /// Keeps the process of a plugin running until the plugin is stopped. Every start works in a fresh
 /// copy of the module.
-pub(crate) async fn supervise(home: Arc<LinesRuntime>, plugin: Arc<Plugin>) {
+pub(crate) async fn supervise(
+    home: Arc<LinesRuntime>,
+    plugin: Arc<Plugin>,
+    messages: mpsc::UnboundedReceiver<Outgoing>,
+) {
+    let mut outbox = Outbox {
+        messages,
+        held: None,
+    };
     let mut failures = 0;
     while !plugin.abort.is_aborted() {
         let copy =
@@ -93,8 +124,7 @@ pub(crate) async fn supervise(home: Arc<LinesRuntime>, plugin: Arc<Plugin>) {
                 .modules
                 .copy(&plugin.module, &plugin.revision, home.options.cwd.clone());
         if let Ok(copy) = copy.await {
-            let _ = run(&home, &plugin, &*copy).await;
-            *lock(&plugin.write) = None;
+            let _ = run(&home, &plugin, &*copy, &mut outbox).await;
             let _ = copy.close().await;
         }
         *lock(&plugin.status) = match plugin.abort.is_aborted() {

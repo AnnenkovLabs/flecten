@@ -3,8 +3,8 @@
 use std::sync::Arc;
 
 use fl_agent_context::ChatHistory;
+use fl_base::Result;
 use fl_base::json::stringify;
-use fl_base::{Error, Result, codes};
 use fl_context::{PROFILE_4, estimate_tokens, prefix_hash};
 use fl_events::event::UsagePurpose;
 use fl_events::message_time::{MessageTime, with_time};
@@ -179,16 +179,9 @@ pub(crate) fn run_vision(
     if accepts_images(options.modalities.as_deref().map(Vec::as_slice)) {
         return None;
     }
-    let (options, run, emit) = (options.clone(), run.clone(), emit.clone());
+    let vision = options.vision.clone()?;
+    let (run, emit) = (run.clone(), emit.clone());
     Some(Arc::new(move |image, focus, signal| {
-        let Some(vision) = &options.vision else {
-            return Box::pin(async {
-                Err(Error::new(
-                    codes::INVALID_INPUT,
-                    "Image description is unavailable. Configure a vision model in Settings.",
-                ))
-            });
-        };
         let (run, emit) = (run.clone(), emit.clone());
         let on_usage = move |receipt: VisionUsage| {
             run.charge(

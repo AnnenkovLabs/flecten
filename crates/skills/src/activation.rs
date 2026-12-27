@@ -41,6 +41,8 @@ pub struct CachedActivation {
     pub delivered: bool,
     /// The model did not ask for it, so it sets no tool limit and a later request activates it.
     pub by_harness: bool,
+    /// The call of the `skill` tool whose result holds the text, when the model asked for it.
+    pub call_id: Option<Arc<str>>,
     pub data: SkillActivationData,
 }
 
@@ -50,6 +52,7 @@ pub fn delivered_activation(reference: &SkillReference, delivered: bool) -> Cach
         revision: reference.revision.clone(),
         delivered,
         by_harness: true,
+        call_id: None,
         data: SkillActivationData {
             name: reference.name.clone(),
             directory: reference.directory.clone(),

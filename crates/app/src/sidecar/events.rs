@@ -123,6 +123,7 @@ pub(super) fn lines_changed(state: Value) -> Value {
 }
 
 /// A notice of a line for the person.
-pub(super) fn lines_push(id: &str, name: &str, text: &str) -> Value {
-    json!({ "type": "lines.push", "lineId": id, "name": name, "text": text })
+pub(super) fn lines_push(id: &str, name: &str, text: &str, approval: bool) -> Value {
+    let kind = if approval { "approval" } else { "message" };
+    json!({ "type": "lines.push", "lineId": id, "name": name, "text": text, "kind": kind })
 }

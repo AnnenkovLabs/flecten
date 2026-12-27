@@ -116,14 +116,17 @@ async fn a_grandchild_that_keeps_the_pipes_does_not_hide_the_exit() {
 
 #[test]
 fn a_restart_finds_the_program_that_an_update_put_in_its_place() {
-    let folder = temp_dir();
-    let program = folder.join("agent");
-    // A copy could still be open for writing in a child that another test starts right now.
-    std::fs::hard_link(std::env::current_exe().unwrap(), &program).unwrap();
+    // A copy could still be open for writing in a child that another test starts right now, and a
+    // link has to stay on the same disk.
+    let tests = std::env::current_exe().unwrap();
+    let program = tests.with_extension("replaced");
+    let _ = std::fs::remove_file(&program);
+    std::fs::hard_link(&tests, &program).unwrap();
     let status = std::process::Command::new(&program)
         .args(["--exact", "process::inside_a_replaced_program", "--ignored"])
         .status()
         .unwrap();
+    std::fs::remove_file(&program).unwrap();
     assert!(status.success());
 }
 

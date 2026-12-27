@@ -13,7 +13,7 @@
   ]);
 </script>
 
-<div class="marketplace" aria-busy={manager.busy}>
+<div class="marketplace" aria-busy={manager.busy || manager.installing}>
   {#if manager.selected}
     {@const entry = manager.selected}
     <button class="st-btn st-btn--quiet back" type="button" onclick={() => manager.selected = null}><Icon name="chevron-right" size={14} class="back-icon" />{t("Back to marketplace")}</button>
@@ -49,8 +49,9 @@
             <span class="st-switch-track" aria-hidden="true"></span>
           </label>
           <button class="st-btn st-btn--quiet" type="button" onclick={() => manager.tab = "installed"}>{t("Manage installed modules")}</button>
-        {:else}
-          <button class="st-btn st-btn--primary" type="button" disabled={manager.locked} onclick={() => manager.marketplace({ action: "install", source: entry.source, name: entry.name, revision: entry.revision })}>{manager.busy ? t("Installing…") : t("Install module")}</button>
+        {/if}
+        {#if !manager.isCurrent(entry)}
+          <button class="st-btn st-btn--primary" type="button" disabled={manager.locked || manager.installing} onclick={() => manager.marketplace({ action: "install", source: entry.source, name: entry.name, revision: entry.revision })}>{manager.installing ? t("Installing…") : manager.installed(entry) ? t("Update") : t("Install module")}</button>
         {/if}
       </div>
     </article>

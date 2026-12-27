@@ -1,9 +1,11 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { phone } from "../../lib/phone.svelte";
   import Select from "../controls/Select.svelte";
   import type { MentionSpan } from "../../lib/composer/prompt-document";
   import type { MentionItem } from "../../lib/composer/types";
   import { t } from "../../lib/i18n.svelte";
+  import { changedFields } from "../../lib/kanban/operations";
   import { supportsReasoning } from "../../lib/models/reasoning-support";
   import {
     boardProjects,
@@ -20,6 +22,22 @@
   import KanbanPullRequest from "./KanbanPullRequest.svelte";
   import PriorityTumbler from "./PriorityTumbler.svelte";
   import ProjectMetroSlider, { type MetroStation } from "./ProjectMetroSlider.svelte";
+
+  type Fields = {
+    columnId: string;
+    title: string;
+    description: string;
+    mentions: MentionSpan[];
+    attachments: string[];
+    provider: string | null;
+    model: string | null;
+    reasoning: ReasoningChoice | null;
+    variant: string | null;
+    projectPath: string | null;
+    priority: KanbanPriority;
+    milestone: string;
+    pullRequest: KanbanCard["pullRequest"] | null;
+  };
 
   interface Props {
     board: KanbanBoard;
@@ -38,21 +56,8 @@
     files: string[];
     contexts: MentionItem[];
     onRequestFiles: () => void;
-    onSave: (data: {
-      columnId: string;
-      title: string;
-      description: string;
-      mentions: MentionSpan[];
-      attachments: string[];
-      provider: string | null;
-      model: string | null;
-      reasoning: ReasoningChoice | null;
-      variant: string | null;
-      projectPath: string | null;
-      priority: KanbanPriority;
-      milestone: string;
-      pullRequest: KanbanCard["pullRequest"] | null;
-    }) => void;
+    /** An existing task gets only the fields changed here: the rest may have moved on since. */
+    onSave: (data: Fields, changed: Partial<Fields>) => void;
     onDelete?: (() => void) | undefined;
     onDismiss: () => void;
   }
@@ -110,7 +115,34 @@
     reasoning = card?.reasoning ?? defaultReasoning;
     variant = card?.variant ?? defaultVariant;
     pullRequest = card?.pullRequest ?? null;
+    // Untracked: typing must not fill the form again.
+    untrack(() => (opened = $state.snapshot(fields())));
   });
+
+  let opened: Fields;
+  let discarding = $state(false);
+
+  function fields(): Fields {
+    return {
+      columnId,
+      title: title.trim(),
+      description,
+      mentions,
+      attachments: attachmentPaths,
+      provider: provider || null,
+      model: model || null,
+      reasoning,
+      variant: variant ?? null,
+      projectPath: projectPath || null,
+      priority, milestone, pullRequest,
+    };
+  }
+
+  /** Escape and Back are not Cancel: typed text is asked about before it goes. */
+  function dismiss(): void {
+    if (Object.keys(changedFields(opened, fields())).length) discarding = true;
+    else onDismiss();
+  }
 
   const stations = $derived.by((): MetroStation[] => {
     const list: MetroStation[] = [
@@ -137,25 +169,12 @@
 
   function submit(event: SubmitEvent): void {
     event.preventDefault();
-    const cleanTitle = title.trim();
-    if (!cleanTitle) return;
-    onSave({
-      columnId,
-      title: cleanTitle,
-      description,
-      mentions,
-      attachments: attachmentPaths,
-      provider: provider || null,
-      model: model || null,
-      reasoning,
-      variant: variant ?? null,
-      projectPath: projectPath || null,
-      priority, milestone, pullRequest,
-    });
+    const data = fields();
+    if (data.title) onSave(data, changedFields(opened, data));
   }
 </script>
 
-<Dialog title={card ? t("Edit task") : t("New task")} {onDismiss}>
+<Dialog title={card ? t("Edit task") : t("New task")} onDismiss={dismiss}>
   <form id={formId} class="kb-modal-form" onsubmit={submit}>
     <input
       class="kb-title-input"
@@ -249,3 +268,12 @@
     </button>
   {/snippet}
 </Dialog>
+
+{#if discarding}
+  <Dialog title={t("Discard your changes?")} onDismiss={() => (discarding = false)}>
+    {#snippet actions()}
+      <button class="st-btn st-btn--quiet" type="button" onclick={() => (discarding = false)}>{t("Keep editing")}</button>
+      <button class="st-btn st-btn--danger" type="button" onclick={onDismiss}>{t("Discard changes")}</button>
+    {/snippet}
+  </Dialog>
+{/if}

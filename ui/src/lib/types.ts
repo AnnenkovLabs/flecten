@@ -255,6 +255,7 @@ export interface ModelCompat {
   strictTools?: boolean;
   forcedToolChoice?: "always" | "thinking_off" | "never";
   effortUpdates?: boolean;
+  thinkTags?: boolean;
 }
 
 export interface ModelVerification {
@@ -283,6 +284,7 @@ export interface ModelInfo {
   temperature?: boolean;
   structuredOutput?: boolean;
   audio?: boolean;
+  video?: boolean;
   pdf?: boolean;
   computerUse?: boolean;
   promptCache?: boolean;

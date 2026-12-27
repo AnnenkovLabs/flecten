@@ -93,6 +93,7 @@ fn a_quote_is_found_again_and_a_missing_one_lowers_confidence() {
         lines: Some(&lines),
         changed: Some(&changed),
         outside_change: false,
+        old: &[],
     };
     let found = check_candidate(
         "f1".to_owned(),
@@ -109,6 +110,7 @@ fn a_quote_is_found_again_and_a_missing_one_lowers_confidence() {
         lines: Some(&lines),
         changed: None,
         outside_change: true,
+        old: &[],
     };
     let lost = check_candidate(
         "f2".to_owned(),

@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { agentEnv, isType, killAgents, type Message, startCore } from "../helpers/agent-process";
+import { removeFolder } from "../helpers/remove-folder";
 
 /** How long the agent waits for a project that another one holds. */
 const LOCK_WAIT_MS = 5_000;
@@ -16,7 +17,7 @@ afterEach(async () => {
     child.kill("SIGKILL");
     await child.exited;
   }
-  await Promise.all(dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
+  await Promise.all(dirs.splice(0).map(removeFolder));
 });
 
 const start = (cwd: string) =>

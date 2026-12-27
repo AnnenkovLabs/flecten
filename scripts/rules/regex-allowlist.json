@@ -6,6 +6,8 @@
   "ui/src/lib/link-tags/file-path.ts": "validates file extension and line number formats of a path written in an answer",
   "ui/src/lib/markdown/render.ts": "escapes HTML and validates the code fence language token",
   "ui/src/lib/markdown/sanitize.ts": "validates URL schemes and attribute formats for HTML sanitizing",
+  "ui/src/lib/markdown/summary-text.ts": "collapses whitespace of a card the way CSS does, for the clipboard",
+  "ui/src/lib/markdown/syntax.ts": "recognizes the Markdown constructs the parser is extended with: formulas, footnotes, CJK bold and address ends",
   "ui/src/lib/platform.ts": "reads the platform from the user agent string",
   "ui/src/components/ModelAddForm.svelte": "validates the model id format",
   "ui/src/lib/lines/activity-dom.ts": "collapses whitespace in the display name of a control",

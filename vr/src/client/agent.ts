@@ -4,6 +4,7 @@ import { Fork, listChats, readConversation } from "./chat-history";
 import { daemonTransport } from "./daemon";
 import { State } from "./events";
 import { createSetup } from "./setup";
+import { backoff } from "./socket";
 import { createTranslator } from "./translate";
 import type { Link, Project, Transport, VrAgent, Wire } from "./types";
 
@@ -12,15 +13,25 @@ const Response = z.looseObject({
   ok: z.boolean(),
   error: z.unknown().optional(),
 });
-/** Speech can take long on a cold model; everything else answers at once. */
+/** Speech and scenes wait for a model; everything else answers at once. */
 const TIMEOUTS: Record<string, number> = {
   "voice.transcribe": 60000,
   "voice.speak": 45000,
   "voice.warm": 120000,
+  // As long as the computer allows it, see `command_timeout` in daemon-core.
+  "vr.scene": 125000,
 };
+
+/** Given up on by this side; any other error is the computer's own answer. */
+class Aborted extends Error {
+  constructor() {
+    super("aborted");
+  }
+}
 
 interface Pending {
   command: Record<string, unknown>;
+  signal: AbortSignal;
   resolve(value: unknown): void;
   reject(error: Error): void;
 }
@@ -75,12 +86,13 @@ export function createAgent(
       };
       const aborted = () => {
         done();
-        reject(new Error("aborted"));
+        reject(new Aborted());
       };
-      if (stop.aborted) return reject(new Error("aborted"));
+      if (stop.aborted) return reject(new Aborted());
       stop.addEventListener("abort", aborted);
       pending.set(requestId, {
         command: message,
+        signal: stop,
         resolve: (value) => {
           done();
           resolve(value as T);
@@ -90,7 +102,7 @@ export function createAgent(
           reject(error);
         },
       });
-      active.send(message);
+      active.send(message, stop);
     });
   }
 
@@ -128,19 +140,16 @@ export function createAgent(
     }
   }
 
+  /** Only the last project asked for takes over. */
+  let asked = 0;
+
   async function open(path: string): Promise<void> {
+    const turn = ++asked;
     const found = (await transport.projects()).find((one) => one.path === path);
     if (!found) throw new Error("unknown project");
-    link?.close();
-    link = undefined;
-    workspace.abort();
-    workspace = new AbortController();
-    const { signal } = workspace;
-    focus.abort();
-    setup.resetWorkspace();
-    for (const one of [...pending.values()]) one.reject(new Error("project changed"));
-    wasOffline = false;
-    emit({ type: "connection", state: "connecting" });
+    if (!link) emit({ type: "connection", state: "connecting" });
+    const next = new AbortController();
+    const { signal } = next;
     const connected = await transport.connect(found, {
       message: (message) => {
         if (!signal.aborted) receive(message);
@@ -151,17 +160,25 @@ export function createAgent(
         // A run that was sent but not acknowledged goes again; the daemon drops the repeat by clientId.
         if (state === "online" && wasOffline)
           for (const one of pending.values())
-            if (one.command.type === "run") link?.send(one.command);
+            if (one.command.type === "run") link?.send(one.command, one.signal);
         wasOffline = state === "offline";
       },
       gap: () => {
         if (!signal.aborted) void restore().catch(() => {});
       },
     });
-    if (signal.aborted) {
+    if (turn !== asked) {
       connected.close();
       return;
     }
+    // The old project stays connected until here, so a project that does not open costs nothing.
+    link?.close();
+    workspace.abort();
+    workspace = next;
+    focus.abort();
+    setup.resetWorkspace();
+    for (const one of [...pending.values()]) one.reject(new Error("project changed"));
+    wasOffline = false;
     link = connected;
     project = found;
     memory?.setItem("vr.project", path);
@@ -169,11 +186,29 @@ export function createAgent(
     await openChat(last).catch(() => {});
   }
 
-  async function connect(): Promise<void> {
+  /** False when the computer has no project open. */
+  async function connect(): Promise<boolean> {
     const projects = await transport.projects();
     const last = memory?.getItem("vr.project");
     const pick = projects.find((one) => one.path === last) ?? projects[0];
     if (pick) await open(pick.path);
+    return pick !== undefined;
+  }
+
+  let retry: ReturnType<typeof setTimeout> | undefined;
+
+  /** Until a project is open: the computer may be off, or have none to offer yet. */
+  async function reach(failures = 0): Promise<void> {
+    clearTimeout(retry);
+    if (link) return;
+    try {
+      if (!(await transport.paired())) return emit({ type: "connection", state: "unpaired" });
+      if (await connect()) return;
+      emit({ type: "connection", state: "empty" });
+    } catch {
+      emit({ type: "connection", state: "offline" });
+    }
+    if (!link) retry = setTimeout(() => void reach(failures + 1), backoff(failures));
   }
 
   async function pair(code: string): Promise<boolean> {
@@ -183,7 +218,10 @@ export function createAgent(
       emit({ type: "connection", state: "unpaired" });
       return false;
     }
-    await connect();
+    // A link from before the pairing was lost cannot be kept.
+    link?.close();
+    link = undefined;
+    await reach();
     return true;
   }
 
@@ -197,21 +235,15 @@ export function createAgent(
     },
     async start() {
       emit({ type: "connection", state: "connecting" });
-      try {
-        const address = typeof location === "undefined" ? undefined : new URL(location.href);
-        const code = address && new URLSearchParams(address.hash.slice(1)).get("code");
-        if (address && code) {
-          // The code is single use and must not stay in the address.
-          address.hash = "";
-          history.replaceState(history.state, "", address);
-          if (await pair(code)) return;
-        }
-        if (await transport.paired()) await connect();
-        else emit({ type: "connection", state: "unpaired" });
-      } catch (error) {
-        emit({ type: "connection", state: "offline" });
-        throw error;
+      const address = typeof location === "undefined" ? undefined : new URL(location.href);
+      const code = address && new URLSearchParams(address.hash.slice(1)).get("code");
+      if (address && code) {
+        // The code is single use and must not stay in the address.
+        address.hash = "";
+        history.replaceState(history.state, "", address);
+        if (await pair(code)) return;
       }
+      await reach();
     },
     pair,
     async hurry(text) {
@@ -233,8 +265,10 @@ export function createAgent(
         try {
           await command("steer", { ...message, text });
           return;
-        } catch {
-          // The run ended between the sentence and the send.
+        } catch (error) {
+          // Refused: the run ended between the sentence and the send. Given up on is not refused,
+          // and the words may still have arrived.
+          if (error instanceof Aborted) throw error;
         }
       }
       await command("run", { ...message, prompt: text, difficulty, clientId: crypto.randomUUID() });
@@ -244,7 +278,13 @@ export function createAgent(
     },
     async answer(card, choice) {
       const reply = translator.answer(card, choice);
-      if (reply) await command(reply.type as string, reply);
+      if (!reply) return;
+      try {
+        await command(reply.command.type as string, reply.command);
+      } catch (error) {
+        reply.failed();
+        throw error;
+      }
     },
     projects: () => transport.projects(),
     open,

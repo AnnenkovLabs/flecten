@@ -83,6 +83,11 @@ async fn steering_message(
     session_id: &str,
     options: &SessionOptions,
 ) -> Result<SteeringMessage> {
+    // A slash command means the same here as at the start of a run.
+    let expanded = match &options.expand_prompt {
+        Some(expand) => expand(item.text.clone()).await?,
+        None => item.text.clone(),
+    };
     let request = AttachmentRequest {
         paths: item.attachments.clone().unwrap_or_default(),
         snapshot: item.attachment_snapshot.clone(),
@@ -95,7 +100,7 @@ async fn steering_message(
     let contexts = runtime_contexts(&own, session_id, from_person, options);
     let attached = !loaded.blocks.is_empty() || !loaded.media.is_empty();
     Ok(SteeringMessage {
-        text: with_run_context(&item.text, &loaded.blocks, &contexts),
+        text: with_run_context(&expanded, &loaded.blocks, &contexts),
         notice: false,
         actor: item.actor,
         orchestrator: item.orchestrator.clone(),

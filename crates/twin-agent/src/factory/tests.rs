@@ -38,6 +38,7 @@ fn made(config: HarnessConfig) -> TwinOptions {
         tools: TwinToolSet {
             bash: tool("bash"),
             read: tool("read"),
+            media_read: tool("media_read"),
             grep: tool("grep"),
             glob: tool("glob"),
         },

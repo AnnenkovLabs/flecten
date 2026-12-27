@@ -30,7 +30,10 @@ impl StepReflectionTracker {
     /// Takes a finished call; the calls of a run come in order.
     pub fn observe(&mut self, call: &ToolCall, result: &ToolResult) -> Option<String> {
         self.cooldown = self.cooldown.saturating_sub(1);
-        let explores = matches!(call.name.as_str(), "read" | "grep" | "glob" | "lsp");
+        let explores = matches!(
+            call.name.as_str(),
+            "read" | "media_read" | "grep" | "glob" | "lsp"
+        );
         if !explores {
             self.explored = 0;
         }

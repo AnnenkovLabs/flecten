@@ -35,7 +35,11 @@ export function validatedUpdateInfo(value) {
   const files = value.files.map((file) => {
     if (!file || typeof file !== "object" || !Number.isSafeInteger(file.size) || file.size <= 0)
       throw updateError("ERR_UPDATER_INVALID_UPDATE_INFO", "Invalid signed update artifact size.");
-    return Object.freeze({url: artifactName(file.url), sha512: checksum(file.sha512), size: file.size});
+    // Where the block map inside an AppImage begins. Without it every update is a full download.
+    const { blockMapSize } = file;
+    if (blockMapSize !== undefined && !(Number.isSafeInteger(blockMapSize) && blockMapSize > 0 && blockMapSize < file.size))
+      throw updateError("ERR_UPDATER_INVALID_UPDATE_INFO", "Invalid signed update block map size.");
+    return Object.freeze({url: artifactName(file.url), sha512: checksum(file.sha512), size: file.size, ...(blockMapSize === undefined ? {} : { blockMapSize })});
   });
   if (new Set(files.map((file) => file.url)).size !== files.length) throw updateError("ERR_UPDATER_INVALID_UPDATE_INFO", "Duplicate update artifact.");
   return Object.freeze({version: value.version, files: Object.freeze(files)});

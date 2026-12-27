@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import type { Request } from "playwright-core";
 import type { BrowserLogEntry } from "../../../shared/browser";
 import type { TabLog } from "../types";
@@ -21,6 +22,7 @@ export const RESOURCE_TYPES = [
 
 const ROWS = 60;
 const BODY = 6_000;
+const PAYLOAD = 2_000;
 
 export interface NetworkQuery {
   type?: (typeof RESOURCE_TYPES)[number] | undefined;
@@ -31,7 +33,9 @@ export interface NetworkQuery {
 
 function row(entry: BrowserLogEntry, detail: NetworkDetail | undefined): string {
   if (entry.kind === NAVIGATION) return `--- navigated to ${clip(entry.text, 150)}`;
-  const status = entry.status ?? (entry.failed ? "failed" : "pending");
+  const waiting =
+    entry.kind !== "websocket" ? "pending" : entry.ms === undefined ? "open" : "closed";
+  const status = entry.status ?? (entry.failed ? "failed" : waiting);
   const parts = [
     `#${entry.id}`,
     entry.method,
@@ -156,9 +160,15 @@ export async function responseBody(log: TabLog<NetworkDetail>, id: number): Prom
   }
 }
 
-export async function networkDetail(log: TabLog<NetworkDetail>, id: number): Promise<string> {
-  const { request, response, failure, initiator } = requestOf(log, id);
+export async function networkDetail(
+  log: TabLog<NetworkDetail>,
+  id: number,
+  folder: string,
+): Promise<string> {
   const entry = log.entries().find((item) => item.id === id);
+  if (entry?.kind === "websocket")
+    return `${row(entry, undefined)}\nOf a WebSocket only the address, the state and the size received are kept.`;
+  const { request, response, failure, initiator } = requestOf(log, id);
   const status = response
     ? `${response.status()} ${response.statusText()}`.trim()
     : failure
@@ -178,7 +188,19 @@ export async function networkDetail(log: TabLog<NetworkDetail>, id: number): Pro
   const sent = await request.allHeaders().catch(() => request.headers());
   out.push("Request headers:", markdownCode(headers(sent)));
   const payload = request.postData();
-  if (payload) out.push("Payload:", markdownCode(clip(pretty(payload), 2_000)));
+  if (payload) {
+    const text = pretty(payload);
+    if (text.length <= PAYLOAD) out.push("Payload:", markdownCode(text));
+    else {
+      // As a long value of `browser_script`: the core masks saved passwords in the folder.
+      const path = join(folder, `payload-${Date.now()}.txt`);
+      await Bun.write(path, request.postDataBuffer() ?? payload);
+      out.push(
+        `Payload of ${text.length} characters, the whole of it is in ${path}. The start:`,
+        markdownCode(clip(text, PAYLOAD)),
+      );
+    }
+  }
   if (response) {
     const received = await response.allHeaders().catch(() => response.headers());
     out.push("Response headers:", markdownCode(headers(received)));

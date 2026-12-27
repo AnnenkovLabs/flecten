@@ -1,13 +1,24 @@
 //! Files of the project, the terminals of the window and the slash menu.
 
+use std::path::{Path, PathBuf};
+
 use fl_base::Abort;
 use fl_workspace::{
-    change_workspace_file, inspect_sqlite_file, list_workspace_files, preview_file,
-    pull_request_context, replace_workspace, save_project_file, search_workspace, workspace_git,
+    change_workspace_file, inspect_sqlite_file, keep_draft, list_drafts, list_workspace_files,
+    preview_file, pull_request_context, replace_workspace, save_project_file, search_workspace,
+    workspace_git,
 };
 use serde_json::{Value, json};
 
 use super::Commands;
+
+/// Where the unsaved text of the project in `cwd` is kept: in the profile, outside the project.
+fn drafts_folder(cwd: &Path) -> PathBuf {
+    // The browser keeps its folder in the profile, or in `~/.flecten` without one.
+    let profile = fl_ports::browser_folder();
+    let project = fl_base::hash::sha256_hex(cwd.as_os_str().as_encoded_bytes());
+    profile.with_file_name("drafts").join(project)
+}
 
 pub(super) fn add(commands: &mut Commands) {
     commands.on("context.pull-request", |rt, input| async move {
@@ -27,7 +38,18 @@ pub(super) fn add(commands: &mut Commands) {
     });
     commands.on("files.write", |rt, input| async move {
         let file = save_project_file(rt.app.cwd().to_owned(), input.into_value()).await?;
+        if let Some(hash) = &file.hash {
+            rt.app.state.checkpoints.note_saved(&file.path, hash);
+        }
         Ok(json!({ "file": file }))
+    });
+    commands.on("files.draft", |rt, input| async move {
+        keep_draft(drafts_folder(rt.app.cwd()), input.into_value()).await?;
+        Ok(json!({}))
+    });
+    commands.on("files.drafts", |rt, _| async move {
+        let drafts = list_drafts(drafts_folder(rt.app.cwd())).await?;
+        Ok(json!({ "drafts": drafts }))
     });
     commands.on("files.change", |rt, input| async move {
         change_workspace_file(rt.app.cwd().to_owned(), input.into_value()).await?;

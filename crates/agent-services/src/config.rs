@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use fl_config::{HarnessConfig, cost_of, model_context, model_of};
+use fl_config::{HarnessConfig, cost_of, model_context, priced_model};
 use fl_events::UsagePrice;
 use fl_ports::{BudgetLimits, ContextLimits, LoopLimits, ToolLimits};
 use fl_proto::hooks::{HookName, HooksConfig};
@@ -19,7 +19,7 @@ pub fn run_budgets(config: &HarnessConfig) -> BudgetLimits {
 
 /// Price of a usage with the active model and variant; nothing when the model has no price.
 pub fn usage_price(config: &HarnessConfig) -> UsagePrice {
-    let model = model_of(config, &config.provider, &config.model).cloned();
+    let model = priced_model(config, &config.provider, &config.model);
     let variant = config.variant.clone();
     Arc::new(move |usage| cost_of(usage, model.as_ref(), variant.as_deref()))
 }

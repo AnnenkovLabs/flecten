@@ -1,7 +1,7 @@
 use fl_base::testing::temp_dir;
 use fl_config::{
     ModelConfig, ModelCost, cost_of, default_config, input_modalities, migrate_data_directory,
-    model_notes, model_notes_text, note_for, parse_address,
+    model_notes, model_notes_text, note_for, parse_address, priced_model,
 };
 use fl_events::Usage;
 
@@ -67,6 +67,7 @@ fn addresses_modalities_and_cost() {
             output: 10.0,
             cache_read: Some(0.5),
             cache_write: None,
+            ..ModelCost::default()
         }),
         ..ModelConfig::default()
     };
@@ -89,6 +90,30 @@ fn addresses_modalities_and_cost() {
         ..Usage::default()
     };
     assert_eq!(cost_of(&usage, Some(&model), None), Some(1.0 + 0.25 + 1.0));
+}
+
+#[test]
+fn a_long_request_and_an_hour_long_cache_write_have_their_own_prices() {
+    let mut config = default_config();
+    let model: ModelConfig = serde_json::from_value(serde_json::json!({
+        "protocol": "anthropic-messages",
+        "compat": { "promptCacheTtl": "1h" },
+        "cost": { "input": 3, "output": 15, "cacheWrite": 3.75,
+            "tiers": [{ "above": 200000, "input": 6, "output": 22 }] },
+    }))
+    .unwrap();
+    config.providers["openai"]
+        .models
+        .insert("claude".to_owned(), model);
+    let priced = priced_model(&config, "openai", "claude");
+    let usage = |input, cache_write| Usage {
+        input,
+        cache_write: Some(cache_write),
+        ..Usage::default()
+    };
+    let cost = |usage| cost_of(&usage, priced.as_ref(), None).unwrap_or_default();
+    assert!((cost(usage(100_000, 100_000)) - 0.6).abs() < 1e-9);
+    assert!((cost(usage(1_000_000, 0)) - 6.0).abs() < 1e-9);
 }
 
 #[cfg(unix)]

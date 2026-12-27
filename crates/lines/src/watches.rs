@@ -51,7 +51,8 @@ pub(crate) fn pause(book: &Book, remember: bool) -> BoxFuture<'static, Result<()
     book.save(&[LedgerKey::Watches, LedgerKey::Channels])
 }
 
-/// When a watch has to run next, if its time has come before the end of today.
+/// When a watch has to run next, if its time has come before the end of today. A daily watch
+/// also gets the last day of the past week that the computer slept through.
 fn due_at(
     watch: &WatchRecord,
     now: i64,
@@ -74,16 +75,22 @@ fn due_at(
         }
         LinesWhen::Daily { daily } => {
             let today = jiff::Timestamp::from_millisecond(now).ok()?;
-            let today = today.to_zoned(jiff::tz::TimeZone::system());
-            let weekday = today.weekday().to_sunday_zero_offset() as u8;
-            if !daily.days.contains(&weekday) {
-                return None;
-            }
-            let clock = match daily.time.as_str() {
-                "rest_end" => rest_end(usize::from(weekday)).unwrap_or_else(|| "09:00".to_owned()),
-                time => time.to_owned(),
+            let today = today.to_zoned(jiff::tz::TimeZone::system()).date();
+            let on = |back: i64| {
+                let day = today.checked_sub(jiff::Span::new().days(back)).ok()?;
+                let weekday = day.weekday().to_sunday_zero_offset() as u8;
+                if !daily.days.contains(&weekday) {
+                    return None;
+                }
+                let clock = match daily.time.as_str() {
+                    "rest_end" => {
+                        rest_end(usize::from(weekday)).unwrap_or_else(|| "09:00".to_owned())
+                    }
+                    time => time.to_owned(),
+                };
+                local_timestamp(&format!("{day}T{clock}"))
             };
-            let at = local_timestamp(&format!("{}T{clock}", time::local_date(now)))?;
+            let at = (0..7).filter_map(on).find(|at| *at <= now)?;
             (last < at).then_some(at)
         }
         LinesWhen::Event { .. } => None,
@@ -300,8 +307,10 @@ mod tests {
         let mut ran = watch(daily);
         ran.watch.last_run_at = Some(time::iso(noon - MINUTE));
         assert_eq!(due_at(&ran, noon, |_| None), None);
+        // Noon is a Wednesday: a watch for Mondays slept through its day runs for that day.
         let other = json!({ "when": { "daily": { "time": "08:00", "days": [1] } } });
-        assert_eq!(due_at(&watch(other), noon, |_| None), None);
+        let monday = local_timestamp("2026-01-05T08:00");
+        assert_eq!(due_at(&watch(other), noon, |_| None), monday);
     }
 
     #[test]

@@ -34,7 +34,11 @@ fn held(book: &Ledger, entry: &Journal, here: Here, paused: bool) -> Option<Line
     if paused {
         return Some(LinesHeld::Paused);
     }
-    if entry.kind == LinesJournalKind::Snooze {
+    // A background row of kind `Message` is the answer to a question: the person waits for it.
+    if matches!(
+        entry.kind,
+        LinesJournalKind::Snooze | LinesJournalKind::Message
+    ) {
         return None;
     }
     let requested = entry
@@ -130,7 +134,7 @@ impl Line {
         let name = lock(&self.book).line.name.clone();
         for item in out {
             match item {
-                Out::Push(text) => (self.home.options.push)(&self.id, &name, &text),
+                Out::Push(text) => (self.home.options.push)(&self.id, &name, &text, false),
                 Out::Channel {
                     key,
                     plain,

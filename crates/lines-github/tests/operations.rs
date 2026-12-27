@@ -237,9 +237,16 @@ async fn several_merges_are_one_card_and_routine_work_of_the_person_needs_none()
     run(json!({ "operation": "rerun", "run": 5 }))
         .await
         .unwrap();
+    // A push after the line read the pull request does not inherit its review.
+    run(json!({ "operation": "diff", "number": 21 }))
+        .await
+        .unwrap();
+    fake.on("GET", &path("/pulls/21"), 200, update(21, "e"));
     let said =
         json!({ "operation": "review", "number": 21, "verdict": "comment", "body": "Read it." });
     run(said).await.unwrap();
+    let posted = fake.sent("POST", &path("/pulls/21/reviews"));
+    assert_eq!(posted[0]["commit_id"], "c".repeat(40));
     run(json!({ "operation": "close", "number": 21, "reason": "duplicate" }))
         .await
         .unwrap();

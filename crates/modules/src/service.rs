@@ -1,7 +1,7 @@
 //! What the user does with modules: installing, trusting, switching on and removing them.
 
 use std::collections::HashSet;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 
 use fl_base::{Abort, BoxFuture, Error, Result, Serializer, paths, task};
@@ -11,7 +11,7 @@ use fl_proto::module_marketplace::{MarketplaceAction, MarketplaceState};
 use fl_proto::modules::{ModuleChange, ModuleState};
 
 use crate::catalog::{CatalogModule, ModuleCatalog, text};
-use crate::install::{install_module, managed_dir, publish_module};
+use crate::install::{Published, install_module, managed_dir, publish_module, set_aside};
 use crate::marketplace::ModuleMarketplace;
 use crate::package::{ModulePackage, read_module};
 use crate::runtime::{ModuleRuntime, ModuleRuntimeOptions, Trusted};
@@ -87,24 +87,28 @@ impl ModuleService {
         action: MarketplaceAction,
     ) -> BoxFuture<'static, Result<(MarketplaceState, ModuleState)>> {
         let inner = Arc::clone(&self.0);
-        let work = Box::pin(async move {
+        Box::pin(async move {
             let refresh = matches!(
                 action,
                 MarketplaceAction::List {
                     refresh: Some(true)
                 }
             );
-            inner.act(action).await?;
-            let catalog = inner.runtime.catalog().refresh(true).await?;
-            let market = inner
-                .marketplace
-                .list(&catalog.config.marketplaces, refresh)
-                .await;
-            Ok((market, inner.runtime.state(None).await?))
-        });
-        self.0
-            .changes
-            .run("module marketplace", work, &Abort::new())
+            // A download can take minutes, so it is done before the turn: the other changes go on.
+            let packages = inner.download(&action).await?;
+            let turns = Arc::clone(&inner);
+            let work = Box::pin(async move {
+                inner.act(action, packages).await?;
+                let catalog = inner.runtime.catalog().refresh(true).await?;
+                let market = inner
+                    .marketplace
+                    .list(&catalog.config.marketplaces, refresh)
+                    .await;
+                Ok((market, inner.runtime.state(None).await?))
+            });
+            let done = turns.changes.run("module marketplace", work, &Abort::new());
+            done.await
+        })
     }
 }
 
@@ -118,9 +122,9 @@ impl Inner {
         self.host.commit(Box::new(change), Vec::new()).await
     }
 
-    /// Saves folders that were just written, or deletes them again.
-    async fn commit_installed(&self, created: Vec<PathBuf>) -> Result<()> {
-        let dirs: Vec<String> = created.iter().map(|path| text(path)).collect();
+    /// Saves folders that were just written, or puts back what was there.
+    async fn commit_installed(&self, created: Vec<Published>) -> Result<()> {
+        let dirs: Vec<String> = created.iter().map(|one| text(&one.folder)).collect();
         let edit = move |section: &mut ModulesConfig| {
             for dir in dirs {
                 section.disabled.retain(|known| *known != dir);
@@ -129,12 +133,45 @@ impl Inner {
         };
         let saved = self.commit(Box::new(edit)).await;
         if saved.is_err() {
-            delete(created).await;
+            let undo = move || {
+                created.iter().for_each(Published::undo);
+                Ok(())
+            };
+            let _ = task::blocking("undo modules", Box::new(undo)).await;
         }
         saved
     }
 
-    async fn act(&self, action: MarketplaceAction) -> Result<()> {
+    /// What an installation brings: the module and what it requires. Nothing for other actions.
+    async fn download(&self, action: &MarketplaceAction) -> Result<Vec<ModulePackage>> {
+        let MarketplaceAction::Install {
+            source,
+            name,
+            revision,
+        } = action
+        else {
+            return Ok(Vec::new());
+        };
+        let catalog = self.runtime.catalog().refresh(true).await?;
+        let available = self
+            .marketplace
+            .list(&catalog.config.marketplaces, false)
+            .await
+            .entries;
+        if !available
+            .iter()
+            .any(|entry| entry.source == *source && entry.name == *name)
+        {
+            let text = "Module is unavailable. Reload the marketplace.";
+            return Err(Error::invalid(text));
+        }
+        let installed: HashSet<String> = catalog.modules.keys().cloned().collect();
+        self.marketplace
+            .packages(source, name, revision, &installed)
+            .await
+    }
+
+    async fn act(&self, action: MarketplaceAction, mut packages: Vec<ModulePackage>) -> Result<()> {
         match action {
             MarketplaceAction::List { .. } => Ok(()),
             MarketplaceAction::AddSource { url } => {
@@ -148,30 +185,21 @@ impl Inner {
                 };
                 self.commit(Box::new(edit)).await
             }
-            MarketplaceAction::Install {
-                source,
-                name,
-                revision,
-            } => {
+            MarketplaceAction::Install { name, .. } => {
+                // Another change may have installed some of them during the download.
                 let catalog = self.runtime.catalog().refresh(true).await?;
-                let available = self
-                    .marketplace
-                    .list(&catalog.config.marketplaces, false)
-                    .await
-                    .entries;
-                if !available
-                    .iter()
-                    .any(|entry| entry.source == source && entry.name == name)
+                let cwd = self.host.cwd();
+                // One that lies elsewhere, such as in the repository, is not Flecten's to replace.
+                if let Some(installed) = catalog.modules.get(&name)
+                    && installed.package.path.parent() != Some(&managed_dir(&cwd))
                 {
-                    let text = "Module is unavailable. Reload the marketplace.";
+                    let text = "Module is already installed. Manage it in Installed.";
                     return Err(Error::invalid(text));
                 }
-                let installed: HashSet<String> = catalog.modules.keys().cloned().collect();
-                let packages = self
-                    .marketplace
-                    .packages(&source, &name, &revision, &installed)
-                    .await?;
-                let cwd = self.host.cwd();
+                packages.retain(|package| {
+                    let own = &package.manifest.name;
+                    *own == name || !catalog.modules.contains_key(own)
+                });
                 let publish = move || publish_all(&cwd, &packages);
                 let created = task::blocking("install modules", Box::new(publish)).await?;
                 self.commit_installed(created).await
@@ -227,7 +255,10 @@ impl Inner {
         };
         self.commit(Box::new(edit)).await?;
         if folder.parent() == Some(&managed_dir(cwd)) {
-            delete(vec![folder]).await;
+            let cwd = cwd.to_owned();
+            let work = move || set_aside(&cwd, &folder).map(drop);
+            // The module is off by now, whatever becomes of its folder.
+            let _ = task::blocking("remove module", Box::new(work)).await;
         }
         Ok(())
     }
@@ -321,30 +352,16 @@ fn add(list: &mut Vec<String>, item: String) {
 }
 
 /// Writes all packages, or none.
-fn publish_all(cwd: &Path, packages: &[ModulePackage]) -> Result<Vec<PathBuf>> {
+fn publish_all(cwd: &Path, packages: &[ModulePackage]) -> Result<Vec<Published>> {
     let mut created = Vec::new();
     for package in packages {
         match publish_module(cwd, package) {
-            Ok(path) => created.push(path),
+            Ok(one) => created.push(one),
             Err(error) => {
-                remove_folders(&created);
+                created.iter().rev().for_each(Published::undo);
                 return Err(error);
             }
         }
     }
     Ok(created)
-}
-
-async fn delete(folders: Vec<PathBuf>) {
-    let work = move || {
-        remove_folders(&folders);
-        Ok(())
-    };
-    let _ = task::blocking("delete modules", Box::new(work)).await;
-}
-
-fn remove_folders(folders: &[PathBuf]) {
-    for folder in folders {
-        let _ = std::fs::remove_dir_all(folder);
-    }
 }

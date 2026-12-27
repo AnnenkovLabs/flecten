@@ -4,7 +4,9 @@ use std::collections::HashMap;
 
 use fl_base::Result;
 use fl_proto::Validate;
-use fl_proto_services::git::{MergeMethod, PullDetail, PullReview, PullThread, PullVerdict};
+use fl_proto_services::git::{
+    MergeMethod, PullChecks, PullDetail, PullReview, PullThread, PullVerdict,
+};
 
 use super::Workflow;
 use super::api::unexpected;
@@ -55,8 +57,13 @@ pub(super) fn detail(
     repository: &DetailRepository,
     pull: &Detail,
     checks: &[Check],
+    running: bool,
 ) -> Result<PullDetail> {
     let checks: Vec<_> = checks.iter().map(map::check).collect();
+    let summary = match map::check_summary(&checks) {
+        PullChecks::Passing | PullChecks::None if running => PullChecks::Pending,
+        summary => summary,
+    };
     let threads: Vec<PullThread> = pull
         .review_threads
         .present()
@@ -122,7 +129,7 @@ pub(super) fn detail(
             .present()
             .any(|thread| thread.comments.more());
     let mut result = PullDetail {
-        pull: map::pull(&pull.fields, map::check_summary(&checks), unresolved)?,
+        pull: map::pull(&pull.fields, summary, unresolved)?,
         body: pull.body.clone(),
         labels: labels.map(|label| label.name.clone()).collect(),
         reviewers,

@@ -1,4 +1,6 @@
 import {
+  THEME_COLOR_PRESETS,
+  THEME_COLOR_SLOTS,
   THEME_DEFAULT_COLORS,
   type ThemeColorOverrides,
   type ThemeId,
@@ -283,7 +285,7 @@ export function mixHex(first: string, second: string, weightFirst: number): stri
 }
 
 /** Keep derived secondary ink readable without changing the chosen primary ink or surfaces. */
-function readableSecondary(candidate: string, surfaces: string[]): string {
+export function readableSecondary(candidate: string, surfaces: string[]): string {
   const worst = (color: string): number =>
     Math.min(...surfaces.map((background) => contrastRatio(color, background)));
   if (worst(candidate) >= 4.5) return candidate;
@@ -298,6 +300,27 @@ function readableSecondary(candidate: string, surfaces: string[]): string {
   }
   return target;
 }
+
+const dark = THEME_COLOR_PRESETS.find((preset) => preset.id === "dark");
+
+/** The Dark palette follows the dark tokens of T3 Code to the value, so nothing of it is mixed. */
+const DARK_VALUES: Record<string, string> = {
+  "--primary-end": "#346bf1",
+  "--primary-hover": "#4c7df3",
+  "--on-primary": "#ffffff",
+  "--raised": "#1a1a1a",
+  "--raised-hover": "#1e1e1e",
+  "--text-body": "#f5f5f5",
+  "--text-2": "#a3a3a3",
+  "--muted": "#8f8f8f",
+  "--line": "rgba(255, 255, 255, 0.08)",
+  "--line-strong": "rgba(255, 255, 255, 0.11)",
+  "--warning": "#ffb900",
+  "--error": "#ff6467",
+  "--success": "#00d492",
+  "--add": "#00d492",
+  "--del": "#ff6467",
+};
 
 export function deriveThemeVariables(
   theme: ThemeId,
@@ -369,6 +392,9 @@ export function deriveThemeVariables(
     vars["--line"] = `rgba(${ink.r}, ${ink.g}, ${ink.b}, ${light ? "0.1" : "0.08"})`;
     vars["--line-strong"] = `rgba(${ink.r}, ${ink.g}, ${ink.b}, ${light ? "0.18" : "0.14"})`;
   }
+
+  if (dark && THEME_COLOR_SLOTS.every((slot) => overrides[slot] === dark.colors[slot]))
+    Object.assign(vars, DARK_VALUES);
 
   return vars;
 }

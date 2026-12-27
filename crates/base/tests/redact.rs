@@ -234,3 +234,49 @@ fn a_used_secret_is_replaced_longest_form_first_and_a_code_only_as_a_word() {
         "[[password:a.test]] x[[password:a.test]]x [[code:a.test]], 1730915 [[code:a.test]]"
     );
 }
+
+#[test]
+fn a_password_inside_an_address_is_masked_whatever_the_scheme() {
+    let cases = [
+        (
+            "postgres://u:hunter2@host/db",
+            "postgres://u:[redacted]@host/db",
+        ),
+        (
+            "see redis://:hunter2@host:6379 and https://a:b@c@d.io/x?y=1",
+            "see redis://:[redacted]@host:6379 and https://a:[redacted]@d.io/x?y=1",
+        ),
+    ];
+    for (address, masked) in cases {
+        assert_eq!(redact(address), masked);
+        assert_eq!(redact(masked), masked);
+        assert_eq!(chunks(address, 3, &[]), masked);
+    }
+    for harmless in [
+        "http://localhost:3000/@vite/client",
+        "ssh://git@github.com/o/r.git",
+        "postgres://{user}:{password}@{host}/db",
+        "amqp://guest:${PASS}@host",
+    ] {
+        assert_eq!(redact(harmless), harmless);
+    }
+}
+
+#[test]
+fn a_word_about_tokens_is_no_credential() {
+    for text in [
+        "Design tokens: colors, spacing and type",
+        "max_tokens: 4000",
+        "run it with --password-stdin and --token --yes",
+    ] {
+        assert_eq!(fl_base::redact::redact(text), text);
+    }
+    for text in [
+        "PASSWORD_PROD=hunter22x",
+        "mysql --password hunter22x -u root",
+        "curl --cookie sid=hunter22x https://a.test",
+    ] {
+        let masked = fl_base::redact::redact(text);
+        assert!(!masked.contains("hunter22x"), "{masked}");
+    }
+}

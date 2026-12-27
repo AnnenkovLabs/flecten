@@ -14,6 +14,7 @@
   <div class="git-files">
   {#if !git.status}<p role="status">{t("Checking Git…")}</p>{:else if !git.status.repository}<p>{t("This folder has no Git repository. Create one by running git init in the terminal.")}</p>{:else}
     {#each [{ label: t("Staged"), files: staged, staged: true }, { label: t("Changes"), files: changes, staged: false }] as group}<details open><summary>{group.label}<span>{group.files.length}</span></summary>{#each group.files as entry (entry.path)}<div class="git-file" class:selected={git.diff?.path === entry.path && git.diff.staged === group.staged}><button class="open-diff" type="button" data-tooltip={entry.path} onclick={() => onDiff(entry.path, group.staged)}><Icon name="file" size={14} /><span>{splitPath(entry.path).name}<small>{splitPath(entry.path).dir}</small></span><b>{group.staged ? entry.index : entry.worktree}</b></button><button type="button" disabled={git.busy} aria-label={`${group.staged ? t("Unstage") : t("Stage")} ${entry.path}`} data-tooltip={group.staged ? t("Unstage") : t("Stage")} onclick={() => void git.change(group.staged ? "unstage" : "stage", entry.path)}><Icon name={group.staged ? "x" : "plus"} size={14} /></button></div>{/each}</details>{/each}
+    {#if git.status.truncated}<p role="status">{t("Not all changes are listed.")}</p>{/if}
     {#if !git.status.entries.length}<p>{t("No changes. The working tree is clean.")}</p>{/if}
   {/if}
   </div>

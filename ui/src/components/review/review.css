@@ -304,3 +304,8 @@
     border-bottom: 0;
   }
 }
+
+.review-intended > summary {
+  cursor: pointer;
+  margin-bottom: 6px;
+}

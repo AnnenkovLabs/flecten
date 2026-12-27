@@ -1,7 +1,7 @@
 //! Shows the answer to the user, in their language when the run is translated.
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use fl_base::{Abort, Result};
 use fl_events::EventKind;
@@ -20,6 +20,8 @@ pub(crate) enum Channel {
 struct Screen {
     emit: EventSink,
     has_started: AtomicBool,
+    /// What reached the screen, as answer and reasoning.
+    seen: Mutex<(String, String)>,
 }
 
 impl Screen {
@@ -27,10 +29,13 @@ impl Screen {
         if text.is_empty() {
             return;
         }
+        let mut seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
         if channel == Channel::Reasoning {
+            seen.1.push_str(&text);
             (self.emit)(EventKind::ReasoningDelta { text });
             return;
         }
+        seen.0.push_str(&text);
         if !self.has_started.swap(true, Ordering::Relaxed) {
             (self.emit)(EventKind::MessageStarted);
         }
@@ -48,6 +53,7 @@ impl Presentation {
         let screen = Arc::new(Screen {
             emit,
             has_started: AtomicBool::new(false),
+            seen: Mutex::default(),
         });
         let translation = language
             .filter(|language| !is_english(&language.language()))
@@ -101,6 +107,18 @@ impl Presentation {
             reasoning: reasoning.to_owned(),
             summary: None,
         }))
+    }
+
+    /// The translated part of an answer that the user already reads.
+    pub fn shown(&self) -> Option<MessageDisplay> {
+        self.translation.as_ref()?;
+        let seen = self.screen.seen.lock();
+        let (text, reasoning) = seen.unwrap_or_else(PoisonError::into_inner).clone();
+        Some(MessageDisplay {
+            text,
+            reasoning,
+            summary: None,
+        })
     }
 
     /// Stops a translation that nobody needs any more.

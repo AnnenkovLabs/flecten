@@ -5,17 +5,17 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use fl_base::strings::trim;
 use fl_base::{Abort, BoxFuture, Result, task, utf16};
-use fl_events::event::RunRole;
+use fl_events::event::{MessageOrigin, RunRole};
 use fl_events::{Command, Event, EventKind, RunResult, RunStopReason};
 use fl_ports::{RunBudget, Twin, TwinFailure};
 use fl_proto::actor::is_human;
 use fl_proto::difficulty::Difficulty;
 use fl_proto_services::twin::{TwinArea, TwinEpisode, TwinPhase};
 use fl_proto_services::twin_activity::{TwinActivity, TwinActivityState};
-use fl_twin_data::TwinRevisionLoopGuard;
+use fl_twin_data::{TwinRevisionLoopGuard, is_control_tool};
 use tokio::sync::oneshot;
 
-use super::dispatch::{activity, is_control, is_passive, result_text};
+use super::dispatch::{activity, is_passive, result_text};
 use super::look::{Look, prepare};
 use super::recorder::Recorder;
 use crate::accounting::account_twin_usage;
@@ -117,6 +117,8 @@ fn words_of(event: &Event) -> Option<&str> {
         EventKind::SteerApplied(applied) => is_human(applied.actor).then_some(&*applied.text),
         EventKind::SessionStarted(started) => {
             let by_program = started.internal == Some(true)
+                // A task of a line is written by its agent.
+                || matches!(started.origin, Some(MessageOrigin::Line(_)))
                 || started.resumed == Some(true)
                 || started.continuation == Some(true)
                 || started.role == Some(RunRole::Worker);
@@ -271,8 +273,8 @@ impl State {
             kind => kind,
         };
         match kind {
-            EventKind::ToolFinished { call, .. } if !is_control(&call.name) => {
-                self.recorder.step(&call.name, &call.args);
+            EventKind::ToolFinished { call, result } if !is_control_tool(&call.name) => {
+                self.recorder.step(&call.name, &call.args, result.ok);
             }
             EventKind::MessageFinished(message) if !trim(&message.text).is_empty() => {
                 self.recorder.reply(&message.text);
@@ -323,7 +325,9 @@ impl Inner {
     }
 
     fn learn(self: &Arc<Self>, episodes: Vec<TwinEpisode>) {
-        let Some(twin) = &self.host.twin else {
+        // A spent budget buys no lesson; the words stay in the journal for an import.
+        let is_spent = self.host.ledger.stop_reason().is_some();
+        let Some(twin) = self.host.twin.as_ref().filter(|_| !is_spent) else {
             return;
         };
         for episode in episodes {
@@ -365,12 +369,12 @@ impl Inner {
                 let session_id = (self.host.session_id)();
                 self.learn(state.recorder.answered(&session_id, resolution));
             }
-            EventKind::ToolFinished { call, .. } => {
+            EventKind::ToolFinished { call, result } => {
                 state.main_used_worker |= !of_worker && call.name == "worker";
-                if is_control(&call.name) {
+                if is_control_tool(&call.name) {
                     return;
                 }
-                state.recorder.step(&call.name, &call.args);
+                state.recorder.step(&call.name, &call.args, result.ok);
                 if is_passive(&call.name) {
                     return;
                 }

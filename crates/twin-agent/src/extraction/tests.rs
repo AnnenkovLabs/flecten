@@ -14,6 +14,7 @@ fn message(id: &str, text: &str, before: Option<&str>) -> SourceMessage {
         preceding_assistant: before.map(str::to_owned),
         before: None,
         after: None,
+        said_at: Some(200),
     }
 }
 
@@ -39,6 +40,7 @@ fn known(id: &str, layer: TwinLayer) -> TwinCandidate {
             quote: "q".to_owned(),
             digest: "d".to_owned(),
             preceding_assistant: None,
+            said_at: Some(100),
         }],
     }
 }
@@ -76,7 +78,7 @@ fn keeps_what_a_quote_supports_under_a_stable_name() {
         known("hint-1", TwinLayer::Hint),
     ];
     let accepted = accept_extraction(answer, &batch(), &known, &[], false).unwrap();
-    assert_eq!(accepted.retired, ["hint-1"]);
+    assert_eq!(accepted.retired, [("hint-1".to_owned(), 200)]);
     // Libraries on disk have these names.
     let names: Vec<&str> = accepted.candidates.iter().map(|c| c.id.as_str()).collect();
     assert_eq!(
@@ -136,4 +138,37 @@ fn the_format_is_strict() {
     assert_eq!(format.name, "twin_extraction");
     assert_eq!(serde_json::to_value(&format).unwrap()["strict"], true);
     assert_eq!(format.schema["required"], json!(["candidates"]));
+}
+
+#[test]
+fn older_words_disprove_nothing_newer_and_a_broken_candidate_is_lost_alone() {
+    let mut newer = known("pattern-1", TwinLayer::Pattern);
+    newer.evidence[0].said_at = Some(300);
+    let mut older = proposed("m2", "plain");
+    older["layer"] = "rule".into();
+    older["contradicts"] = json!(["pattern-1"]);
+    let mut long = proposed("m2", "plain");
+    long["summary"] = "x".repeat(301).into();
+    let answer = json!({ "candidates": [long, older] });
+    let accepted = accept_extraction(answer, &batch(), &[newer], &[], false).unwrap();
+    assert!(accepted.retired.is_empty());
+    assert_eq!(accepted.candidates.len(), 1);
+    assert_eq!(accepted.candidates[0].layer, TwinLayer::Case);
+}
+
+#[test]
+fn a_remark_is_a_rule_only_with_the_words_that_say_it_always_holds() {
+    let said = [message("m1", "Из кнопки убери тень, и так всегда.", None)];
+    for (standing, layer) in [
+        ("и так всегда", TwinLayer::Rule),
+        ("", TwinLayer::Case),
+        ("from now on", TwinLayer::Case),
+    ] {
+        let mut rule = proposed("m1", "убери тень");
+        rule["layer"] = "rule".into();
+        rule["standing"] = standing.into();
+        let answer = json!({ "candidates": [rule] });
+        let accepted = accept_extraction(answer, &said, &[], &[], false).unwrap();
+        assert_eq!(accepted.candidates[0].layer, layer, "{standing}");
+    }
 }

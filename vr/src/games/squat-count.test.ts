@@ -21,4 +21,8 @@ test("counts only honest squats and survives noise", () => {
   // A tracking glitch to the floor is ignored.
   expect(counter.step(0.4, 1 / 72)).toBeUndefined();
   expect([counter.count, counter.shallow]).toEqual([2, 1]);
+  // Tracking that comes back with the head low is believed, and counting goes on.
+  for (let i = 0; i < 72; i++) counter.step(1.2, 1 / 72);
+  for (let i = 0; i < 72; i++) counter.step(1.62, 1 / 72);
+  expect(squat(counter, 0.45)).toContain("rep");
 });

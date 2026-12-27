@@ -12,6 +12,13 @@ export default {
   "Widget from {0}: {1}": ["Widget from ", 0, ": ", 1],
   Expand: "Expand",
   "Saved copy, the service is not connected": "Saved copy, the service is not connected",
+  "The result is too large for the widget, so it got only the text":
+    "The result is too large for the widget, so it got only the text",
+  "Port {0} is taken on this computer, so the sign-in cannot come back": [
+    "Port ",
+    0,
+    " is taken on this computer, so the sign-in cannot come back",
+  ],
   "The widget did not open": "The widget did not open",
   "{0} asks you to open a page": [0, " asks you to open a page"],
   "{0} needs you to sign in to continue": [0, " needs you to sign in to continue"],

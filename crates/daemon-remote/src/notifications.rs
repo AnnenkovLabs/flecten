@@ -3,6 +3,7 @@
 use std::path::Path;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, Weak};
+use std::time::Duration;
 
 use fl_base::json::JsonObject;
 use fl_base::{Abort, BoxFuture, task, time, utf16};
@@ -17,13 +18,15 @@ use serde_json::Value;
 
 use crate::approvals::{Approvals, Asked};
 use crate::away::{AwayChats, Watched, payload};
-use crate::devices::Devices;
+use crate::devices::{Devices, expired};
 use crate::http::lock;
 use crate::storage::Storage;
 use crate::turn::{ChatEvent, Turn};
 use crate::web_push::send_push;
 
 const PRESENT_MS: i64 = 120_000;
+/// Before the one more try of a send that the network or the push service lost.
+const RETRY: Duration = Duration::from_secs(5);
 
 type Turns = Vec<(Weak<Workspace>, std::collections::HashMap<String, Turn>)>;
 
@@ -116,8 +119,13 @@ impl Notifications {
                 && let (Some(body), Some(line), Some(name)) =
                     (text("text"), text("lineId"), text("name"))
             {
+                // An approval is told as one; it is answered in the chat, so it has no buttons.
+                let kind = match text("kind") {
+                    Some("approval") => RemotePushKind::Approval,
+                    _ => RemotePushKind::Message,
+                };
                 self.deliver(RemotePushPayload {
-                    kind: RemotePushKind::Message,
+                    kind,
                     chat: name.to_owned(),
                     project: "Lines".into(),
                     text: Some(utf16::head(body, 200).to_owned()),
@@ -275,13 +283,21 @@ impl Notifications {
             let sends = this.storage.devices().into_iter().map(|device| {
                 let (this, vapid, payload, signal) = (&this, &vapid, &payload, &signal);
                 async move {
-                    let subscription = device.push?;
+                    let subscription = device.push.clone()?;
+                    // One that may no longer sign in was lost or sold: it goes and hears nothing.
+                    if expired(&device, time::now_ms()) {
+                        this.devices.revoke(&device.id).await.ok()?;
+                        return None;
+                    }
                     if !test && this.devices.visible(&device.id) {
                         return None;
                     }
-                    let status = send_push(&subscription, payload, vapid, signal)
-                        .await
-                        .ok()?;
+                    let mut status = send_push(&subscription, payload, vapid, signal).await;
+                    if status.as_ref().map_or(true, |status| *status >= 500) {
+                        signal.sleep(RETRY).await.ok()?;
+                        status = send_push(&subscription, payload, vapid, signal).await;
+                    }
+                    let status = status.ok()?;
                     let same = this.storage.device(&device.id).and_then(|now| now.push)
                         == Some(subscription);
                     if (status == 404 || status == 410) && same {

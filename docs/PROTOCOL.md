@@ -41,7 +41,7 @@ The Electron shell validates every command before forwarding it: JSON object, `t
 
 ## Pre-Launch Migration
 
-Before starting the normal core service, the sidecar may emit `storage.migration` events matching `shared/storage-migration.ts`: `version`, `phase`, `step`, `completed`, `total`, `paths`, `backups`, and optional `currentPath` and `error`. Phases are `required`, `running`, `failed`, and `complete`. While migration is pending, `hello`, `status`, and `storage.status` return the current migration snapshot and all other core commands are blocked. `storage.migrate` acknowledges startup immediately and streams progress via events (duplicate calls while running are idempotent). `storage.accept` is valid after `complete`, re-verifies published data, records acceptance durably, and boots the core; the UI modal closes only once a live core `status` arrives.
+Before starting the normal core service, the sidecar may emit `storage.migration` events matching `shared/storage-migration.ts`: `version`, `phase`, `step`, `completed`, `total`, `paths`, `backups`, and optional `currentPath`, `error` and `damaged` (the `path` of a record that cannot be read, and `canRepair`). Phases are `required`, `running`, `failed`, and `complete`. While migration is pending, `hello`, `status`, and `storage.status` return the current migration snapshot and all other core commands are blocked. `storage.migrate` acknowledges startup immediately and streams progress via events (duplicate calls while running are idempotent). `storage.accept` is valid after `complete`, re-verifies published data, records acceptance durably, and boots the core; the UI modal closes only once a live core `status` arrives.
 
 The migration transaction log at `.flecten-migration/v1/state.json` advances through `planned`, `backed-up`, `merged`, `verified`, `retiring`, `retired`, `published`, and `ready`. Each source records a content `scope` (`durable` for new plans; legacy transactions without `scope` default to `full`). Prior to `retiring` (while all source stores remain in place and no `retired-*` directory exists), a legacy `full` plan upgrades automatically to a `durable` revision without walking rebuildable trees: the exact prior state is preserved via an immutable `state-N-full.json` link, existing backups stay untouched, and the upgraded plan writes into `originals-N`. Once `retiring` begins, full-scope checks stay pinned. `originals/current` and `originals/legacy` backups are verified by SHA-256 within scope, original directories are preserved intact as `retired-current` and `retired-legacy`, and publication uses atomic directory renames with `fsync`. Interrupted runs resume automatically on restart, unaccepted completions re-open the confirmation screen, remembered accessible projects migrate together without recreating deleted folders, and discovery inspects only metadata directories of selected and remembered roots rather than crawling user trees.
 
@@ -93,8 +93,9 @@ When translation is enabled, `session.started.prompt` keeps the user's original 
 | `atlas.trash.restore` | no | `space`, `id` | Restored `path` |
 | `atlas.search` | no | `query`, `space?`, `limit?` | `hits` across selected or both spaces, titles first, default limit 30 |
 | `atlas.link` | no | `space`, `path`, `sessionId` | ACK after linking the session once |
+| `atlas.image.add` | no | `space`, `path`, `name`, `data` (base64, at most 10 MB) | `name` of the picture written beside the page |
 | `atlas.board.get` | no | `space`, `path` | `AtlasBoard` with cards |
-| `atlas.board.save` | no | `space`, `path`, `board` | ACK after saving board metadata |
+| `atlas.board.save` | no | `space`, `path`, `board` | `revision` of the saved `board.json`; a `board.revision` that no longer matches is a conflict |
 | `atlas.card.save` | no | `space`, `board`, `card` | `revision`, checking the supplied card revision |
 | `atlas.card.delete` | no | `space`, `board`, `id` | Trash item `id` |
 | `atlas.proposals.list` | no | `space?`, `path?` | `proposals` awaiting review |
@@ -162,6 +163,7 @@ When translation is enabled, `session.started.prompt` keeps the user's original 
 | `memory.forget` | no | `id` | ACK after writing the memory tombstone |
 | `storage.status` | no | none | current `migration` snapshot, or `null` once accepted |
 | `storage.migrate` | no | none | immediate ACK, followed by live `storage.migration` progress events |
+| `storage.repair` | no | none | Sets a damaged record of the migration aside in `damaged-N` and plans again; refused when `damaged.canRepair` is false |
 | `storage.accept` | no | none | ACK after verification and durable acceptance, then core startup |
 | `twin.get` | no | none | `twin`: shared case library, sources, and training state |
 | `twin.scan` | no | none | `twin`: discovered source paths and session counts |
@@ -184,6 +186,8 @@ When translation is enabled, `session.started.prompt` keeps the user's original 
 | `review.list` | no | none | `review.runs`: saved run summaries, newest first |
 | `review.triage` | no | `id`, `findingIds`, `triage` | `review.run`, plus `review.handoff` (fix prompt for a new chat) when `triage` is `fixing` |
 | `review.delete` | no | `id` | `review.runs` after removing the saved run |
+| `review.forget` | no | `file`, `title` | `review.overview` without that remembered dismissal |
+| `review.unsuggest` | no | none | `review.suggestions`: cancels the running suggestion request |
 | `server.clone` | no | `url`, `name?` | `project`: clones a repository into `<profile>/projects/<name>` on the server with the system `git` and saves it as a server project |
 | `server.providers.copy` | no | `providers` | `providers`: copies the API-key credentials of the named providers to the server; sign-ins are not copied |
 | `server.remove` | no | `path` | ACK: removes a cloned server project once its workspaces are idle |
@@ -237,6 +241,7 @@ When translation is enabled, `session.started.prompt` keeps the user's original 
 | `steer` | yes | `text`, `attachments?`, `inlineImages?`, `contexts?`, `id?`, `origin?`, `voiceShare?`, `surface?` | `result`; injects message into active run (`steer.applied`) |
 | `queue.add` | yes | `text`, `attachments?`, `inlineImages?`, `contexts?`, `id?`, `voiceShare?`, `surface?` | `result`; enqueues message for next run |
 | `queue.edit` | yes | `id`, `text` | `result` |
+| `queue.hold` | yes | `id`, `held` | `result`; while `held`, the message and those behind it do not go out; lets the queue go on when released |
 | `queue.remove` | yes | `id` | `result` |
 | `queue.send` | yes | `id` | `result`; sends a queued message visually right away and delivers it at the next safe point (or starts a run immediately when idle) |
 | `approval.respond` | yes | `id`, `decision`, `feedback?` | `result` |
@@ -267,7 +272,7 @@ When translation is enabled, `session.started.prompt` keeps the user's original 
 | `access.set` | no | `mode: agent/confirm/full` | `info`; followed by `status` |
 | `agent.ui.result` | no | `result` (`id`, `ok`, `data?`, `error?`) | no body; a window answers an `agent.ui` message, and the first answer counts |
 | `voice.status` | no | none | `voice`: `engine` (`api` or `local`), `providerId`, provider or model name, `model`, `language`, `live` (a local model keeps up with speech). A local model starts loading; an error says what is not installed. `speech`: `engine`, `voice`, `ready`, `message?` |
-| `voice.transcribe` | no | `id` (UUID), `audio` (base64: <= 2 MiB for API, <= 2,900,044-byte WAV for local), `mimeType`, `live?` (another recording follows soon: the local model stays loaded for it), `destination?` (`engine`, `providerId`, `model`, `language` from `voice.status`) | `text`: transcribed speech |
+| `voice.transcribe` | no | `id` (UUID), `audio` (base64: <= 2,900,044 bytes, 90 s of 16 kHz mono WAV), `mimeType`, `live?` (another recording follows soon: the local model stays loaded for it), `destination?` (`engine`, `providerId`, `model`, `language` from `voice.status`) | `text`: transcribed speech |
 | `voice.cancel` | no | `id` | stops a transcription or synthesis with its process, or a download, which can be continued |
 | `voice.check` | no | `id` (UUID), `language` (`auto` or an ISO 639 code) | `voiceSetup`: `engine` (installed or not), `languages`, `device?`, `recommended?`, `models` (`id`, `name`, `bytes`, `languages`, `missing`, `error?`, `installed`, `speed`), `download?` (`model?`, `received`, `total`) |
 | `voice.prepare` | no | `id` (UUID), `language`, `model?` | downloads the recognition engine and the given model; returns `voiceSetup` |
@@ -285,14 +290,14 @@ When translation is enabled, `session.started.prompt` keeps the user's original 
 | `trust.accept` | no | none | `info`; persists workspace trust, followed by `status` |
 | `trust.reject` | no | none | `info`; persists workspace rejection, followed by `status` |
 | `projects.list` | no | none | `projects`: registered folders, trust state, sessions, plus the `projectRoot: null` group |
-| `git.status` | optional | `sessionId?`, `fetch?` | `gitStatus` for the project folder or the chat worktree. An optional fetch refreshes remote tracking refs at most once per 45 seconds per repository. |
+| `git.status` | optional | `sessionId?`, `fetch?` | `gitStatus` for the project folder or the chat worktree. An optional fetch refreshes remote tracking refs at most once per 45 seconds per repository. After a failed one, such as a refused sign-in, the repository is not fetched in the background again for 30 minutes, or until a push or an update through `git.run` succeeds. A file in `files` with `partial` is staged in part and changed again; a commit takes the whole file. |
 | `git.run` | optional | `actionId`, `sessionId?`, `action`, `expectedBranch`, `message?`, `paths?`, `newBranch?`, `draft?` | `gitResult` with the branch, completed changes and current status. A branch mismatch stops the action before changes. |
 | `git.cancel` | no | `actionId` | ACK after requesting cancellation of that git action |
 | `git.branches` | optional | `sessionId?` | `branches` in newest-first order, including branches available to track |
 | `git.switch` | optional | `sessionId?`, `branch`, `create?` | `gitStatus` after switching or creating the branch |
 | `pulls.links` | no | none | `pullLinks` by chat id |
-| `pulls.list` | optional | `sessionId?`, `state?`, `involvement?`, `query?` | `pulls` ordered by latest update. State defaults to `open`. |
-| `pulls.get` | optional | `sessionId?`, `number` | `pullDetail` with checks and review discussion |
+| `pulls.list` | optional | `sessionId?`, `state?`, `involvement?`, `query?` | `pulls` ordered by latest update. State defaults to `open`. When the remote is a fork, this and every other pull request of the checkout is that of the parent repository, unless the fork itself has an open one for the branch. |
+| `pulls.get` | optional | `sessionId?`, `number` | `pullDetail` with checks and review discussion. Checks stay `pending` while a GitHub Actions workflow of the head commit has not ended, also when every check so far has passed. |
 | `pulls.act` | optional | `PullActSchema` | Updated `pullDetail`. Merge and auto-merge check the expected head commit. |
 | `pulls.link` | yes | `sessionId`, `number` | Updated `pullLinks` |
 | `pulls.unlink` | yes | `sessionId`, `number` | Updated `pullLinks`. Discovery skips the removed pull request for this chat. |
@@ -339,14 +344,16 @@ When translation is enabled, `session.started.prompt` keeps the user's original 
 | `files.list` | no | none | `files` |
 | `files.change` | no | `operation`, `path`, `destination?`, `directory?`, `confirm?` | file/directory create, rename, or trash result |
 | `files.search` | no | `query`, `caseSensitive`, `wholeWord`, `include` | `search`: workspace search matches |
-| `files.replace` | no | search and replacement parameters | `replacement`: verified workspace replacement result |
-| `files.git` | no | `action`, `path?`, `staged?`, `message?` | `git`: repository status or operation result |
+| `files.replace` | no | search and replacement parameters | `replacement`: verified workspace replacement result; a preview also lists `skipped` files with a `reason` |
+| `files.git` | no | `action`, `path?`, `staged?`, `message?` | `git`: repository status or operation result; `truncated` when a status or a diff was cut |
 | `ide.terminal` | no | `action`, `id?`, `shell?`, `cwd?`, `title?`, `data?`, `cursor?`, `cols?`, `rows?`, `noReply?`, `agent?` | `terminal`: multi-tab native user PTYs and live agent PTY tabs. `create` with `agent` marks a tab an agent opened; `run` types one line into such a tab only when its line is empty and no program holds it |
 | `browser` | no | `action`, `sessionId?`, the fields of the action (`shared/browser.ts`), `noReply?` | `browser`: the agent browser of a chat. State, watching, control, tabs, input while the person has control, pause and drawing, the passkey question, the offer to save a login, logs, and login import. An agent tool cannot send it |
 | `browser.library` | no | the fields of `BrowserLibraryCommand` (`shared/browser-library.ts`) | `library`: saved logins and the vault lock, profiles, contacts, privacy, extensions and history, for the person's settings. An agent tool cannot send it |
-| `files.read` | no | `path` | `file`: `path`, `size`, `text`, `truncated`, `binary`, `kind?`, `mime?`, `hash?`, `readOnlyReason?` |
+| `files.read` | no | `path` | `file`: `path`, `size`, `text`, `truncated`, `binary`, `kind?`, `mime?`, `hash?`, `readOnlyReason?`, `modified` |
 | `files.sqlite` | no | `action`, `path`, `table?`, `limit?`, `offset?`, `orderBy?`, `orderDir?`, `search?`, `sql?` | `sqlite`: read-only SQLite schema inspection, paginated table rows, or query result |
 | `files.write` | no | `path`, `text`, `expectedHash` | updated `file` snapshot |
+| `files.draft` | no | `path`, `text?`, `hash?` | none: keeps the unsaved text of a file, or removes it when `text` is absent |
+| `files.drafts` | no | none | `drafts`: unsaved texts left for this project |
 | `commands.list` | no | none | `commands` |
 
 [Atlas](ATLAS.md) uses the schemas in `shared/atlas.ts`. Paths are relative to the selected `project` or `personal` space. Failed Atlas operations can return `ok: false` with the same string in `error` and `code`. Codes include `invalid_path`, `not_found`, `exists` and `conflict`. A conflict includes the current `revision` or null for a missing file.
@@ -365,6 +372,7 @@ Field semantics:
 - `difficulty`: `standard`, `cardinal`, `flash`, `ux-overthink`, `crash-test`, or `persistent`. When omitted, the chat keeps the mode already in force. `session.started.difficulty` reports it and is absent in chats that never left Standard.
 - `files.read`: project-relative path with symlinks resolved prior to boundary checks (external paths, FIFOs, and device nodes are rejected). Returns up to 512 KiB of secret-redacted UTF-8 text aligned to a line boundary (`truncated: true`), or `binary: true` with empty `text` for binary files; backs both the file viewer and full tool-log inspection.
 - `files.write`: atomically updates an existing UTF-8 file up to 512 KiB while preserving permissions and BOM. `expectedHash` must match the latest `files.read` (on mismatch, write rejects and prompts reloading). Binary, truncated, redacted, UTF-16, and protected `.git`/`.flecten` files omit `hash` and expose `readOnlyReason` instead; external paths are rejected.
+- `files.draft`: drafts live in the user profile, outside the project, one folder per project. `hash` is the one of the `files.read` the text was edited from, so a file that changed since goes through the usual write conflict. Drafts of `.env*` files are never written.
 - `decision`: `allow_once`, `allow_session`, `allow_always`, or `deny`. On `external_path`, `allow_once` covers the prepared call, `allow_session` authorizes that directory tree in session memory, and `allow_always` writes an `external_path` + `pathPrefix` rule to config; other actions scope session/always grants to exact arguments, `cwd`, and target resources. Human checkpoints permit `allow_once` only. `feedback` forwards user guidance to the model.
 - `access.set.mode`: `agent`, `confirm`, or `full`. Updates baseline permissions and sandbox settings while preserving providers, custom rules, checkpoints, and other config fields. `info.accessMode` and `status` report `agent | confirm | full | custom` (`custom` is computed when baseline fields diverge and is not accepted as an input mode).
 - `target`: `before` (default pre-turn state) or `after`. `force` overwrites files modified manually since the checkpoint; `includeProtected` includes protected paths.
@@ -490,7 +498,7 @@ These messages originate from the sidecar wrapper (`crates/app/src/sidecar/`), t
 | `computers.changed` | daemon | `ComputersState`, sent to every workspace stream when anything but `latencyMs` or `lastSeenAt` changes, including `revision` and `activityRevision`; load changes come at most every 15 s |
 | `computers.step` | daemon | `host`, `step` (`connecting`, `checking`, `installing`, `starting`, `pairing`) while a computer is added or updated over SSH |
 | `computers.moves.changed` | daemon | `moves` (`Move[]`, `shared/moves.ts`), sent to every workspace stream when a move changes, at most every 200 ms while bytes grow |
-| `lines.push` | sidecar | `lineId`, `name`, `text`: a delivered proactive message of that line; the daemon turns it into a `message` push that opens the line |
+| `lines.push` | sidecar | `lineId`, `name`, `text`, `kind` (`message`, the default, or `approval`): a delivered proactive message of that line or an approval one of its tasks waits for; the daemon turns it into a push of that kind that opens the line, without answer buttons |
 | `browser.event` | sidecar | `event`: the state of a chat's browser, or a picture of its page (`kind: "frame"`). Frames carry no cursor and are not replayed |
 | `terminal.event` | sidecar | `event`: live push stream of terminal tab lists, PTY chunks, exits, and errors |
 | `agent.exit` | daemon and shell | `code`, `signal?`, `message?`, `restarting?` (shell only, planned host replacement) |
@@ -498,6 +506,7 @@ These messages originate from the sidecar wrapper (`crates/app/src/sidecar/`), t
 | `stream.error` | daemon | `code`, `message`: a WebSocket frame the daemon could not read |
 | `daemon.ready` | daemon | `name`, `pid`, `url`, `profile`: the single stdout line of `host start` |
 | `project.changed` | shell | `cwd` |
+| `project.blocked` | shell | none: unsaved files held the window in its folder |
 | `projects.changed` | shell and sidecar | Without `pending`, refresh the workspace list via `projects.list`. With `pending`, replace parked waits with the complete array of `{cwd, sessionId, approvals, questions}` counts, including an empty array when cleared. Never includes request ids, tools, arguments or chat content. |
 | `session.open` | shell | `id`; open target session once workspace is ready |
 

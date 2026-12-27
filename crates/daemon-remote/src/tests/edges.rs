@@ -134,13 +134,31 @@ async fn a_media_path_is_read_as_text_first() {
             range: None,
             head: false,
         };
-        workspace_media(folder.to_str().unwrap(), request).await
+        workspace_media(folder.to_str().unwrap(), &folder.join("atlas"), request).await
     };
     assert_eq!(get("path=a.png/").await.status(), 200);
     assert_eq!(get("path=gone/../a.png").await.status(), 200);
     let gone = get("path=b.png").await;
     assert_eq!(gone.status(), 404);
     assert_eq!(gone.headers()["content-type"], "text/plain;charset=utf-8");
+}
+
+#[tokio::test]
+async fn only_pictures_of_the_personal_atlas_go_out_from_beyond_the_workspace() {
+    let (workspace, atlas) = (temp_dir(), temp_dir());
+    std::fs::write(atlas.join("a.png"), "png").unwrap();
+    std::fs::write(atlas.join("a.pdf"), "%PDF-1.4").unwrap();
+    for (name, status) in [("a.png", 200), ("a.pdf", 415)] {
+        let query = format!("path={}", atlas.join(name).display());
+        let request = MediaRequest {
+            host: "workspace",
+            query: &query,
+            range: None,
+            head: false,
+        };
+        let got = workspace_media(workspace.to_str().unwrap(), &atlas, request).await;
+        assert_eq!(got.status(), status, "{name}");
+    }
 }
 
 #[tokio::test]

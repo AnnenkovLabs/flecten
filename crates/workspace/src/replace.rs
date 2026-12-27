@@ -61,11 +61,13 @@ async fn preview(cwd: PathBuf, command: &Command) -> Result<Value> {
     // The matches of a file stand together.
     paths.dedup();
     let mut files = Vec::new();
+    let mut skipped = Vec::new();
     for path in paths {
         let file = preview_file(cwd.clone(), path.clone()).await?;
         let Some(expected_hash) = file.hash else {
             let reason = file.read_only_reason.unwrap_or("Read-only file.");
-            return Err(Error::invalid(format!("{path}: {reason}")));
+            skipped.push(json!({ "path": path, "reason": reason }));
+            continue;
         };
         let (_, count) = replace(&file.text, command);
         if count > 0 {
@@ -76,7 +78,7 @@ async fn preview(cwd: PathBuf, command: &Command) -> Result<Value> {
             });
         }
     }
-    Ok(json!({ "files": files }))
+    Ok(json!({ "files": files, "skipped": skipped }))
 }
 
 async fn apply_one(cwd: PathBuf, planned: &Planned, command: &Command) -> Result<()> {

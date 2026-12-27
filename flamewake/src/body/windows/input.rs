@@ -45,6 +45,14 @@ pub(super) fn vk(key: &str) -> Result<VIRTUAL_KEY, Refused> {
     })
 }
 
+/// Whether the layout types this sign only with Shift or AltGr held: `vk` alone would give its neighbour.
+fn shifted(key: &str) -> bool {
+    let mut units = key.encode_utf16();
+    let (Some(unit), None) = (units.next(), units.next()) else { return false };
+    let code = unsafe { VkKeyScanW(unit) };
+    !key.as_bytes()[0].is_ascii_alphanumeric() && code != -1 && code >> 8 != 0
+}
+
 fn modifier(key: VIRTUAL_KEY) -> bool {
     matches!(key, VK_CONTROL | VK_MENU | VK_SHIFT | VK_LWIN | VK_RWIN) || (0xa0..=0xa5).contains(&key.0)
 }
@@ -205,7 +213,8 @@ impl Input {
             let sent = SendInput(&batch, size_of::<INPUT>() as i32);
             if !desktop && target != old {
                 thread::sleep(Duration::from_millis(20));
-                if GetForegroundWindow() == target { foreground(old); }
+                // A dialog the input just opened may be in front instead: the user's window comes back all the same.
+                if pid(GetForegroundWindow()) == pid(target) { foreground(old); }
             }
             if sent as usize != batch.len() { return Err(Unsupported); }
             Ok(())
@@ -324,6 +333,10 @@ impl Body {
     }
 
     pub async fn key(&self, key: &str, down: bool) -> Result<(), Refused> {
+        // Such a sign pressed alone is typed as text. With a modifier held it is a shortcut, and the bare key is right.
+        if shifted(key) && !self.input.lock().unwrap().keys.iter().any(|(k, _)| modifier(*k)) {
+            return if down { self.text(key).await } else { Ok(()) };
+        }
         let key = vk(key)?;
         let mut s = self.input.lock().unwrap();
         if locked() { return Err(Locked); }
@@ -348,7 +361,8 @@ impl Body {
                 s.send(HWND::default(), &[key_event(hwnd, key, 0, true), key_event(hwnd, key, 0, false)], false)?;
             }
         } else if !hwnd.is_invalid() || !modifier(key) {
-            if route(hwnd)? {
+            // A classic window reads Ctrl, Shift and Alt from the keyboard state, which posted messages leave alone.
+            if route(hwnd)? || !modifier(key) && s.keys.iter().any(|(k, _)| modifier(*k)) {
                 if !modifier(key) {
                     s.send(hwnd, &[key_event(hwnd, key, 0, true), key_event(hwnd, key, 0, false)], false)?;
                 }
@@ -378,7 +392,7 @@ impl Body {
         let synth = route(hwnd)?;
         let mut batch = Vec::new();
         if !synth { s.note(); }
-        for unit in text.replace("\r\n", "\n").encode_utf16() {
+        for unit in text.encode_utf16() {
             let key = match unit { 10 | 13 => VK_RETURN, 9 => VK_TAB, _ => VIRTUAL_KEY(0) };
             if synth {
                 batch.push(key_event(hwnd, key, unit, true));

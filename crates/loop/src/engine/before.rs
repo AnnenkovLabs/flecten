@@ -41,6 +41,7 @@ impl Engine {
             memory_source: options.user_source.clone(),
             working_language: language.map(|_| WorkingLanguage::English),
             source_language: language.map(|language| language.language()),
+            recordings: options.recordings.clone(),
             images: Some(options.attachments.clone()).filter(|images| !images.is_empty()),
             ..UserMessage::default()
         }

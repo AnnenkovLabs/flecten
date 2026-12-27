@@ -86,5 +86,27 @@ pub(crate) async fn with_checkpoint(
     };
     let result = run.await;
     let summary = before.finish().await;
-    Ok(with_data(result?, "checkpoint", summary_value(&summary)))
+    let mut result = with_data(result?, "checkpoint", summary_value(&summary));
+    if let Some(reason) = &summary.unavailable
+        && !find_destructive(step.command).is_empty()
+    {
+        let warning =
+            format!("No snapshot covers this command, so /undo cannot take it back: {reason}");
+        add_notice(&mut result, warning);
+    }
+    // A command typed into a terminal can outlive the call, and its snapshot with it.
+    let is_on = |key: &str| {
+        let data = result.data.as_ref().and_then(|data| data.get(key));
+        data.and_then(Value::as_bool) == Some(true)
+    };
+    if step.tool == "terminal" && (is_on("timedOut") || is_on("waitingForInput")) {
+        let warning = "The command is still running: no snapshot covers what it changes from now on, so /undo cannot take that back.";
+        add_notice(&mut result, warning.to_owned());
+    }
+    Ok(result)
+}
+
+fn add_notice(result: &mut ToolResult, warning: String) {
+    let notices = result.notice.take().into_iter().chain([warning]);
+    result.notice = Some(notices.collect::<Vec<_>>().join("\n"));
 }

@@ -12,6 +12,21 @@ pub fn memory_digest(text: &str) -> String {
     sha256_hex(text.as_bytes())
 }
 
+/// Tools whose results are our own bookkeeping or words that a model wrote, so nothing they show was
+/// observed. A new tool that returns the text of a model belongs here.
+const UNPROVEN: [&str; 10] = [
+    "memory",
+    "done",
+    "context",
+    "task",
+    "agent_chat",
+    "worker",
+    "ask_talker",
+    "chats",
+    "chat_search",
+    "review_results",
+];
+
 /// The human's own words and the tool results, oldest first.
 pub fn memory_sources(messages: &[Message], session_id: &str) -> Vec<MemoryEvidence> {
     let source = |role, quote: &str, reference: String| MemoryEvidence {
@@ -26,7 +41,7 @@ pub fn memory_sources(messages: &[Message], session_id: &str) -> Vec<MemoryEvide
             let words = turn.memory_source.as_deref()?;
             Some(source(MemoryRole::User, words, format!("user:{index}")))
         }
-        Message::Tool(result) if result.name != "memory" && result.name != "done" => Some(source(
+        Message::Tool(result) if !UNPROVEN.contains(&result.name.as_str()) => Some(source(
             MemoryRole::Tool,
             &result.content,
             result.tool_call_id.clone(),

@@ -3,9 +3,10 @@
 
 mod actions;
 mod checkout;
+mod repository;
 mod watching;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::{Duration, Instant};
@@ -17,7 +18,7 @@ use fl_events::event::ErrorEvent;
 use fl_events::{Command, Event, EventKind, RoutedCommand};
 use fl_exec::sandbox::{SandboxManager, SandboxManagerOptions, SandboxRegistry};
 use fl_git::git::{Binary, OpenPullInput, RunOptions, read_git_state, run};
-use fl_git::github::{FailureKind, OpenPullOptions, access, failure, open_pull, pull_of_branch};
+use fl_git::github::{OpenPullOptions, access, open_pull, pull_of_branch};
 use fl_ports::{GitHubRepo, PullCreated, SessionPool, Subscription};
 use fl_proto_services::git::{GitEvent, GitHubAccess, GitRemote, GitStatus, Pull, PullLinks};
 use indexmap::IndexMap;
@@ -66,6 +67,9 @@ struct Inner {
     chats: Mutex<Chats>,
     /// What GitHub said about a branch head, "no pull request" included: every status asks.
     branch_pulls: Mutex<IndexMap<String, (Instant, Lookup)>>,
+    /// What a repository was forked from, by host and name.
+    /// ponytail: remembered until restart.
+    parents: Mutex<HashMap<String, Arc<OnceCell<Option<String>>>>>,
     listeners: Listeners,
     watch: PullWatch,
     subscription: Mutex<Option<Subscription>>,
@@ -155,6 +159,7 @@ impl PullService {
                 lifetime: Abort::new(),
                 chats: Mutex::default(),
                 branch_pulls: Mutex::default(),
+                parents: Mutex::default(),
                 listeners,
                 watch,
                 subscription: Mutex::default(),
@@ -245,37 +250,6 @@ impl PullService {
         let host = remote.map(|remote| remote.host.as_str());
         let cwd = remote.map(|_| Path::new(cwd));
         access(host, cwd, has_remote, &self.signal(&signal)).await
-    }
-
-    async fn repository(&self, status: &GitStatus, signal: &Abort) -> Result<GitHubRepo> {
-        let remote = status.remote.as_ref();
-        let kind = self
-            .access(remote, status.has_remote, &status.cwd, signal.clone())
-            .await?;
-        let refused = |kind, message| Err(failure(kind, message));
-        match (kind, remote) {
-            (GitHubAccess::NoRemote, _) => {
-                refused(FailureKind::Invalid, "This repository has no remote.")
-            }
-            (GitHubAccess::NoGh, _) => refused(
-                FailureKind::Auth,
-                "Install the GitHub CLI (gh) to use pull requests.",
-            ),
-            (GitHubAccess::SignedOut, _) => refused(
-                FailureKind::Auth,
-                "Sign in with gh auth login to use pull requests.",
-            ),
-            (GitHubAccess::Ready, Some(remote)) => Ok(GitHubRepo {
-                cwd: status.cwd.clone().into(),
-                host: remote.host.clone(),
-                repo: remote.repo.clone(),
-                head_repo: None,
-            }),
-            _ => refused(
-                FailureKind::Invalid,
-                "GitHub CLI access is unavailable for this remote.",
-            ),
-        }
     }
 
     async fn branch_pull(

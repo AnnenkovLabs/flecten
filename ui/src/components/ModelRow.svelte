@@ -41,6 +41,7 @@
     if (model.vision) result.push({ label: t("Vision"), title: t("Image input") });
     if (model.pdf) result.push({ label: "PDF", title: t("PDF input") });
     if (model.audio) result.push({ label: t("Audio"), title: t("Audio input") });
+    if (model.video) result.push({ label: t("Video"), title: t("Video input") });
     if (model.verified?.at) result.push({ label: t("Verified"), title: t("Tested: {0}", [new Date(model.verified.at).toLocaleString(i18n.locale)]) });
     return result;
   });
@@ -95,12 +96,12 @@
 
   @media (hover: hover) and (pointer: fine) {
     .model-row:hover {
-      background: rgba(240, 239, 237, 0.04);
+      background: color-mix(in srgb, var(--text) 4%, transparent);
     }
   }
 
   .model-row.is-current {
-    background: rgba(240, 239, 237, 0.055);
+    background: color-mix(in srgb, var(--text) 5.5%, transparent);
   }
 
   .model-row.is-selected {

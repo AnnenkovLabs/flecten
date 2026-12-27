@@ -129,9 +129,13 @@ pub(crate) fn merge_draft(
 impl AppService {
     /// The settings without their secrets, and what the screen needs beside them.
     pub(crate) fn settings(&self) -> Result<Value> {
-        let roles: Vec<Value> = self
-            .roles
-            .get()
+        let registry = self.roles.get();
+        let issues: Vec<Value> = registry
+            .broken
+            .iter()
+            .map(|file| json!({ "source": file.path, "message": file.message }))
+            .collect();
+        let roles: Vec<Value> = registry
             .list()
             .iter()
             .map(
@@ -142,6 +146,7 @@ impl AppService {
             "config": sanitize(&self.config()),
             "info": self.info(None)?,
             "subagentRoles": roles,
+            "subagentRoleIssues": issues,
             "terminalProfiles": list_shell_profiles(None),
         }))
     }

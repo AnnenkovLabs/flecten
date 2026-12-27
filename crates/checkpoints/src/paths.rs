@@ -40,7 +40,10 @@ pub(crate) fn normalize_path(cwd: &Path, path: &str) -> Result<String> {
 pub(crate) fn lstat_or_none(path: &Path) -> Result<Option<Metadata>> {
     match fs::symlink_metadata(path) {
         Ok(info) => Ok(Some(info)),
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+        // Nothing is there below a file either.
+        Err(error) if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
+            Ok(None)
+        }
         Err(error) => Err(Error::file("read", path, error)),
     }
 }

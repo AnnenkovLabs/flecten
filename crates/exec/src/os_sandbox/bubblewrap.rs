@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use fl_ports::OsSandbox;
 
-use super::{Arguments, isolated, opens, protection, unique};
+use super::{Arguments, isolated, opens, protection, toolchains, unique};
 
 /// The arguments of `bwrap` before the command. A later mount hides an earlier one, so their order
 /// decides what is writable.
@@ -26,6 +26,11 @@ pub(super) fn arguments(policy: &OsSandbox, cwd: &Path) -> Vec<String> {
     if !workspace.as_os_str().is_empty() && workspace != temporary {
         args.paths("--bind", &[workspace, workspace]);
     }
+    if !everywhere {
+        for cache in toolchains::caches(&fl_base::paths::home_dir()) {
+            args.paths("--bind", &[&cache, &cache]);
+        }
+    }
     for path in unique(policy.writable_paths.iter().cloned()) {
         let bound = path == Path::new("/") || path == temporary || path == *workspace;
         if !bound && path.exists() {
@@ -47,7 +52,14 @@ pub(super) fn arguments(policy: &OsSandbox, cwd: &Path) -> Vec<String> {
         &[]
     };
     protection::bubblewrap_arguments(policy, writable_again, &mut args);
+    // Lines work with the whole computer, its programs included.
+    if !everywhere {
+        args.flags(&["--unshare-pid"]);
+    }
     args.flags(&["--proc", "/proc", "--dev", "/dev"]);
+    for device in toolchains::devices() {
+        args.paths("--dev-bind-try", &[&device, &device]);
+    }
     finish(args, policy, cwd)
 }
 
@@ -107,11 +119,9 @@ mod tests {
         assert!(!binds(&args, "--ro-bind", &shared).is_empty());
         assert!(binds(&args, "--bind", &root.join("missing")).is_empty());
         assert!(binds(&args, "--ro-bind", &root.join("gone")).is_empty());
+        let devices = ["--unshare-pid", "--proc", "/proc", "--dev", "/dev"];
+        assert!(args.windows(devices.len()).any(|part| part == devices));
         let end = [
-            "--proc",
-            "/proc",
-            "--dev",
-            "/dev",
             "--unshare-net",
             "--chdir",
             project.to_str().unwrap(),

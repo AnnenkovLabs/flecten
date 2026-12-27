@@ -8,12 +8,13 @@ use fl_base::{BoxFuture, Result, task};
 use tokio::time::Instant;
 
 use crate::formats::{attributed_paths, nul_input, nul_list};
-use crate::shadow_git::{Call, find_user_repo};
+use crate::shadow_git::{Call, find_user_repo, person_excludes};
 use crate::snapshot_sort::{Sorted, sort_out};
 use crate::snapshot_types::Snapshot;
 use crate::snapshots::{Inner, TIME_LIMIT, WORKSPACE_LIMIT};
 
 const MAX_SCAN_BYTES: usize = 16 * 1024 * 1024;
+const UNLISTABLE: &str = "could not list workspace files";
 const EXCLUDES: [&str; 4] = [
     "/.flecten/",
     "/.liquid/",
@@ -42,11 +43,12 @@ impl Inner {
         } else if out.truncated {
             WORKSPACE_LIMIT
         } else if out.code != 0 {
-            "could not list workspace files"
+            UNLISTABLE
         } else {
             let mut seen = HashSet::new();
             let mut paths = nul_list(&out.stdout);
             paths.retain(|path| seen.insert(path.clone()));
+            let paths = self.open_nested(paths, deadline).await?;
             if paths.len() <= self.limits.max_paths {
                 return Ok(Ok(paths));
             }
@@ -76,6 +78,15 @@ impl Inner {
             Ok(sorted) => sorted,
             Err(reason) => return Ok(Err(reason.to_owned())),
         };
+        {
+            let mut state = self.state();
+            for (path, private) in std::mem::take(&mut sorted.modes) {
+                match private {
+                    Some(mode) => state.private.insert(path, mode),
+                    None => state.private.remove(&path),
+                };
+            }
+        }
         let ready = std::mem::take(&mut sorted.ready);
         for (index, chunk) in ready.chunks(limits.chunk_paths.max(1)).enumerate() {
             if Instant::now() >= deadline {
@@ -127,17 +138,20 @@ impl Inner {
         &self,
         deadline: Instant,
     ) -> Result<Result<Snapshot, String>> {
-        if !self.git.ensure(deadline).await? {
+        let user = find_user_repo(&self.git.work_tree, deadline).await;
+        let sha256 = user.as_ref().is_some_and(|user| user.sha256);
+        if !self.git.ensure(deadline, sha256).await? {
             return Ok(Err("git unavailable; shell snapshots disabled".to_owned()));
         }
         if self.oversized(deadline).await? {
             return Ok(Err(WORKSPACE_LIMIT.to_owned()));
         }
-        let user = find_user_repo(&self.git.work_tree, deadline).await;
         let objects = user.as_ref().map(|user| user.common_dir.join("objects"));
         self.git.link_objects(objects.as_deref())?;
         let common = user.as_ref().map(|user| user.common_dir.as_path());
-        self.git.write_excludes(common, &EXCLUDES)?;
+        let person = person_excludes(&self.git.work_tree, deadline).await;
+        self.git
+            .write_excludes(person.as_deref(), common, &EXCLUDES)?;
         self.git.clear_lock()?;
         if let Some(user) = user.filter(|user| !user.converts) {
             let index = user.git_dir.join("index");
@@ -146,11 +160,18 @@ impl Inner {
             if small && !self.git.index_file().exists() {
                 self.git.seed_index(&index)?;
                 self.drop_converted(&user.git_dir, deadline).await?;
+                self.drop_submodules(deadline).await?;
             }
         }
         let scan = match self.scan(deadline, true).await? {
             Ok(scan) => scan,
-            Err(reason) => return Ok(Err(reason)),
+            Err(reason) => {
+                // The index is only a cache: a broken one is made anew by the next try.
+                if reason == UNLISTABLE {
+                    crate::objects::remove_if_there(&self.git.index_file())?;
+                }
+                return Ok(Err(reason));
+            }
         };
         match self.update(scan, deadline, &[]).await? {
             Ok(sorted) => self.tree_of_setup(deadline, sorted.stale).await,

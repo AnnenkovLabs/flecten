@@ -65,6 +65,7 @@ export default {
   "Repository upkeep": "リポジトリの手入れ",
   "Look after GitHub for my projects from end to end. Keep track of pull requests, issues, checks, dependency updates, security alerts and releases, and tell me what needs me and why. Do the routine work yourself by the usual GitHub standards: triage, reviews, replies, labels, fixes, dependency updates, release notes. I approve, merge and publish.":
     "私のプロジェクトの GitHub を最初から最後まで見てください。プルリクエスト、Issue、チェック、依存関係の更新、セキュリティアラート、リリースを追い、私の対応が必要なものとその理由を教えてください。定型の作業は GitHub の一般的な流儀に沿って自分で進めてください。トリアージ、レビュー、返信、ラベル、修正、依存関係の更新、リリースノートです。承認、マージ、公開は私が行います。",
+  "GitHub could not be checked: {0}": "GitHub を確認できませんでした: {0}",
   "GitHub permissions are missing": "GitHub の権限が不足しています",
   "Your lines cannot do everything on GitHub until the app has these permissions.":
     "アプリにこれらの権限が付くまで、ラインは GitHub の作業をすべて行えません。",

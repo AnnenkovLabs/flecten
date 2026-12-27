@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { modelLogoUrl, resolveModelLogo } from "../../ui/src/lib/model-glyph";
-import { MODEL_LOGO_IDS } from "../../ui/src/lib/model-logos.generated";
+import { MODEL_LOGO_IDS, ONE_INK_LOGO_IDS } from "../../ui/src/lib/model-logos.generated";
 
 const publicDir = join(import.meta.dir, "../../ui/public");
 
@@ -17,6 +17,8 @@ describe("model glyph", () => {
       expect(svg).toContain('viewBox="');
       // External <img> SVGs must resolve currentColor beforehand so marks never turn black on dark surfaces.
       expect(svg).not.toContain("currentColor");
+      const inks = new Set(svg.match(/#[0-9a-f]{6}\b/gi));
+      if (ONE_INK_LOGO_IDS.has(id)) expect([...inks]).toEqual(["#F0EFED"]);
       expect(svg.toLowerCase()).not.toContain("<script");
     }
   });

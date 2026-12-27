@@ -2,7 +2,9 @@
 
 mod glob;
 mod grep;
+mod media_read;
 mod notebook;
+pub use media_read::media_read_tool;
 mod read;
 mod support;
 mod walk;

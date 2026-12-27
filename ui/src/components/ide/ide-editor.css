@@ -25,7 +25,7 @@
   background: transparent;
 }
 .editor-tab:hover:not(.active) {
-  background: rgba(240, 239, 237, 0.03);
+  background: color-mix(in srgb, var(--text) 3%, transparent);
 }
 .editor-tab.active {
   background: var(--bg);
@@ -129,7 +129,7 @@
   display: inline-flex;
   align-items: center;
   flex: none;
-  color: rgba(240, 239, 237, 0.25);
+  color: color-mix(in srgb, var(--text) 25%, transparent);
 }
 .crumb-file {
   display: inline-flex;
@@ -193,6 +193,10 @@
   text-decoration: underline;
   flex: none;
   min-height: 28px;
+}
+/* The actions of a notice stand together at its end. */
+.file-notice button:first-of-type {
+  margin-inline-start: auto;
 }
 .file-notice.is-error {
   color: var(--error);

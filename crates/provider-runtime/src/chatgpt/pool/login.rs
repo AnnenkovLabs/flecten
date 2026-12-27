@@ -7,6 +7,15 @@ use super::ChatGptPool;
 use crate::chatgpt::oauth::{ChatGptLoginComplete, start_login};
 
 impl ChatGptPool {
+    /// Sends sign-in, renewal and account calls through the proxy of the provider.
+    pub(crate) fn use_proxy(&self, proxy: Option<String>) {
+        self.lock().proxy = proxy;
+    }
+
+    pub(in crate::chatgpt) fn proxy(&self) -> Option<String> {
+        self.lock().proxy.clone()
+    }
+
     /// Starts a sign-in; `state` then holds the address to open. Needs a tokio runtime.
     pub fn login(&self, complete: ChatGptLoginComplete) -> Result<()> {
         self.cancel_login();
@@ -34,7 +43,7 @@ impl ChatGptPool {
             }
             pool.notify();
         });
-        let flow = start_login(&auth, complete, finished)?;
+        let flow = start_login(&auth, self.proxy(), complete, finished)?;
         {
             let mut state = self.lock();
             state.login = ChatGptLogin::Pending {

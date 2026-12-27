@@ -204,6 +204,7 @@ async fn hand_over(
     } else {
         let options = AttachmentOptions {
             cwd: options.cwd.clone(),
+            audio_types: options.audio_types.clone(),
             modalities: options.modalities.as_deref().cloned(),
             describe_images: options.vision.is_some(),
             ..AttachmentOptions::default()
@@ -212,7 +213,7 @@ async fn hand_over(
     };
     parts.extend(loaded.parts);
     parts.truncate(MAX_ATTACHMENT_FILES);
-    let kept = save(worker_id.clone(), parts.clone()).await?;
+    let kept = save(worker_id.clone(), parts.clone(), MAX_ATTACHMENT_FILES).await?;
     if !kept.is_empty() {
         parts = load(worker_id, kept.clone()).await?;
     }
@@ -222,6 +223,7 @@ async fn hand_over(
         note,
         paths: None,
         snapshot: Some(AttachmentSnapshot {
+            recordings: Some(loaded.recordings).filter(|v| !v.is_empty()),
             media: kept,
             blocks,
             entries: None,

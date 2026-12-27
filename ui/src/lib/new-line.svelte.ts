@@ -186,7 +186,7 @@ function lineAbove(scroller: HTMLElement, row: Element | null | undefined): bool
 
 /**
  * Keeps the line at a quarter of the height while rows load and are measured, until the person
- * touches the chat.
+ * does something: the button that jumps to the end stands outside the scroller.
  */
 function holdLine(
   scroller: HTMLElement,
@@ -197,9 +197,10 @@ function holdLine(
   let frames = 0;
   const stop = () => {
     frames = Number.POSITIVE_INFINITY;
-    for (const name of events) scroller.removeEventListener(name, stop);
+    for (const name of events) document.removeEventListener(name, stop, true);
   };
-  for (const name of events) scroller.addEventListener(name, stop, { passive: true });
+  for (const name of events)
+    document.addEventListener(name, stop, { passive: true, capture: true });
   const step = () => {
     if (!Number.isFinite(frames) || !scroller.isConnected) return;
     const target = row();

@@ -1,9 +1,10 @@
 //! Search services made for models.
 
+use fl_base::Result;
 use fl_proto::web_search::{WebSearchDepth as Depth, WebSearchTopic};
 use serde_json::{Value, json};
 
-use super::{Link, answer, filled, fresh, hits, plain, put, since, text};
+use super::{Link, answer, excerpt, filled, fresh, hits, listed, plain, put, since, text};
 use crate::search::http::{Call, with_query};
 use crate::search::provider::{Output, Request};
 
@@ -32,7 +33,7 @@ fn first_text(value: &Value) -> String {
         .to_owned()
 }
 
-pub(super) async fn tavily(link: &Link<'_>, request: &Request) -> Result<Output, String> {
+pub(super) async fn tavily(link: &Link<'_>, request: &Request) -> Result<Output> {
     let key = link.provider.require_key()?;
     let depth = match request.depth {
         Depth::Deep => "advanced",
@@ -57,13 +58,25 @@ pub(super) async fn tavily(link: &Link<'_>, request: &Request) -> Result<Output,
     let call = Call::post(format!("{}/search", link.provider.base_url()), body)
         .header("authorization", bearer(&key));
     let data = link.json(call, Some(&key)).await?;
+    let results = hits(
+        listed(&data, &["/results"], None)?,
+        &["url"],
+        &["title"],
+        |item| {
+            if request.include_content {
+                excerpt(item, &["raw_content", "content"])
+            } else {
+                text(item, &["content"])
+            }
+        },
+    );
     Ok(Output {
-        results: plain(&data["results"], &["content"]),
+        results,
         answer: answer(&data, "answer"),
     })
 }
 
-pub(super) async fn exa(link: &Link<'_>, request: &Request) -> Result<Output, String> {
+pub(super) async fn exa(link: &Link<'_>, request: &Request) -> Result<Output> {
     let key = link.provider.require_key()?;
     let kind = link.provider.entry.mode.clone().unwrap_or_else(|| {
         match request.depth {
@@ -94,7 +107,8 @@ pub(super) async fn exa(link: &Link<'_>, request: &Request) -> Result<Output, St
     let call = Call::post(format!("{}/search", link.provider.base_url()), body)
         .header("x-api-key", key.clone());
     let data = link.json(call, Some(&key)).await?;
-    let results = hits(&data["results"], &["url"], &["title"], |item| {
+    let list = listed(&data, &["/results"], None)?;
+    let results = hits(list, &["url"], &["title"], |item| {
         let summary = text(item, &["summary", "text"]);
         if summary.is_empty() {
             joined(&item["highlights"])
@@ -105,7 +119,7 @@ pub(super) async fn exa(link: &Link<'_>, request: &Request) -> Result<Output, St
     Ok(results.into())
 }
 
-pub(super) async fn perplexity(link: &Link<'_>, request: &Request) -> Result<Output, String> {
+pub(super) async fn perplexity(link: &Link<'_>, request: &Request) -> Result<Output> {
     let key = link.provider.require_key()?;
     let domains: Vec<String> = request
         .allowed
@@ -149,8 +163,10 @@ pub(super) async fn perplexity(link: &Link<'_>, request: &Request) -> Result<Out
         .header("authorization", bearer(&key));
     let data = link.json(call, Some(&key)).await?;
     if !sonar {
-        return Ok(plain(&data["results"], &["snippet"]).into());
+        let list = listed(&data, &["/results"], None)?;
+        return Ok(plain(list, &["snippet"]).into());
     }
+    listed(&data, &["/choices"], None)?;
     let mut results = plain(&data["search_results"], &["snippet"]);
     if results.is_empty() {
         let citations = data["citations"]
@@ -166,7 +182,7 @@ pub(super) async fn perplexity(link: &Link<'_>, request: &Request) -> Result<Out
     })
 }
 
-pub(super) async fn linkup(link: &Link<'_>, request: &Request) -> Result<Output, String> {
+pub(super) async fn linkup(link: &Link<'_>, request: &Request) -> Result<Output> {
     let key = link.provider.require_key()?;
     let output = match link.provider.entry.mode.as_deref() {
         Some("searchResults") => "searchResults",
@@ -184,11 +200,7 @@ pub(super) async fn linkup(link: &Link<'_>, request: &Request) -> Result<Output,
     let call = Call::post(format!("{}/v1/search", link.provider.base_url()), body)
         .header("authorization", bearer(&key));
     let data = link.json(call, Some(&key)).await?;
-    let list = if data["results"].is_array() {
-        &data["results"]
-    } else {
-        &data["sources"]
-    };
+    let list = listed(&data, &["/results", "/sources"], Some("/answer"))?;
     let results = hits(list, &["url"], &["name", "title"], |item| {
         text(item, &["content", "snippet"])
     });
@@ -198,7 +210,7 @@ pub(super) async fn linkup(link: &Link<'_>, request: &Request) -> Result<Output,
     })
 }
 
-pub(super) async fn parallel(link: &Link<'_>, request: &Request) -> Result<Output, String> {
+pub(super) async fn parallel(link: &Link<'_>, request: &Request) -> Result<Output> {
     let key = link.provider.require_key()?;
     let agentic =
         link.provider.entry.mode.as_deref() == Some("agentic") || request.depth == Depth::Deep;
@@ -220,7 +232,8 @@ pub(super) async fn parallel(link: &Link<'_>, request: &Request) -> Result<Outpu
         .header("x-api-key", key.clone())
         .header("parallel-beta", "search-extract-2025-10-10".into());
     let data = link.json(call, Some(&key)).await?;
-    let results = hits(&data["results"], &["url"], &["title"], |item| {
+    let list = listed(&data, &["/results"], None)?;
+    let results = hits(list, &["url"], &["title"], |item| {
         let excerpt = first_text(&item["excerpts"]);
         if excerpt.is_empty() {
             text(item, &["snippet", "content"])
@@ -231,7 +244,7 @@ pub(super) async fn parallel(link: &Link<'_>, request: &Request) -> Result<Outpu
     Ok(results.into())
 }
 
-pub(super) async fn you(link: &Link<'_>, request: &Request) -> Result<Output, String> {
+pub(super) async fn you(link: &Link<'_>, request: &Request) -> Result<Output> {
     let key = link.provider.require_key()?;
     let mut pairs = vec![
         ("query", request.query.clone()),
@@ -256,8 +269,7 @@ pub(super) async fn you(link: &Link<'_>, request: &Request) -> Result<Output, St
     let data = link
         .json(Call::get(url).header("x-api-key", key.clone()), Some(&key))
         .await?;
-    let web = &data["results"]["web"];
-    let list = if web.is_array() { web } else { &data["hits"] };
+    let list = listed(&data, &["/results/web", "/hits"], Some("/results"))?;
     let results = hits(list, &["url"], &["title"], |item| {
         let snippets = joined(&item["snippets"]);
         if snippets.is_empty() {
@@ -269,7 +281,7 @@ pub(super) async fn you(link: &Link<'_>, request: &Request) -> Result<Output, St
     Ok(results.into())
 }
 
-pub(super) async fn firecrawl(link: &Link<'_>, request: &Request) -> Result<Output, String> {
+pub(super) async fn firecrawl(link: &Link<'_>, request: &Request) -> Result<Output> {
     let key = link.provider.require_key()?;
     let mut body = json!({ "query": request.query, "limit": request.max_results });
     put(&mut body, "lang", request.language.clone());
@@ -289,10 +301,16 @@ pub(super) async fn firecrawl(link: &Link<'_>, request: &Request) -> Result<Outp
     let call = Call::post(format!("{}/v1/search", link.provider.base_url()), body)
         .header("authorization", bearer(&key));
     let data = link.json(call, Some(&key)).await?;
-    Ok(plain(&data["data"], &["description", "markdown"]).into())
+    let keys: &[&str] = if request.include_content {
+        &["markdown", "description"]
+    } else {
+        &["description", "markdown"]
+    };
+    let list = listed(&data, &["/data"], None)?;
+    Ok(hits(list, &["url"], &["title"], |item| excerpt(item, keys)).into())
 }
 
-pub(super) async fn jina(link: &Link<'_>, request: &Request) -> Result<Output, String> {
+pub(super) async fn jina(link: &Link<'_>, request: &Request) -> Result<Output> {
     let key = link.provider.key();
     let body = json!({ "q": request.query, "num": request.max_results });
     let respond = if request.include_content {
@@ -307,10 +325,16 @@ pub(super) async fn jina(link: &Link<'_>, request: &Request) -> Result<Output, S
         call = call.header("authorization", bearer(key));
     }
     let data = link.json(call, key.as_deref()).await?;
-    Ok(plain(&data["data"], &["description", "content"]).into())
+    let keys: &[&str] = if request.include_content {
+        &["content", "description"]
+    } else {
+        &["description", "content"]
+    };
+    let list = listed(&data, &["/data"], None)?;
+    Ok(hits(list, &["url"], &["title"], |item| excerpt(item, keys)).into())
 }
 
-pub(super) async fn kagi(link: &Link<'_>, request: &Request) -> Result<Output, String> {
+pub(super) async fn kagi(link: &Link<'_>, request: &Request) -> Result<Output> {
     let key = link.provider.require_key()?;
     let base = link.provider.base_url();
     let auth = format!("Bot {key}");
@@ -318,8 +342,9 @@ pub(super) async fn kagi(link: &Link<'_>, request: &Request) -> Result<Output, S
         let body = json!({ "query": request.query, "web_search": true });
         let call = Call::post(format!("{base}/api/v0/fastgpt"), body).header("authorization", auth);
         let data = link.json(call, Some(&key)).await?;
+        let found = listed(&data, &["/data/references"], Some("/data/output"))?;
         let data = &data["data"];
-        let results = plain(&data["references"], &["snippet"]);
+        let results = plain(found, &["snippet"]);
         return Ok(Output {
             results,
             answer: answer(data, "output"),
@@ -334,7 +359,7 @@ pub(super) async fn kagi(link: &Link<'_>, request: &Request) -> Result<Output, S
         .json(Call::get(url).header("authorization", auth), Some(&key))
         .await?;
     // Type 0 is a search result; the others are related searches.
-    let items = data["data"]
+    let items = listed(&data, &["/data"], None)?
         .as_array()
         .map(Vec::as_slice)
         .unwrap_or_default();
@@ -346,7 +371,7 @@ pub(super) async fn kagi(link: &Link<'_>, request: &Request) -> Result<Output, S
     Ok(plain(&Value::from(organic), &["snippet"]).into())
 }
 
-pub(super) async fn valyu(link: &Link<'_>, request: &Request) -> Result<Output, String> {
+pub(super) async fn valyu(link: &Link<'_>, request: &Request) -> Result<Output> {
     let key = link.provider.require_key()?;
     let mode = link.provider.entry.mode.as_deref();
     let kind = mode
@@ -363,5 +388,6 @@ pub(super) async fn valyu(link: &Link<'_>, request: &Request) -> Result<Output, 
     let call = Call::post(format!("{}/v1/search", link.provider.base_url()), body)
         .header("x-api-key", key.clone());
     let data = link.json(call, Some(&key)).await?;
-    Ok(plain(&data["results"], &["content"]).into())
+    let list = listed(&data, &["/results"], None)?;
+    Ok(plain(list, &["content"]).into())
 }

@@ -20,6 +20,8 @@ export default {
   "Changes restored": "Изменения восстановлены",
   "Nothing to undo": "Отменять нечего",
   "Nothing to retry": "Нечего повторять",
+  "A newer step has no ready snapshot and was left as it is.":
+    "У более нового шага нет готового снимка, он остался как есть.",
   "Model: {0}": ["Модель: ", 0],
   "Resuming the task after the core restarted": "Возобновляю задачу после перезапуска агента",
   "History, plan, and files are intact; the model checks the current state before acting":
@@ -63,6 +65,11 @@ export default {
   "Could not read file": "Не удалось прочитать файл",
   "Read {0}": ["Прочитал ", 0],
   "Read file": "Чтение файла",
+  "Watched a recording": "Просмотр записи",
+  Frames: "Кадры",
+  Sound: "Звук",
+  "Frames in words": "Кадры словами",
+  "Sound not heard": "Без звука",
   "Could not write {0}": ["Не удалось записать ", 0],
   "Could not write file": "Не удалось записать файл",
   Created: "Создал",

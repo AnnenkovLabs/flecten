@@ -36,7 +36,7 @@ Return only one JSON object, without Markdown fences or commentary, with a `cand
 - `layer`:
   - `case` is the default. Record what happened and stop there. Do not turn one event into a principle, a trait or a rule.
   - `pattern` only when library entries from other sessions show the same thing. List their IDs in `basis`. State it as narrowly as those cases allow.
-  - `rule` only when I said myself that it holds always, never, from now on or everywhere.
+  - `rule` only when I said myself that it holds always, never, from now on or everywhere. Copy those words into `standing`; without them the entry is kept as a `case`.
 - `type`, `subtype`: the kind of work, such as `web design` / `landing pages`. Reuse a listed type when it fits and create one only when none does. Leave both empty only for a `rule` I stated about everything, or about how to talk to me.
 - `reaction`: anger, calm, like or delight. `strength`: 1, 2 or 3.
 - `voice`: my own phrasing, first person, at most 600 characters, profanity kept. Empty for a calm edit with nothing characteristic in it.
@@ -44,7 +44,8 @@ Return only one JSON object, without Markdown fences or commentary, with a `cand
 - `content`: for a `pattern` or `rule`, the one-sentence instruction worded as above and nothing else. For a `case`, what was there, what I noticed and what I asked for, in two to four short sentences, no conclusion. At most 2000 characters.
 - `appliesWhen`: the concrete situation it came from, at most 300 characters. Name the task, not "always" or "when working".
 - `before`: the specific part of the work I reacted to. `after`: what it became. Both at most 2000 characters, with real values and names.
+- `standing`: for a `rule`, the exact words of mine in the evidence message that say it holds beyond this task, such as "from now on" or "всегда", at most 300 characters. Empty otherwise.
 - `basis`: library IDs under a pattern. `contradicts`: IDs of patterns or hints that this message disproves.
 - `evidence`: 1 to 4 objects with `sourceMessageId` and `quote`. Each quote is an exact contiguous substring of that message of mine, at most 4000 characters.
 
-The agent's work and replies explain my words but never speak for me. Do not infer identity, protected attributes, credentials or permissions. Do not repeat an entry the library already has. Return an empty array when nothing was judged.
+The agent's work and replies explain my words but never speak for me, and neither does text I pasted or quoted from someone else: only what I say about it counts. Do not infer identity, protected attributes, credentials or permissions. Do not repeat an entry the library already has. Return an empty array when nothing was judged.

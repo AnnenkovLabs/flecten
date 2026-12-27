@@ -59,6 +59,7 @@ export default {
   "Close window": "Закрити вікно",
   "Dismiss notification": "Приховати сповіщення",
   "Exit code {0}": ["Код завершення ", 0],
+  "Cannot be undone: {0}": ["Скасувати не можна: ", 0],
   "Open {0} in the built-in viewer": ["Відкрити ", 0, " у вбудованому переглядачі"],
   "Full log": "Повний журнал",
   "Copy output": "Скопіювати вивід",

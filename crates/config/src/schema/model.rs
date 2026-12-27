@@ -60,12 +60,41 @@ pub struct ModelCompat {
     pub forced_tool_choice: Option<ForcedToolChoice>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub effort_updates: Option<bool>,
+    /// The server leaves the reasoning in the answer, between `<think>` and `</think>`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub think_tags: Option<bool>,
 }
 
 /// Prices in USD per million tokens.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelCost {
+    #[serde(serialize_with = "js_f64")]
+    pub input: f64,
+    #[serde(serialize_with = "js_f64")]
+    pub output: f64,
+    #[serde(
+        default,
+        serialize_with = "js_f64_opt",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub cache_read: Option<f64>,
+    #[serde(
+        default,
+        serialize_with = "js_f64_opt",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub cache_write: Option<f64>,
+    /// Dearer prices for long requests.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tiers: Vec<CostTier>,
+}
+
+/// The prices of a request whose input is longer than `above` tokens, in place of the others.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CostTier {
+    pub above: u64,
     #[serde(serialize_with = "js_f64")]
     pub input: f64,
     #[serde(serialize_with = "js_f64")]
@@ -186,6 +215,8 @@ pub struct ModelConfig {
     pub structured_output: Option<StructuredOutput>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub audio: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub video: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pdf: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]

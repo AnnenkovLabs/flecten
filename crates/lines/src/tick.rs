@@ -15,6 +15,7 @@ use crate::lock;
 use crate::runtime::LinesRuntime;
 use crate::snoozes::Moment;
 use crate::wake::Wake;
+use crate::watches::RECONCILE;
 
 fn thread_wake(thread: &LinesThread, reason: &str, key: String) -> Wake {
     Wake {
@@ -39,6 +40,7 @@ impl Line {
         if self.paused() {
             return Ok(());
         }
+        self.run_owed(now, false).await?;
         self.fire_snoozes(now, Moment::default()).await?;
         let resting = self.home.here().resting();
         let waits = lock(&self.book)
@@ -55,7 +57,8 @@ impl Line {
         {
             self.background(self.clone().digest(Some(due)));
         }
-        if let Some(due) = self.once("reconcile", &date, "03:30", now) {
+        // Marked done by the run itself, so a restart in the middle runs it again.
+        if let Some(due) = self.unmarked(RECONCILE, &date, "03:30", now) {
             self.background(self.reconcile(due));
         }
         if !resting && let Some(due) = self.once("stale", &date, "15:00", now) {
@@ -68,14 +71,18 @@ impl Line {
 
     /// The time `clock` of today when it has come and nothing was done for it yet.
     fn once(&self, key: &str, date: &str, clock: &str, now: i64) -> Option<i64> {
-        let due = local_timestamp(&format!("{date}T{clock}")).filter(|due| *due <= now)?;
+        let due = self.unmarked(key, date, clock, now)?;
         let mut book = lock(&self.book);
         let schedule = &mut book.channels.schedule;
-        if schedule.get(key).is_some_and(|done| done == date) {
-            return None;
-        }
         schedule.insert(key.to_owned(), date.to_owned());
         Some(due)
+    }
+
+    /// The same without marking it as done.
+    fn unmarked(&self, key: &str, date: &str, clock: &str, now: i64) -> Option<i64> {
+        let due = local_timestamp(&format!("{date}T{clock}")).filter(|due| *due <= now)?;
+        let done = lock(&self.book).channels.schedule.get(key).cloned();
+        (done.as_deref() != Some(date)).then_some(due)
     }
 
     /// Wakes the line for threads that are due, and for those it wanted to look at again.

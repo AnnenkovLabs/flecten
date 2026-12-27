@@ -37,6 +37,32 @@ async fn header_of(setup: &Setup, name: &str) -> String {
 }
 
 #[tokio::test]
+async fn think_tags_in_the_answer_become_reasoning_for_a_model_that_says_so() {
+    let piece = |text: &str| json!({ "choices": [{ "delta": { "content": text } }] }).to_string();
+    let pieces = ["\n<thi", "nk>plan</th", "ink>An", "swer"].map(piece);
+    let body: String = pieces
+        .iter()
+        .map(|data| format!("data: {data}\n\n"))
+        .collect();
+    let mut plain = setup("openai-chat", HOST);
+    let tagged = Setup::new(json!({ "protocol": "openai-chat", "baseUrl": HOST,
+        "models": { "m": { "compat": { "thinkTags": true } } } }));
+    let said = |events: &[Value], kind: &str| -> String {
+        let pieces = events.iter().filter(|event| event["type"] == kind);
+        pieces.filter_map(|event| event["delta"].as_str()).collect()
+    };
+    for (setup, reasoning, text) in [
+        (&mut plain, "", "\n<think>plan</think>Answer"),
+        (&mut tagged.clone(), "plan", "Answer"),
+    ] {
+        let fetch = Script::new([Answer::sse(&format!("{body}data: [DONE]\n\n"))]);
+        let events = send(setup, &fetch, json!({})).await.events;
+        assert_eq!(said(&events, "reasoning"), reasoning);
+        assert_eq!(said(&events, "text"), text);
+    }
+}
+
+#[tokio::test]
 async fn attachments_that_a_protocol_cannot_take_stop_the_request() {
     let cases = [
         (
@@ -47,9 +73,9 @@ async fn attachments_that_a_protocol_cannot_take_stop_the_request() {
         ),
         (
             "openai-responses",
-            "audio/wav",
-            "a.wav",
-            "This Responses connection does not accept audio input. Select a Chat Completions or Gemini audio model.",
+            "audio/flac",
+            "a.flac",
+            "This connection accepts WAV, MP3, M4A, WebM or OGG audio.",
         ),
         (
             "anthropic-messages",
@@ -257,4 +283,78 @@ fn a_level_change_keeps_the_cache_only_where_the_api_takes_it_in_a_message() {
     assert!(keeps(AnthropicMessages, anthropic, "claude-opus-5-5"));
     assert!(!keeps(AnthropicMessages, anthropic, "claude-sonnet-4-5"));
     assert!(!keeps(OpenaiChat, "https://api.openai.com/v1", "gpt-6.1"));
+}
+
+/// History written by another model, or by the same one on another server.
+#[tokio::test]
+async fn an_answer_from_elsewhere_loses_what_only_its_own_server_reads() {
+    let call = json!({ "id": "functions.read:0", "name": "read", "args": {} });
+    let history = |data: Value| {
+        json!({ "messages": [
+            { "role": "user", "content": "go" },
+            { "role": "assistant", "content": "", "reasoning": "", "toolCalls": [call.clone()], "providerData": data },
+            { "role": "tool", "toolCallId": "functions.read:0", "name": "read", "content": "ok" },
+        ] })
+    };
+    let thinking = json!({ "type": "thinking", "thinking": "plan", "signature": "sealed" });
+    let sealed =
+        json!({ "kind": "anthropic", "server": "https://other.example", "blocks": [thinking] });
+    let claude = body_of(&setup("anthropic-messages", HOST), history(sealed)).await;
+    assert!(!claude.to_string().contains("sealed"), "{claude}");
+    assert_eq!(
+        claude["messages"][1]["content"][0]["id"],
+        "functions_read_0"
+    );
+    assert_eq!(
+        claude["messages"][2]["content"][0]["tool_use_id"],
+        "functions_read_0"
+    );
+
+    let reasoning = json!({ "type": "reasoning", "id": "rs_1", "encrypted_content": "sealed" });
+    let message = json!({ "type": "message", "id": "msg_1", "role": "assistant", "content": [] });
+    let sealed = json!({ "kind": "openai-responses", "server": "https://other.example",
+        "items": [reasoning, message] });
+    let openai = body_of(&setup("openai-responses", HOST), history(sealed)).await;
+    assert!(!openai.to_string().contains("sealed"), "{openai}");
+    assert!(!openai.to_string().contains("msg_1"), "{openai}");
+
+    let gemini3 = Setup::new(json!({ "protocol": "gemini", "baseUrl": HOST, "models": {} }));
+    let mut fields = history(Value::Null);
+    fields["messages"][1]
+        .as_object_mut()
+        .expect("a message")
+        .remove("providerData");
+    fields["model"] = "gemini-3-pro".into();
+    let gemini = body_of(&gemini3, fields).await;
+    assert_eq!(
+        gemini["contents"][1]["parts"][0]["thoughtSignature"],
+        "skip_thought_signature_validator"
+    );
+}
+
+#[tokio::test]
+async fn an_address_tells_what_a_server_takes() {
+    let history = json!({ "messages": [
+        { "role": "user", "content": "go" },
+        { "role": "assistant", "content": "ok", "reasoning": "plan", "toolCalls": [] },
+    ] });
+    let mistral = setup("openai-chat", "https://api.mistral.ai/v1");
+    let body = body_of(&mistral, history.clone()).await;
+    assert!(!body.to_string().contains("plan"), "{body}");
+    let azure = setup("openai-chat", "https://me.openai.azure.com/openai/v1");
+    let body = body_of(&azure, history).await;
+    assert!(body.get("max_completion_tokens").is_some(), "{body}");
+}
+
+#[tokio::test]
+async fn an_unknown_piece_between_known_ones_does_not_lose_the_answer() {
+    let body = sse(&[
+        json!({ "choices": [{ "delta": { "audio_transcript": "x" } }] }),
+        json!({ "choices": [{ "delta": { "content": [{ "type": "thinking" }] } }] }),
+        json!({ "choices": [{ "delta": { "content": "Answer" }, "finish_reason": "stop" }] }),
+        json!({ "cost": "0.1" }),
+    ]) + "data: [DONE]\n\n";
+    let fetch = Script::new([Answer::sse(&body)]);
+    let outcome = send(&setup("openai-chat", HOST), &fetch, json!({})).await;
+    assert_eq!(outcome.error, None);
 }

@@ -2,9 +2,9 @@ import { requestAgent } from "../desktop";
 import { t } from "../i18n.svelte";
 import { toast } from "../toast.svelte";
 import type { AgentEvent } from "../types";
-import type { VoiceState } from "../voice";
+import { insertTranscript, type VoiceState } from "../voice";
 import { encodeRecording, VoiceRecorder } from "./voice-recorder";
-import { pcmWave, quietCut, recordingSamples } from "./voice-wav";
+import { loudest, pcmWave, quietCut, recordingSamples } from "./voice-wav";
 
 export interface VoiceTarget {
   /** Puts the words where the caret is. */
@@ -15,6 +15,10 @@ type Response = Extract<AgentEvent, { type: "response" }>;
 const LIVE_PAUSE_MS = 400;
 /** Less than this holds no word yet. */
 const LIVE_SAMPLES = 16000 / 2;
+/** -80 dBFS: only a muted input stays below it. */
+const MUTED = 1e-4;
+/** -50 dBFS: nobody spoke, and a model given silence may invent a phrase. */
+const QUIET = 10 ** (-50 / 20);
 
 /** One dictation belongs to one draft. It never sends a message itself. */
 export class VoiceInput {
@@ -24,6 +28,8 @@ export class VoiceInput {
   provider = $state("");
   /** The words heard so far, shown at the caret until the final text replaces them. */
   live = $state("");
+  /** A recording that did not become words, kept for a retry or a discard. */
+  failed = $state.raw<Blob | null>(null);
   readonly supported =
     typeof navigator !== "undefined" &&
     !!navigator.mediaDevices?.getUserMedia &&
@@ -61,21 +67,21 @@ export class VoiceInput {
     this.elapsed = 0;
     this.provider = "";
     try {
-      const response = await requestAgent<Response>({ type: "voice.status" });
+      const recorder = new VoiceRecorder();
+      this.#recorder = recorder;
+      // The microphone opens at once: the settings may take a moment, the first words do not wait.
+      const [response, stream] = await Promise.all([
+        requestAgent<Response>({ type: "voice.status" }),
+        recorder.start(
+          () => void this.stop(),
+          (error) => this.#fail(id, error),
+        ),
+      ]);
+      // A cancel meanwhile has closed the microphone.
       if (this.#id !== id) return;
       if (!response.voice) throw new Error(t("Couldn't load voice input settings."));
       this.provider = response.voice.provider;
       this.#destination = response.voice;
-      const recorder = new VoiceRecorder();
-      this.#recorder = recorder;
-      const stream = await recorder.start(
-        () => void this.stop(),
-        (error) => this.#fail(id, error),
-      );
-      if (this.#id !== id) {
-        recorder.cancel();
-        return;
-      }
       this.stream = stream;
       this.state = "listening";
       const started = performance.now();
@@ -110,7 +116,7 @@ export class VoiceInput {
       const words = await this.#transcribe(id, pcmWave(samples.subarray(0, cut)), true);
       if (this.#id !== id) return;
       took = performance.now() - started;
-      const heard = [settled, words.trim()].filter(Boolean).join(" ");
+      const heard = insertTranscript(settled, settled.length, words).text;
       if (cut === undefined) this.live = heard;
       else {
         settled = heard;
@@ -144,27 +150,72 @@ export class VoiceInput {
     clearInterval(this.#timer);
     this.stream = null;
     try {
-      let recording = await this.#recorder.stop();
+      const recording = await this.#recorder.stop();
       if (this.#id !== id) return;
-      if (this.#destination?.engine === "local") {
-        recording = pcmWave(await recordingSamples(recording));
-        // The model answers one request at a time.
-        await this.#following;
-      }
-      if (this.#id !== id) return;
-      const text = await this.#transcribe(id, recording);
-      if (this.#id !== id) return;
-      if (!text.trim()) throw new Error(t("Speech wasn't recognized. Try again."));
-      this.live = "";
-      this.#target.insert(text);
-      this.#id = null;
-      this.#destination = undefined;
-      this.#following = undefined;
-      this.#recorder = null;
-      this.state = "idle";
+      await this.#deliver(id, recording);
     } catch (error) {
       this.#fail(id, error);
     }
+  }
+
+  /** Recognizes the kept recording again, with the engine chosen now. */
+  async retry(): Promise<void> {
+    const recording = this.failed;
+    if (!recording || this.active) return;
+    const id = crypto.randomUUID();
+    this.#id = id;
+    this.state = "processing";
+    try {
+      const response = await requestAgent<Response>({ type: "voice.status" });
+      if (this.#id !== id) return;
+      if (!response.voice) throw new Error(t("Couldn't load voice input settings."));
+      this.provider = response.voice.provider;
+      this.#destination = response.voice;
+      await this.#deliver(id, recording);
+    } catch (error) {
+      this.#fail(id, error);
+    }
+  }
+
+  discard(): void {
+    this.failed = null;
+  }
+
+  async #deliver(id: string, recorded: Blob): Promise<void> {
+    const samples = await recordingSamples(recorded);
+    const level = loudest(samples);
+    if (level < MUTED)
+      throw new Error(t("The microphone is silent. Check that it isn't muted in the system."));
+    if (level < QUIET) throw new Error(t("Speech wasn't recognized. Try again."));
+    // Every service reads WAV; not every one reads what the window records.
+    const recording = pcmWave(samples);
+    let text: string;
+    try {
+      // The local model answers one request at a time.
+      await this.#following;
+      if (this.#id !== id) return;
+      text = await this.#transcribe(id, recording);
+      if (this.#id !== id) return;
+      if (!text.trim()) throw new Error(t("Speech wasn't recognized. Try again."));
+    } catch (error) {
+      // The words were spoken: they stay for another try.
+      if (this.#id === id) this.failed = recorded;
+      throw error;
+    }
+    this.live = "";
+    this.#target.insert(text);
+    if (this.failed === recorded) this.failed = null;
+    this.#id = null;
+    this.#destination = undefined;
+    this.#following = undefined;
+    this.#recorder = null;
+    this.state = "idle";
+  }
+
+  /** The draft left the screen: what was said so far goes on to become its words. */
+  leave(): void {
+    if (this.state === "listening") void this.stop();
+    else if (this.state === "requesting") this.cancel();
   }
 
   cancel(): void {

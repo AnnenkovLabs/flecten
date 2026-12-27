@@ -4,15 +4,15 @@ use std::collections::HashMap;
 use std::io::Read;
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
-use std::sync::{LazyLock, Mutex, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use fl_base::error::codes;
 use fl_base::time::now_ms;
-use fl_base::{Error, Result};
+use fl_base::{Abort, BoxFuture, Error, Result};
 use fl_config::{ProviderAuth, ProviderConfig};
-use fl_provider_wire::clear_provider_rate_limits;
+use fl_provider_wire::{HttpRequest, HttpResponse, ProviderFetch, clear_provider_rate_limits};
 
 struct Token {
     value: String,
@@ -30,6 +30,31 @@ fn tokens() -> std::sync::MutexGuard<'static, HashMap<String, Token>> {
 pub fn invalidate_provider_authorization(name: &str) {
     tokens().remove(name);
     clear_provider_rate_limits(name);
+}
+
+/// Drops the token of an auth command once the server refuses it, so the next request runs the
+/// command again instead of waiting for the refresh interval.
+pub(super) struct Reauthorize {
+    pub base: Arc<dyn ProviderFetch>,
+    pub name: String,
+}
+
+impl ProviderFetch for Reauthorize {
+    fn send(
+        &self,
+        request: HttpRequest,
+        signal: &Abort,
+    ) -> BoxFuture<'static, Result<HttpResponse>> {
+        let answer = self.base.send(request, signal);
+        let name = self.name.clone();
+        Box::pin(async move {
+            let response = answer.await?;
+            if response.status == 401 {
+                tokens().remove(&name);
+            }
+            Ok(response)
+        })
+    }
 }
 
 /// Output of the command, waited for at most `limit`.

@@ -25,6 +25,7 @@ reqwest.workspace = true
 rustls.workspace = true
 url.workspace = true
 encoding_rs.workspace = true
+html5ever.workspace = true
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["test-util"] }

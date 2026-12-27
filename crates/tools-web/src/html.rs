@@ -1,6 +1,13 @@
-//! The pieces of HTML both extractors read: tags, attributes, entities and white space.
+//! A document as text and tags, read by the HTML5 tokenizer, and white space.
 
-use fl_base::strings::trim;
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+
+use html5ever::tendril::StrTendril;
+use html5ever::tokenizer::states::RawKind;
+use html5ever::tokenizer::{
+    BufferQueue, Token as Lexed, TokenSink, TokenSinkResult, Tokenizer, TokenizerOpts,
+};
 
 pub(crate) fn is_space(char: char) -> bool {
     matches!(char, ' ' | '\t' | '\n' | '\r' | '\x0c')
@@ -18,208 +25,124 @@ pub(crate) fn collapse_inline(text: &str) -> String {
     out
 }
 
-fn decode_entity(name: &str) -> Option<char> {
-    let named = [
-        ("amp", '&'),
-        ("lt", '<'),
-        ("gt", '>'),
-        ("quot", '"'),
-        ("apos", '\''),
-        ("nbsp", ' '),
-    ];
-    if let Some((_, char)) = named.iter().find(|(key, _)| name.eq_ignore_ascii_case(key)) {
-        return Some(*char);
-    }
-    let body = name.strip_prefix('#')?;
-    let (digits, radix) = match body.strip_prefix(['x', 'X']) {
-        Some(digits) => (digits, 16),
-        None => (body, 10),
-    };
-    if digits.is_empty() {
-        return None;
-    }
-    let mut code: u32 = 0;
-    for digit in digits.chars() {
-        code = code
-            .saturating_mul(radix)
-            .saturating_add(digit.to_digit(radix)?);
-    }
-    let char = char::from_u32(code).filter(|_| code != 0);
-    Some(char.unwrap_or(char::REPLACEMENT_CHARACTER))
-}
-
-pub(crate) fn decode_entities(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some(amp) = rest.find('&') {
-        out.push_str(&rest[..amp]);
-        rest = &rest[amp + 1..];
-        let decoded = rest
-            .bytes()
-            .take(12)
-            .position(|byte| byte == b';')
-            .and_then(|end| Some((decode_entity(&rest[..end])?, end)));
-        match decoded {
-            Some((char, end)) => {
-                out.push(char);
-                rest = &rest[end + 1..];
-            }
-            None => out.push('&'),
-        }
-    }
-    out.push_str(rest);
-    out
+/// A non-breaking space is written as a plain one.
+fn plain_spaces(text: &str) -> String {
+    text.replace('\u{a0}', " ")
 }
 
 pub(crate) struct Tag {
     pub name: String,
     pub closing: bool,
     pub self_closing: bool,
-    attributes: String,
+    /// Where the end tag of a start tag is among the tokens; nothing when it has none.
+    pub end: Option<usize>,
+    attributes: Vec<(String, String)>,
 }
 
 impl Tag {
-    /// The last value of the attribute, with entities decoded.
-    pub(crate) fn attribute(&self, wanted: &str) -> Option<String> {
-        let mut found = None;
-        let mut rest = self.attributes.as_str();
-        loop {
-            rest = rest.trim_start_matches(is_space);
-            if rest.is_empty() {
-                return found;
-            }
-            let end = rest.find(|c| is_space(c) || c == '=').unwrap_or(rest.len());
-            let name = &rest[..end];
-            rest = rest[end..].trim_start_matches(is_space);
-            let mut value = "";
-            if let Some(after) = rest.strip_prefix('=') {
-                let after = after.trim_start_matches(is_space);
-                if let Some(quote) = after.chars().next().filter(|c| matches!(c, '"' | '\'')) {
-                    let body = &after[1..];
-                    let close = body.find(quote).unwrap_or(body.len());
-                    value = &body[..close];
-                    rest = body.get(close + 1..).unwrap_or("");
-                } else {
-                    let close = after.find(is_space).unwrap_or(after.len());
-                    value = &after[..close];
-                    rest = &after[close..];
-                }
-            }
-            if name.eq_ignore_ascii_case(wanted) {
-                found = Some(decode_entities(value));
-            }
-        }
+    /// The value of the attribute, with entities decoded.
+    pub(crate) fn attribute(&self, wanted: &str) -> Option<&str> {
+        let found = self.attributes.iter().find(|(name, _)| name == wanted);
+        found.map(|(_, value)| value.as_str())
     }
 }
 
-fn parse_tag(source: &str) -> Option<Tag> {
-    let mut text = trim(source);
-    if text.starts_with(['!', '?']) {
-        return None;
-    }
-    let closing = text.starts_with('/');
-    if closing {
-        text = text[1..].trim_start();
-    }
-    let self_closing = text.ends_with('/');
-    if self_closing {
-        text = &text[..text.len() - 1];
-    }
-    let end = text.find(is_space).unwrap_or(text.len());
-    if end == 0 {
-        return None;
-    }
-    Some(Tag {
-        name: text[..end].to_ascii_lowercase(),
-        closing,
-        self_closing,
-        attributes: text[end..].to_owned(),
-    })
-}
-
-pub(crate) enum Token<'a> {
-    Text(&'a str),
+pub(crate) enum Token {
+    Text(String),
     Tag(Tag),
 }
 
-/// A document as text and tags. Comments and declarations are left out.
-pub(crate) struct Scanner<'a> {
-    html: &'a str,
-    /// The same bytes in ASCII lower case, so that positions in one are positions in the other.
-    lower: String,
-    at: usize,
+#[derive(Default)]
+struct Sink {
+    tokens: RefCell<Vec<Token>>,
+    text: Cell<StrTendril>,
 }
 
-impl<'a> Scanner<'a> {
-    pub(crate) fn new(html: &'a str) -> Self {
-        Self {
-            html,
-            lower: html.to_ascii_lowercase(),
-            at: 0,
+impl Sink {
+    fn flush(&self) {
+        let text = self.text.take();
+        if !text.is_empty() {
+            let token = Token::Text(plain_spaces(&text));
+            self.tokens.borrow_mut().push(token);
         }
     }
+}
 
-    fn closing_start(&self, name: &str) -> Option<usize> {
-        self.lower[self.at..]
-            .find(&format!("</{name}"))
-            .map(|found| self.at + found)
-    }
+impl TokenSink for Sink {
+    type Handle = ();
 
-    /// Everything up to the closing tag of `name`, which is consumed with it.
-    pub(crate) fn take_element(&mut self, name: &str) -> &'a str {
-        let html = self.html;
-        let from = self.at;
-        let Some(start) = self.closing_start(name) else {
-            self.at = html.len();
-            return &html[from..];
-        };
-        self.at = html[start..]
-            .find('>')
-            .map_or(html.len(), |end| start + end + 1);
-        &html[from..start]
+    fn process_token(&self, token: Lexed, _line: u64) -> TokenSinkResult<()> {
+        match token {
+            Lexed::CharacterTokens(more) => {
+                let mut text = self.text.take();
+                text.push_tendril(&more);
+                self.text.set(text);
+            }
+            Lexed::TagToken(tag) => {
+                self.flush();
+                let closing = tag.kind == html5ever::tokenizer::EndTag;
+                let name = tag.name.to_string();
+                // Without a tree builder, the sink says where `<` stops opening a tag.
+                let raw = match name.as_str() {
+                    _ if closing || tag.self_closing => None,
+                    "script" => Some(RawKind::ScriptData),
+                    "style" | "xmp" | "iframe" | "noembed" | "noframes" => Some(RawKind::Rawtext),
+                    "title" | "textarea" => Some(RawKind::Rcdata),
+                    _ => None,
+                };
+                let attributes = tag.attrs.iter().map(|attribute| {
+                    let name = attribute.name.local.to_string();
+                    (name, plain_spaces(&attribute.value))
+                });
+                self.tokens.borrow_mut().push(Token::Tag(Tag {
+                    name,
+                    closing,
+                    self_closing: tag.self_closing,
+                    end: None,
+                    attributes: attributes.collect(),
+                }));
+                if let Some(raw) = raw {
+                    return TokenSinkResult::RawData(raw);
+                }
+            }
+            _ => {}
+        }
+        TokenSinkResult::Continue
     }
 }
 
-impl<'a> Iterator for Scanner<'a> {
-    type Item = Token<'a>;
+/// Comments and declarations are left out.
+pub(crate) fn tokens(html: &str) -> Vec<Token> {
+    let tokenizer = Tokenizer::new(Sink::default(), TokenizerOpts::default());
+    let input = BufferQueue::default();
+    input.push_back(StrTendril::from(html));
+    let _ = tokenizer.feed(&input);
+    tokenizer.end();
+    tokenizer.sink.flush();
+    let mut tokens = tokenizer.sink.tokens.take();
+    pair(&mut tokens);
+    tokens
+}
 
-    fn next(&mut self) -> Option<Token<'a>> {
-        let html = self.html;
-        loop {
-            let rest = &html[self.at..];
-            if rest.is_empty() {
-                return None;
+/// Gives every start tag the place of its end tag, in one pass.
+fn pair(tokens: &mut [Token]) {
+    let mut open: HashMap<String, Vec<usize>> = HashMap::new();
+    let mut pairs = Vec::new();
+    for (at, token) in tokens.iter().enumerate() {
+        match token {
+            Token::Tag(tag) if tag.closing => {
+                let start = open.get_mut(&tag.name).and_then(Vec::pop);
+                pairs.extend(start.map(|start| (start, at)));
             }
-            // A `<` that no name follows is text, as in `1 < 2`.
-            let open = rest.match_indices('<').map(|(at, _)| at).find(|at| {
-                rest[at + 1..]
-                    .starts_with(|c: char| c.is_ascii_alphabetic() || matches!(c, '/' | '!' | '?'))
-            });
-            match open {
-                None => {
-                    self.at = html.len();
-                    return Some(Token::Text(rest));
-                }
-                Some(0) => {}
-                Some(open) => {
-                    self.at += open;
-                    return Some(Token::Text(&rest[..open]));
-                }
+            Token::Tag(tag) if !tag.self_closing => {
+                open.entry(tag.name.clone()).or_default().push(at);
             }
-            if let Some(comment) = rest.strip_prefix("<!--") {
-                self.at = comment
-                    .find("-->")
-                    .map_or(html.len(), |end| self.at + 4 + end + 3);
-                continue;
-            }
-            let Some(close) = rest.find('>') else {
-                self.at = html.len();
-                return Some(Token::Text(rest));
-            };
-            self.at += close + 1;
-            if let Some(tag) = parse_tag(&rest[1..close]) {
-                return Some(Token::Tag(tag));
-            }
+            _ => {}
+        }
+    }
+    for (start, end) in pairs {
+        if let Token::Tag(tag) = &mut tokens[start] {
+            tag.end = Some(end);
         }
     }
 }

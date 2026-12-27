@@ -59,7 +59,7 @@ A client finds the daemon through `<profile>/flectend.json`, written atomically 
 }
 ```
 
-A record is trusted only if it parses, names `flectend`, and points at `http://127.0.0.1:<port>` with no path, query or credentials: a client sends its token to that address. A record without an answering daemon is stale, and the next start replaces it. A daemon that answers with another `protocolVersion` is reported to the user and never silently replaced, because it may be doing someone's work.
+A record is trusted only if it parses, names `flectend`, and points at `http://127.0.0.1:<port>` with no path, query or credentials: a client sends its token to that address. A record without an answering daemon is stale, and the next start replaces it. A daemon that answers with another `protocolVersion` may be doing someone's work. The desktop app asks an older one to restart, which it does only when idle; while it is busy, and when it is newer than the app, the app says so and leaves it running. The command line only reports it.
 
 ## Loopback security
 
@@ -192,7 +192,7 @@ Both stream transports carry the same messages in the same order and open with a
 
 **Cursors.** Flamewake levels, live transcription and countdowns have no cursor or replay entry. Every replayable message has a cursor from one sequence shared by the whole daemon, written as `<epoch>-<n>`. The epoch names the daemon instance, so a position from an earlier daemon can never be mistaken for a current one.
 
-**Repeated commands.** A client that lost its connection before the answer to a command may send the same frame again with `"again": true`. The daemon ignores it when the runtime already has that `requestId` and still owes the answer, so a command cut off by the network runs once.
+**Repeated commands.** A client that lost its connection before the answer to a command may send the same frame again with `"again": true`. The daemon ignores it when that `requestId` already came over a socket of the workspace (it remembers the last 5,000), so a command cut off by the network runs once, whether it is still at work or its answer is already on the stream. The browser page does this with every command that has no answer yet, after a connection that resumed; when the stream cannot resume, those commands fail on the page instead.
 
 **Resume.** A client continues after a drop by sending its last cursor: `Last-Event-ID` (or `?after=`) for SSE, `?after=` for a WebSocket. The daemon keeps the most recent 5,000 messages or 16 million characters of each workspace. It either replays everything after the cursor and says `resumed: true`, or says `resumed: false` with a `reason` and the client reloads state with `hello`, `sessions.get` and `events.replay`. A replay with a hole in it is never sent.
 

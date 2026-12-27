@@ -279,6 +279,7 @@ impl Cleanup {
                 let options = PruneOptions {
                     keep: None,
                     max_age_ms: u64::try_from(now_ms() - cutoff).ok(),
+                    max_bytes: None,
                 };
                 let store = CheckpointStore::new(&self.project, None);
                 let result = store.prune(options, signal).await?;

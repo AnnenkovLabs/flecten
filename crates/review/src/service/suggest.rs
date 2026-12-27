@@ -21,6 +21,23 @@ impl ReviewService {
         lock(&self.0.state).suggestions.clone()
     }
 
+    /// Cancels the request for suggestions; the last finished set stays.
+    pub async fn unsuggest(&self) -> Result<ReviewReply> {
+        {
+            let mut state = lock(&self.0.state);
+            if let Some(abort) = state.suggesting.take() {
+                abort.cancel();
+                state.suggestions = None;
+                // The stored set is read again.
+                state.suggestions_read = false;
+            }
+        }
+        Ok(ReviewReply {
+            suggestions: self.current_suggestions().await,
+            ..ReviewReply::default()
+        })
+    }
+
     /// Starts scope suggestions in the background; the window polls `overview` for them.
     pub async fn suggest(&self, input: ReviewSuggestInput) -> Result<ReviewReply> {
         let previous = self.current_suggestions().await;
@@ -75,7 +92,7 @@ impl ReviewService {
                     ..kept
                 }
             });
-            // Only dispose cancels, and it forgets the request.
+            // Whoever cancels forgets the request.
             if abort.is_aborted() {
                 return;
             }

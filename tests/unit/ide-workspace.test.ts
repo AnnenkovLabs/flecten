@@ -9,7 +9,15 @@ const { IdeWorkspace } = (await import("../../ui/src/lib/ide.svelte")) as {
 };
 
 const originalWindow = globalThis.window;
+const opened: InstanceType<typeof IdeWorkspace>[] = [];
+function workspace() {
+  const ide = new IdeWorkspace();
+  opened.push(ide);
+  return ide;
+}
 afterEach(() => {
+  // Its draft timers would write into the window of the next test.
+  for (const ide of opened.splice(0)) ide.reset();
   globalThis.window = originalWindow;
 });
 
@@ -52,7 +60,7 @@ test("IDE uses validated partial-index metadata and clears it for another projec
     files,
     ...(limited === undefined ? {} : { limited }),
   }));
-  const ide = new IdeWorkspace();
+  const ide = workspace();
   await ide.requestRefresh();
   expect(ide.filesLimited).toBe(true);
   ide.reset();
@@ -75,7 +83,7 @@ test("IDE keeps drafts through refresh, conflicts and dirty-close cancellation",
     }
     return { ok: true, file: file(disk) };
   });
-  const ide = new IdeWorkspace();
+  const ide = workspace();
   await ide.open("src/a.ts");
   ide.update("src/a.ts", "my draft");
   disk = "agent edit";
@@ -106,7 +114,7 @@ test("IDE ignores reads from an old project and preserves edits made during a sa
       releaseRead = resolve;
     }),
   }));
-  const ide = new IdeWorkspace();
+  const ide = workspace();
   const opening = ide.open("src/a.ts");
   ide.reset();
   releaseRead?.(file("old project"));
@@ -163,7 +171,7 @@ test("a saved edit teaches Twin only after an explicit rule and preserves the pe
       return rejectLesson ? { ok: false, error: "Try again" } : { ok: true, twin };
     return { ok: true, file: file(disk) };
   });
-  const ide = new IdeWorkspace();
+  const ide = workspace();
   await ide.open("src/a.ts");
   ide.update("src/a.ts", "logger.info('order')");
   expect(await ide.save()).toBe(true);
@@ -193,4 +201,35 @@ test("a saved edit teaches Twin only after an explicit rule and preserves the pe
   expect(ide.correction.taughtPath).toBe("src/a.ts");
   ide.reset();
   expect(ide.correction.taughtPath).toBe("");
+});
+
+test("unsaved text comes back after a restart and never writes over a newer file", async () => {
+  const drafts = new Map<string, { path: string; text: string; hash: string }>();
+  let disk = "one";
+  bridge(async (command) => {
+    if (command.type === "files.drafts") return { ok: true, drafts: [...drafts.values()] };
+    if (command.type === "files.draft") {
+      const { path, text, hash } = command;
+      if (text === undefined || hash === undefined) drafts.delete(path);
+      else drafts.set(path, { path, text, hash });
+      return { ok: true };
+    }
+    if (command.type === "files.write") {
+      if (command.expectedHash !== disk) return { ok: false, error: "File changed on disk." };
+      disk = command.text;
+    }
+    return { ok: true, file: file(disk) };
+  });
+  drafts.set("src/a.ts", { path: "src/a.ts", text: "typed", hash: "one" });
+  disk = "two";
+  const ide = workspace();
+  await ide.restoreDrafts();
+  const document = ide.active;
+  expect([document?.text, document?.changedOnDisk, ide.dirty]).toEqual(["typed", true, true]);
+  expect(await ide.save()).toBe(false);
+  expect(disk).toBe("two");
+  ide.close("src/a.ts");
+  await ide.resolvePending("discard");
+  await Bun.sleep(0);
+  expect(drafts.size).toBe(0);
 });

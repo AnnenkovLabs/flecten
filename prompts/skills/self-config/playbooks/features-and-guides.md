@@ -22,7 +22,7 @@ Project memory (`.flecten/memory.json`, `memory` tool) keeps facts shared by the
 
 ## Atlas and Kanban
 
-Notes, plans, specs, milestones, boards and canvases as ordinary files: project space `<project>/.atlas/`, personal space `<profile>/atlas/`. Kanban shows the boards. `[[Page]]` in a prompt attaches a page. When an agent edits a page the user wrote, the change waits as a proposal until the user accepts it; on user cards an agent changes only the status.
+Notes, plans, specs, milestones, boards and canvases as ordinary files: project space `<project>/.atlas/`, personal space `<profile>/atlas/`. Kanban shows the boards. `[[Page]]` in a prompt attaches a page. When an agent edits a page or canvas of the user, the change waits as a proposal until the user accepts it; on user cards an agent changes only the status.
 
 ## Lines
 

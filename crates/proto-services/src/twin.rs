@@ -83,6 +83,9 @@ pub struct TwinEvidence {
     pub digest: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub preceding_assistant: Option<String>,
+    /// When the words were said, in epoch milliseconds. Absent for memory stores and old cases.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub said_at: Option<i64>,
 }
 
 fn two() -> u8 {

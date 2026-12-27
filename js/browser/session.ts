@@ -11,7 +11,9 @@ import type {
 } from "../../shared/browser";
 import { Control, type Released } from "./control";
 import { pageFunction } from "./devtools/format";
+import { FileChoice } from "./file-choice";
 import { hostOf, hostOfUrl, isUnderAny } from "./hosts";
+import { sendInput } from "./input";
 import { type Engine, newContext } from "./launch";
 import { describeMarks } from "./marks";
 import { SaveOffers, watchSubmits } from "./offer-save";
@@ -27,6 +29,8 @@ import { Watch } from "./watch";
 /** The browser of one chat: its context, tabs, logins and what the person sees of it. */
 
 const ABSORB_MS = 5_000;
+/** The core gives the whole closing 30 seconds. */
+const STATE_MS = 10_000;
 
 /** What is typed into the fields of one document, spaced as the snapshot spaces it. */
 const FIELDS = pageFunction(`() => {
@@ -81,10 +85,13 @@ export class BrowserSession {
   /** Lines for the agent's next result, such as a finished download. */
   notices: string[] = [];
   /** Where a file the page offers is saved. */
-  folder = join(tmpdir(), "flecten-browser");
+  folder: string;
+  /** The last file the person downloaded, which only the window can tell them about. */
+  #saved: string | undefined;
   /** Steps that last changed nothing, so a repeat can be named. */
   idle = new Set<string>();
   readonly control: Control;
+  readonly choice = new FileChoice(() => this.publish());
   readonly offers: SaveOffers;
   readonly passkeys: PasskeyRequests;
   /** Whether the browser it runs in has the extensions. */
@@ -114,6 +121,8 @@ export class BrowserSession {
     this.offers = new SaveOffers(vault, () => this.publish(), profile.id);
     this.passkeys = new PasskeyRequests(vault, () => this.publish(), profile.id);
     this.#extensions = options.extensions;
+    // As the core's own fallback, until a call of the agent names the chat's folder.
+    this.folder = join(tmpdir(), "flecten-browser", options.sessionId);
     this.watch = new Watch(
       () => this.active(),
       (pageId, data) => options.frame(options.sessionId, pageId, data),
@@ -183,6 +192,7 @@ export class BrowserSession {
       typed: this.typed,
       changed: () => this.publish(),
       navigated: () => {
+        this.choice.end(page);
         this.navigations += 1;
         this.publish();
         this.idle.clear();
@@ -198,6 +208,11 @@ export class BrowserSession {
     this.#active = tab.id;
     if (page.viewportSize()?.height !== this.watch.size.height)
       void page.setViewportSize(this.watch.size).catch(() => undefined);
+    // A crashed page answers nothing any more.
+    page.on("crash", () => {
+      this.notices.push(`Tab ${tab.id} crashed and was closed. Its address was ${tab.url}`);
+      void page.close().catch(() => undefined);
+    });
     page.on("close", () => {
       tab.dispose();
       this.tabs.delete(tab.id);
@@ -213,7 +228,12 @@ export class BrowserSession {
   async #download(save: (folder: string) => Promise<string>): Promise<void> {
     try {
       await mkdir(this.folder, { recursive: true });
-      this.notices.push(`Downloaded: ${await save(this.folder)}`);
+      const path = await save(this.folder);
+      this.notices.push(`Downloaded: ${path}`);
+      if (this.control.holder === "person") {
+        this.#saved = path;
+        this.publish();
+      }
     } catch {
       this.notices.push("A download did not finish.");
     }
@@ -239,9 +259,14 @@ export class BrowserSession {
     return tab;
   }
 
-  select(id: number): SessionTab {
+  #found(id: number): SessionTab {
     const tab = this.tabs.get(id);
     if (!tab) throw new Error(`There is no tab ${id}. browser_tabs with list shows them.`);
+    return tab;
+  }
+
+  select(id: number): SessionTab {
+    const tab = this.#found(id);
     this.#active = id;
     void tab.page.bringToFront().catch(() => undefined);
     this.#refresh();
@@ -249,8 +274,7 @@ export class BrowserSession {
   }
 
   async closeTab(id: number): Promise<void> {
-    const tab = this.select(id);
-    await tab.page.close();
+    await this.#found(id).page.close();
   }
 
   #refresh(): void {
@@ -259,7 +283,15 @@ export class BrowserSession {
   }
 
   publish(): void {
-    if (!this.#closed) this.options.publish(this);
+    if (this.#closed) return;
+    this.#listen();
+    this.options.publish(this);
+  }
+
+  /** Only while the person drives: the agent has its own upload step. */
+  #listen(): void {
+    const driven = this.control.holder === "person" ? [...this.tabs.values()] : [];
+    this.choice.follow(driven.map((tab) => tab.page));
   }
 
   state(): BrowserState {
@@ -285,10 +317,12 @@ export class BrowserSession {
       profile: this.options.profile.name,
       extensions: this.#extensions,
       ...(this.step ? { step: this.step } : {}),
+      ...(this.choice.shown ? { chooser: this.choice.shown } : {}),
       ...(handoff ? { handoff } : {}),
       ...(holder === "person" && this.passkeys.shown ? { passkey: this.passkeys.shown } : {}),
       ...(this.offers.offer ? { offerSave: this.offers.offer } : {}),
       ...(this.install ? { install: this.install } : {}),
+      ...(this.#saved ? { saved: this.#saved } : {}),
       ...(this.error ? { error: this.error } : {}),
     };
   }
@@ -382,36 +416,14 @@ export class BrowserSession {
   }
 
   /** The person's mouse and keyboard go straight to the page, while they have control. */
-  async input(input: BrowserInput): Promise<void> {
+  async input(input: BrowserInput): Promise<string | undefined> {
     const tab = this.active();
     if (!tab || this.control.holder !== "person") return;
-    const { mouse, keyboard } = tab.page;
     // A dialog the agent left open must not freeze the page under the person.
     const stale = tab.dialog;
     tab.dialog = undefined;
     await stale?.dismiss().catch(() => undefined);
-    switch (input.kind) {
-      case "move":
-        await mouse.move(input.x, input.y);
-        break;
-      case "down":
-      case "up": {
-        await mouse.move(input.x, input.y);
-        const options = { button: input.button, clickCount: input.clicks };
-        await (input.kind === "down" ? mouse.down(options) : mouse.up(options));
-        break;
-      }
-      case "wheel":
-        await mouse.move(input.x, input.y);
-        await mouse.wheel(input.dx, input.dy);
-        break;
-      case "key":
-        await keyboard.press(input.key);
-        break;
-      case "text":
-        await keyboard.insertText(input.text);
-        break;
-    }
+    return sendInput(tab.page, input);
   }
 
   #scheduleAbsorb(): void {
@@ -422,7 +434,15 @@ export class BrowserSession {
 
   async #absorb(): Promise<void> {
     if (!this.#context) return;
-    const current = await this.#context.storageState();
+    const context = this.#context;
+    // A page whose script never ends does not tell its storage; the cookies need no page.
+    const current = await Promise.race([
+      context.storageState(),
+      Bun.sleep(STATE_MS).then(async () => ({
+        cookies: await context.cookies(),
+        origins: this.#seeded.origins,
+      })),
+    ]);
     if (JSON.stringify(current) === JSON.stringify(this.#seeded)) return;
     await this.options.vault.keepSignIns(this.profile, this.#seeded, current);
     this.#seeded = current;
@@ -465,6 +485,7 @@ export class BrowserSession {
     await this.#context?.close().catch(() => undefined);
     this.tabs.clear();
     this.status = "closed";
+    this.choice.follow([]);
     this.step = undefined;
     this.control.close();
     this.options.publish(this);

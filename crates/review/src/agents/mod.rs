@@ -13,7 +13,7 @@ use fl_base::Abort;
 use fl_events::Message;
 use fl_events::approval::{PermissionAction, PermissionPolicy, PermissionRule};
 use fl_events::subagent::{SubagentBudget, SubagentSpec, SubagentUsage};
-use fl_ports::SubagentChildRequest;
+use fl_ports::{EventSink, SubagentChildRequest};
 use fl_proto_services::review::ReviewModel;
 use serde::de::DeserializeOwned;
 
@@ -22,7 +22,9 @@ use crate::service::ReviewDeps;
 pub(crate) use brief::find_brief_paths;
 
 const MAX_PARALLEL: u64 = 8;
-const READ_TOOLS: [&str; 4] = ["read", "grep", "glob", "lsp"];
+/// A slow model that goes in circles spends no budget of tokens for hours.
+const MAX_TIME_MS: u64 = 60 * 60 * 1000;
+const READ_TOOLS: [&str; 5] = ["read", "media_read", "grep", "glob", "lsp"];
 
 /// Which report an agent owes. It fixes the role, the budget and the schema.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -30,6 +32,8 @@ pub(crate) enum Report {
     Reviewer,
     Verifier,
     Judge,
+    /// Which findings are one defect.
+    Same,
     Suggest,
     Brief,
 }
@@ -39,7 +43,7 @@ impl Report {
         match self {
             Report::Reviewer => "reviewer",
             Report::Verifier => "verifier",
-            Report::Judge => "judge",
+            Report::Judge | Report::Same => "judge",
             Report::Suggest | Report::Brief => "suggest",
         }
     }
@@ -50,7 +54,7 @@ impl Report {
         match self {
             Report::Reviewer => 2_000_000,
             Report::Verifier => 1_000_000,
-            Report::Judge => 200_000,
+            Report::Judge | Report::Same => 200_000,
             Report::Suggest | Report::Brief => 500_000,
         }
     }
@@ -60,6 +64,7 @@ impl Report {
             Report::Reviewer => fl_base::schema!("model/subagent-result.review-reviewer.json"),
             Report::Verifier => fl_base::schema!("model/subagent-result.review-verifier.json"),
             Report::Judge => fl_base::schema!("model/subagent-result.review-judge.json"),
+            Report::Same => fl_base::schema!("model/subagent-result.review-same.json"),
             Report::Suggest => fl_base::schema!("model/subagent-result.review-suggest.json"),
             Report::Brief => fl_base::schema!("model/subagent-result.review-brief.json"),
         }
@@ -74,6 +79,8 @@ pub(crate) struct AgentRequest<'a> {
     pub system: String,
     pub prompt: String,
     pub signal: Abort,
+    /// Gets what happens in the session of the agent.
+    pub on_event: Option<EventSink>,
 }
 
 pub(crate) struct AgentResult<T> {
@@ -92,10 +99,29 @@ pub fn parse_report<T: DeserializeOwned>(text: &str) -> Option<T> {
     fl_base::json::from_value(value).ok()
 }
 
-/// Runs one agent on its own model and returns its validated report.
+/// Runs one agent on its own model and returns its validated report. An agent of a run that failed
+/// is started once more: a review must not end incomplete over one broken connection.
 pub(crate) async fn run_agent<T: DeserializeOwned>(
     deps: &ReviewDeps,
     request: AgentRequest<'_>,
+) -> AgentResult<T> {
+    let first = run_once(deps, &request).await;
+    let is_optional = matches!(request.report, Report::Suggest | Report::Brief);
+    if first.data.is_ok() || is_optional || request.signal.is_aborted() {
+        return first;
+    }
+    let mut second = run_once(deps, &request).await;
+    second.usage.input += first.usage.input;
+    second.usage.output += first.usage.output;
+    if let Some(cost) = first.usage.cost {
+        second.usage.cost = Some(second.usage.cost.unwrap_or(0.0) + cost);
+    }
+    second
+}
+
+async fn run_once<T: DeserializeOwned>(
+    deps: &ReviewDeps,
+    request: &AgentRequest<'_>,
 ) -> AgentResult<T> {
     let failed = |error: String| AgentResult {
         data: Err(error),
@@ -114,6 +140,7 @@ pub(crate) async fn run_agent<T: DeserializeOwned>(
     ];
     let budget = SubagentBudget {
         max_tokens: Some(request.report.max_tokens()),
+        max_wall_clock_ms: Some(MAX_TIME_MS),
         ..Default::default()
     };
     let spec = SubagentSpec {
@@ -135,23 +162,24 @@ pub(crate) async fn run_agent<T: DeserializeOwned>(
     let child = (deps.run_child)(SubagentChildRequest {
         spec: Arc::new(spec),
         session_id: None,
-        system_prompt: request.system,
-        messages: vec![Message::user(request.prompt)],
+        system_prompt: request.system.clone(),
+        messages: vec![Message::user(request.prompt.clone())],
         allowed_tools,
         permissions,
         budget,
         parent_context: None,
-        signal: request.signal,
+        signal: request.signal.clone(),
         task_budget: None,
         parent_model: None,
         flash: false,
         clock: None,
         chat: None,
-        on_event: None,
+        on_event: request.on_event.clone(),
         parent_permissions: None,
         parent_approvals: None,
         approval_session_id: None,
-        parent_reads: None,
+        ignores_project_rules: true,
+        reports_when_cut: true,
         permission_intent: None,
         parent_authorize: None,
         parent_folder: None,

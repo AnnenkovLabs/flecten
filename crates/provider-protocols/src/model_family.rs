@@ -105,6 +105,12 @@ pub(crate) fn gpt_major(model_id: &str) -> Option<u64> {
     leading_number(leaf.strip_prefix("gpt-")?).map(|(major, _)| major)
 }
 
+/// N of a Google `gemini-N...` id.
+pub(crate) fn gemini_major(model_id: &str) -> Option<u64> {
+    let leaf = leaf(model_id);
+    leading_number(leaf.strip_prefix("gemini-")?).map(|(major, _)| major)
+}
+
 /// OpenAI reasoning families take `max_completion_tokens`: gpt-5 and later, o1 to o9.
 pub(crate) fn uses_completion_tokens(model_id: &str) -> bool {
     let leaf = leaf(model_id);

@@ -38,8 +38,10 @@ impl Hub {
             data.app.is_some() && time::now_ms() - data.refreshed_at > 60_000
         };
         if stale {
-            // The window shows what is known when GitHub cannot be asked.
-            let _ = self.app.refresh().await;
+            // The window shows what is known when GitHub cannot be asked, and says why.
+            if let Err(error) = self.app.refresh().await {
+                *lock(&self.failed) = Some(error.message);
+            }
         }
         let owners = self.owners(true).await?;
         let data = self.app.store.data().clone();
@@ -68,6 +70,7 @@ impl Hub {
             app_slug: data.app.as_ref().map(|app| app.slug.clone()),
             bot_login: data.app.as_ref().map(|app| app.bot_login.clone()),
             person_login: self.app.person(),
+            error: lock(&self.failed).clone(),
             needs: needs(&data),
             installations,
         })
@@ -99,6 +102,7 @@ impl GitHub {
                 data.alerts.clear();
                 data.person_login = None;
             }
+            *lock(&hub.failed) = None;
             hub.app.store.save().await?;
             hub.changed();
             Ok(match slug {

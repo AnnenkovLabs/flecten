@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, Weak};
+use std::time::{Duration, Instant};
 
 use fl_base::redact::{SecretGuard, register_secret};
 use fl_base::{Error, Result, hash, time};
@@ -16,6 +17,13 @@ use crate::storage::{Device, Kind, Layout, Storage};
 
 const ALPHABET: &[u8] = b"23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 const DAY_MS: i64 = 86_400_000;
+/// A live stream answers a ping every 30 seconds; one silent for longer shows nobody anything.
+const SILENT: Duration = Duration::from_secs(40);
+
+/// Whether the device may no longer sign in.
+pub(crate) fn expired(device: &Device, now: i64) -> bool {
+    now - time::parse_iso(&device.last_seen_at).unwrap_or_default() > REMOTE_DEVICE_IDLE_MS as i64
+}
 
 /// `Set-Cookie` of a device; an empty value removes it.
 pub(crate) fn cookie(value: &str, secure: bool) -> String {
@@ -46,6 +54,7 @@ struct Stream {
     id: u64,
     close: Arc<dyn Fn() + Send + Sync>,
     visible: bool,
+    heard: Instant,
 }
 
 #[derive(Default)]
@@ -90,6 +99,15 @@ impl DeviceConnection for DeviceStream {
         }
         if visible {
             (self.activity)();
+        }
+    }
+
+    fn heard(&self) {
+        if let Some(devices) = self.devices.upgrade()
+            && let Some(streams) = lock(&devices.state).streams.get_mut(&self.device)
+            && let Some(stream) = streams.iter_mut().find(|stream| stream.id == self.id)
+        {
+            stream.heard = Instant::now();
         }
     }
 }
@@ -290,7 +308,7 @@ impl Devices {
         let mut device = self.storage.device(id).ok_or_else(unknown)?;
         let seen = time::parse_iso(&device.last_seen_at).unwrap_or_default();
         let hashed = hash::sha256_hex(secret.as_bytes());
-        if now - seen > REMOTE_DEVICE_IDLE_MS as i64
+        if expired(&device, now)
             || !same_bytes(
                 hashed.as_bytes(),
                 device.secret_hash.to_ascii_lowercase().as_bytes(),
@@ -357,6 +375,7 @@ impl Devices {
                 id,
                 close: close.into(),
                 visible: false,
+                heard: Instant::now(),
             });
             (id, streams.len() == 1)
         };
@@ -376,10 +395,11 @@ impl Devices {
     }
 
     pub(crate) fn visible(&self, id: &str) -> bool {
-        lock(&self.state)
-            .streams
-            .get(id)
-            .is_some_and(|streams| streams.iter().any(|stream| stream.visible))
+        lock(&self.state).streams.get(id).is_some_and(|streams| {
+            streams
+                .iter()
+                .any(|stream| stream.visible && stream.heard.elapsed() < SILENT)
+        })
     }
 
     fn disconnect(&self, id: &str) {

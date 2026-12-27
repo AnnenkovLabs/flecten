@@ -50,7 +50,7 @@ impl SandboxManager {
             keep_branch: new.keep_branch,
             ..record(id, &created.tree, &located.repo, port, new.owner)
         };
-        match self.prepare(&located.repo.top, &record).await {
+        match self.prepare(&located.repo.top, &mut record).await {
             Ok(copied) => Ok(SandboxCreated { record, copied }),
             Err(error) => {
                 // Nothing of value is in a sandbox that never became usable.
@@ -61,10 +61,15 @@ impl SandboxManager {
         }
     }
 
-    async fn prepare(&self, top: &Path, record: &SandboxRecord) -> Result<usize> {
+    async fn prepare(&self, top: &Path, record: &mut SandboxRecord) -> Result<usize> {
         self.registry.save(record)?;
-        let folder = Path::new(&record.path);
-        let copied = copy_included(top, folder).await?;
+        let folder = PathBuf::from(&record.path);
+        let folder = folder.as_path();
+        let (copied, left_out) = copy_included(top, folder).await?;
+        if left_out > 0 {
+            record.left_out = left_out;
+            self.registry.save(record)?;
+        }
         if !self.trusted.as_ref().is_some_and(|trusted| trusted()) {
             return Ok(copied);
         }
@@ -188,5 +193,6 @@ fn record(
         applied_commit: None,
         external: false,
         keep_branch: false,
+        left_out: 0,
     }
 }

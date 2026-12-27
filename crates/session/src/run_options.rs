@@ -144,6 +144,7 @@ pub(crate) async fn loop_options(
         synthetic_prompt: extras.continuation || extras.internal,
         sent_at: Some(run.time.sent_at),
         difficulty: run.prepared.difficulty,
+        recordings: run.prepared.attached.snapshot.recordings.clone(),
         attachments: run.prepared.attached.parts.clone(),
         original_prompt: Some(run.request.prompt.clone()),
         preflight_text: preflight.text,

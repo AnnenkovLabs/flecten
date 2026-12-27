@@ -36,6 +36,8 @@ export default {
   "{0} of {1} files": [0, " of ", 1, " files"],
   "Only the first {0} files are listed": ["Only the first ", 0, " files are listed."],
   "Files that are not listed stay uncommitted.": "Files that are not listed stay uncommitted.",
+  "Partly staged. The commit takes the whole file.":
+    "Partly staged. The commit takes the whole file.",
   "Select at least one file": "Select at least one file",
   "New branch": "New branch",
   "The new branch gets its name from the message.":

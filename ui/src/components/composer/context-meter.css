@@ -22,7 +22,7 @@
 
 .lh-context-button:hover,
 .lh-context-button[aria-expanded="true"] {
-  background: rgba(240, 239, 237, 0.05);
+  background: color-mix(in srgb, var(--text) 5%, transparent);
   color: var(--text-2);
 }
 
@@ -38,7 +38,7 @@
 }
 
 .lh-context-track {
-  stroke: rgba(240, 239, 237, 0.12);
+  stroke: color-mix(in srgb, var(--text) 12%, transparent);
 }
 
 .lh-context-fill {
@@ -110,7 +110,7 @@
   position: relative;
   height: 6px;
   border-radius: 999px;
-  background: rgba(240, 239, 237, 0.08);
+  background: color-mix(in srgb, var(--text) 8%, transparent);
 }
 
 .lh-context-bar span {
@@ -163,7 +163,7 @@
   border: 0;
   border-radius: calc(7px * var(--round));
   outline: 0;
-  background: rgba(240, 239, 237, 0.05);
+  background: color-mix(in srgb, var(--text) 5%, transparent);
   box-shadow: inset 0 0 0 1px var(--line);
   color: var(--text);
   font-size: 12.5px;

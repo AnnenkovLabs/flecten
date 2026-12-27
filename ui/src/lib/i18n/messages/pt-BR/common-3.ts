@@ -60,6 +60,7 @@ export default {
   "Close window": "Fechar janela",
   "Dismiss notification": "Ocultar notificação",
   "Exit code {0}": ["Código de saída ", 0],
+  "Cannot be undone: {0}": ["Não é possível desfazer: ", 0],
   "Open {0} in the built-in viewer": ["Abrir ", 0, " no visualizador integrado"],
   "Full log": "Log completo",
   "Copy output": "Copiar saída",

@@ -57,8 +57,9 @@ impl Line {
                         }
                         false => {
                             watch.watch.last_run_at = Some(now);
-                            watch.pending_at = None;
-                            watch.event_body = None;
+                            // Pending until the run has ended, so that a restart runs it again.
+                            watch.pending_at = (!paused).then(|| time::iso(due));
+                            watch.event_body = body.clone().filter(|_| !paused);
                             if paused {
                                 watch.watch.last_result = Some(LinesWatchResult::Skipped);
                             }
@@ -96,7 +97,7 @@ impl Line {
                 Ok(()) => line.look_into(watch, due, body, &signal).await,
                 Err(error) => Err(error),
             };
-            let report = line.end_watch(&id, &entry_id, found).await?;
+            let report = line.end_watch(&id, &entry_id, due, found).await?;
             let Some(report) = report else { return Ok(()) };
             let thread_id = {
                 let book = lock(&line.book);
@@ -150,6 +151,7 @@ impl Line {
         &self,
         id: &str,
         entry_id: &str,
+        due: i64,
         found: Result<Option<Findings>>,
     ) -> Result<Option<String>> {
         let now = time::now_iso();
@@ -161,7 +163,14 @@ impl Line {
             Ok(Some(found)) if !found.failed => (LinesWatchResult::Silent, LinesDecision::Silent),
             _ => (LinesWatchResult::Failed, LinesDecision::Failed),
         };
+        // Cut off by the end of the process: what was due stays due.
+        let cut = self.signal.is_aborted();
         self.change_watch(id, |watch| {
+            if cut {
+                return;
+            }
+            watch.pending_at = None;
+            watch.event_body = None;
             watch.watch.last_result = Some(result);
             match result {
                 LinesWatchResult::Skipped => {}
@@ -191,7 +200,11 @@ impl Line {
                 }
             }
             book.scouts.shift_remove(id);
-            book.save(&[LedgerKey::Watches, LedgerKey::Journal])
+            if id == RECONCILE && !cut {
+                let night = book.channels.schedule.entry(RECONCILE.to_owned());
+                *night.or_default() = time::local_date(due);
+            }
+            book.save(&[LedgerKey::Watches, LedgerKey::Journal, LedgerKey::Channels])
         };
         saving.await?;
         Ok(found.ok().flatten().and_then(|found| found.report))

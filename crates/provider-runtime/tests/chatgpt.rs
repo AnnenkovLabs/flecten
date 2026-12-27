@@ -219,6 +219,17 @@ async fn an_account_whose_renewal_fails_does_not_block_the_others() {
 }
 
 #[tokio::test]
+async fn a_token_that_still_works_serves_when_its_early_renewal_fails() {
+    let fake = Fake::start(|_| answer()).await;
+    let mut soon = account("a5");
+    soon.refresh_token = "refresh-broken".to_owned();
+    soon.expires_at = (now_ms() + 120_000) as f64;
+    fake.pool.add(soon).await.unwrap();
+    assert_eq!(fake.run().await.unwrap(), "done");
+    assert_eq!(fake.accounts_asked(), ["acct-a5"]);
+}
+
+#[tokio::test]
 async fn priority_decides_who_serves() {
     let fake = Fake::start(|_| answer()).await;
     fake.pool.add(account("a5")).await.unwrap();

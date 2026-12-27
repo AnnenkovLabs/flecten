@@ -4,6 +4,7 @@
   import type { AtlasStore } from "../../lib/atlas/store.svelte";
   import { t } from "../../lib/i18n.svelte";
   import { phone, swipeClose } from "../../lib/phone.svelte";
+  import { matchesShortcutKey } from "../../lib/thread-shortcuts";
   import BoardView from "./BoardView.svelte";
   import Canvas from "./Canvas.svelte";
   import Empty from "./Empty.svelte";
@@ -16,6 +17,7 @@
   import Sidebar from "./Sidebar.svelte";
   import TopBar from "./TopBar.svelte";
   import Trash from "./Trash.svelte";
+  import { listSeat } from "../../lib/themes/flexure/guest.svelte";
   import "./atlas.css";
 
   let {atlas}: {atlas: AtlasStore} = $props();
@@ -25,11 +27,11 @@
     if (event.defaultPrevented || document.querySelector("dialog[open]")) return;
     if (event.key === "Escape") { close(); return; }
     if (!(event.metaKey || event.ctrlKey)) return;
-    const pressed = event.key.toLowerCase();
-    if (pressed === "b") { event.preventDefault(); atlas.toggleNav(); return; }
+    const pressed = (letter: string) => matchesShortcutKey(event, letter, `Key${letter.toUpperCase()}`);
+    if (pressed("b")) { event.preventDefault(); atlas.toggleNav(); return; }
     // With text selected in the editor, Ctrl+K makes a link there.
     const linking = event.target instanceof Element && !!event.target.closest(".cm-editor") && !window.getSelection()?.isCollapsed;
-    if ((pressed === "k" && !event.shiftKey && !linking) || pressed === "o" || (pressed === "f" && event.shiftKey)) {
+    if ((pressed("k") && !event.shiftKey && !linking) || pressed("o") || (pressed("f") && event.shiftKey)) {
       event.preventDefault();
       atlas.searching = true;
     }
@@ -53,8 +55,8 @@
   {#if phone.current && atlas.drawer}
     <button class="scrim" aria-label={t("Close")} onclick={close}></button>
   {/if}
-  {#if phone.current ? atlas.drawer : !atlas.collapsed}
-    <aside use:swipeClose={close}><Sidebar {atlas} /></aside>
+  {#if phone.current ? atlas.drawer : listSeat.offered || !atlas.collapsed}
+    <aside class="atlas-side" use:swipeClose={close} {@attach listSeat.take}><Sidebar {atlas} /></aside>
   {/if}
   <section class="content" inert={phone.current && atlas.drawer}>
     <!-- A board has its own header; the bar only adds the way back when the sidebar is out of sight. -->

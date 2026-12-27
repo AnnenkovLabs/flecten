@@ -9,6 +9,7 @@ mod merge;
 mod migrate;
 mod publication;
 mod relocation;
+mod repair;
 mod replan;
 mod state;
 
@@ -22,6 +23,7 @@ use lock::{RootLock, assert_no_active_core};
 use migrate::migrate_root;
 use publication::check_published;
 use relocation::{interrupted_relocation, verify_relocation};
+pub use repair::DamagedRecord;
 use state::{
     Paths, Phase, alias_current, is_accepted, is_settled, layout, mark_accepted, normalize_roots,
     read_transaction,
@@ -104,6 +106,29 @@ pub fn migrate_storage_roots(
             migrate_root(root, &*progress, &mut backups)?;
         }
         Ok(())
+    })
+}
+
+/// The first record of the roots that cannot be read any more.
+pub fn damaged_storage_record(
+    roots: &[PathBuf],
+) -> BoxFuture<'static, Result<Option<DamagedRecord>>> {
+    with_roots("storage record lookup", roots, |roots| {
+        for root in roots {
+            if let Some(found) = repair::damaged_record(root)? {
+                return Ok(Some(found));
+            }
+        }
+        Ok(None)
+    })
+}
+
+/// Sets the damaged records of the roots aside, where that cannot lose a chat.
+pub fn repair_storage_records(roots: &[PathBuf]) -> BoxFuture<'static, Result<()>> {
+    with_roots("storage record repair", roots, |roots| {
+        roots
+            .iter()
+            .try_for_each(|root| repair::repair_record(root))
     })
 }
 

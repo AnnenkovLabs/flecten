@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use fl_atlas::lines::{Book, Journal, Ledger, LedgerKey, Memory};
+use fl_atlas::lines::{Book, Journal, Ledger, LedgerKey, Memory, Owed};
 use fl_base::{Abort, BoxFuture, Result, utf16};
 use fl_events::command::RunCommand;
 use fl_events::{Command, RoutedCommand, command::StopMode};
@@ -35,6 +35,8 @@ pub struct Line {
     pub signal: Abort,
     pub(crate) snoozes: Snoozes,
     pub(crate) voice: Voice,
+    /// Rows whose turn the last process left waiting or half done.
+    pub(crate) left: Mutex<Vec<String>>,
     /// Whether this machine can have Flamewake at all. Asked once: the tool list must not move.
     pub(crate) desktop: OnceLock<bool>,
     jobs: Jobs,
@@ -47,6 +49,13 @@ impl Line {
         let ledger = Ledger::new(&options.cwd, config, home.on_change())?;
         let (id, session_id) = (ledger.line.id.clone(), ledger.session_id.clone());
         let snoozes = Snoozes::read(&ledger)?;
+        // Read now: rows written from here on belong to turns of this process.
+        let left = ledger
+            .journal
+            .iter()
+            .filter(|row| row.owed.as_ref().is_some_and(|owed| owed.at.is_none()))
+            .map(|row| row.id.clone())
+            .collect();
         let book: Book = Arc::new(Mutex::new(ledger));
         let books = {
             let home = Arc::downgrade(home);
@@ -84,6 +93,7 @@ impl Line {
             book,
             snoozes,
             voice: Voice::new(),
+            left: Mutex::new(left),
             desktop: OnceLock::new(),
             jobs: Jobs::new(),
             signal: Abort::new(),
@@ -115,7 +125,8 @@ impl Line {
             .watched(Some((self.jobs.running(), self.signal.clone())), job);
     }
 
-    /// Starts a turn that nobody but the harness asked for, and tells how it ended.
+    /// Starts a turn that nobody but the harness asked for, and tells how it ended. The row is
+    /// queued for writing by the call itself, so what the caller writes next comes after it.
     pub(crate) fn internal(
         self: &Arc<Self>,
         kind: LinesJournalKind,
@@ -126,8 +137,22 @@ impl Line {
         let line = self.clone();
         let mut row = Journal::new(kind, "system", reason, LinesDecision::Woke);
         row.entry.excerpt = Some(utf16::head(&prompt, EXCERPT).to_owned());
+        // A digest keeps its items until they were told, so the next one carries them.
+        if kind != LinesJournalKind::Digest {
+            row.owed = Some(Owed {
+                prompt: prompt.clone(),
+                tries: 0,
+                at: None,
+            });
+        }
+        let written = {
+            let mut book = lock(&line.book);
+            let entry = book.entry(row);
+            entry.map(|entry| (entry, book.save(&[LedgerKey::Journal])))
+        };
         Box::pin(async move {
-            let entry = lock(&line.book).entry(row)?;
+            let (entry, saving) = written?;
+            saving.await?;
             line.run(&entry, internal_run(prompt), due).await
         })
     }

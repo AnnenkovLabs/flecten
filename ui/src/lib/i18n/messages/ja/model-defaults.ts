@@ -16,6 +16,7 @@ export default {
   "Use chat model": "チャットのモデルを使用",
   "Use main model": "メインモデルを使用",
   "Subagent models": "サブエージェントのモデル",
+  "Role issues: {0}": ["ロールの問題: ", 0],
   "Choose a default for each role. Unset roles inherit the model of the agent that starts them.":
     "役割ごとにモデルを選びます。未設定の役割は、起動元のエージェントのモデルを引き継ぎます。",
   "Use parent model": "親のモデルを使用",

@@ -66,9 +66,23 @@ pub(crate) fn interactive_shell_args(shell: &str, macos: bool) -> Vec<String> {
     })
 }
 
+/// Starts the login shell with its output thrown away: what a profile prints is no output of the
+/// command. The real streams wait as 3 and 4.
+const LOGIN: &str = r#"exec 3>&1 4>&2 >/dev/null 2>&1; exec "$0" -lc "$1""#;
+/// Takes the streams back once the profile has run, and runs the command. Its children do not get
+/// the variable.
+const RUN: &str = r#"exec >&3 2>&4 3>&- 4>&-; typeset +x FLECTEN_COMMAND; eval "$FLECTEN_COMMAND""#;
+
 /// One command run by `shell`.
 pub fn shell_command(shell: &str, command: &str) -> CommandLine {
-    let (flags, command, verbatim): (&[&str], _, _) = match ShellKind::of(shell) {
+    let kind = ShellKind::of(shell);
+    if cfg!(unix) && matches!(kind, ShellKind::Bash | ShellKind::Zsh) {
+        return CommandLine {
+            script: Some(command.to_owned()),
+            ..CommandLine::new(shell, strings(&["-c", LOGIN, shell, RUN]))
+        };
+    }
+    let (flags, command, verbatim): (&[&str], _, _) = match kind {
         ShellKind::Cmd => (&["/d", "/s", "/c"], format!("\"{command}\""), true),
         ShellKind::PowerShell => (
             &["-NoLogo", "-NoProfile", "-NonInteractive", "-Command"],
@@ -83,6 +97,7 @@ pub fn shell_command(shell: &str, command: &str) -> CommandLine {
         program: shell.to_owned(),
         args,
         verbatim,
+        script: None,
     }
 }
 
@@ -134,7 +149,7 @@ mod tests {
             ("C:\\Windows\\cmd.EXE", &["/d", "/s", "/c", &quoted], true),
             ("pwsh.exe", &powershell, false),
             ("powershell", &powershell, false),
-            ("C:\\Git\\bin\\bash.exe", &["-lc", line], false),
+            ("/bin/sh", &["-lc", line], false),
         ];
         for (shell, args, verbatim) in cases {
             let command = shell_command(shell, line);

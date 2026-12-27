@@ -229,6 +229,14 @@ async fn typed_text_gets_a_checkpoint_and_looking_does_not() {
         .call(&terminal, json!({ "op": "run", "command": "true" }))
         .await;
     assert_eq!(data(&run, "checkpoint")["files"], json!(2));
+    assert_eq!(run.notice, None);
+    let run = json!({ "op": "run", "command": "sleep 60", "timeoutMs": 300, "id": "slow" });
+    let slow = place.call(&terminal, run).await;
+    assert!(
+        slow.notice
+            .expect("a notice")
+            .contains("no snapshot covers")
+    );
     place.call(&terminal, json!({ "op": "read" })).await;
     let labels: Vec<_> = asked
         .lock()
@@ -236,7 +244,7 @@ async fn typed_text_gets_a_checkpoint_and_looking_does_not() {
         .iter()
         .map(|step| step.label.clone())
         .collect();
-    assert_eq!(labels, ["terminal: true"]);
+    assert_eq!(labels, ["terminal: true", "terminal: sleep 60"]);
 }
 
 #[tokio::test]

@@ -18,6 +18,8 @@ const SETTLE: Duration = Duration::from_millis(1_750);
 const SETTLE_STEP: Duration = Duration::from_millis(25);
 const PROBE_TIMEOUT: Duration = Duration::from_secs(2);
 const CLOSED: &str = "workspace is closed";
+/// How far back a repeated command is still known.
+const REMEMBERED: usize = 5_000;
 
 impl Workspace {
     /// A command of an attached client; its reply comes back on that client's streams.
@@ -63,10 +65,19 @@ impl Workspace {
         self.forward(state, stringify(&command.into_value()), request_id);
     }
 
-    /// True while the runtime works on the command, so a client that lost its socket need not repeat
-    /// it.
-    pub fn awaits(&self, request_id: &str) -> bool {
-        self.lock().pending.contains_key(request_id)
+    /// Notes a command of a socket and says whether it is the first of its id. A client that lost
+    /// its socket repeats what got no reply, and that must not run twice: not while the runtime or
+    /// the daemon works on it, and not once the reply is on its way.
+    pub(crate) fn arrives(&self, request_id: &str) -> bool {
+        let mut state = self.lock();
+        if state.arrived.iter().any(|known| known == request_id) {
+            return false;
+        }
+        if state.arrived.len() == REMEMBERED {
+            state.arrived.pop_front();
+        }
+        state.arrived.push_back(request_id.to_owned());
+        true
     }
 
     /// A command over plain HTTP: resolves with the `response` line of the runtime. It begins at the

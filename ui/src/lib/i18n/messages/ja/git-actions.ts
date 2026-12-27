@@ -36,6 +36,8 @@ export default {
   "{0} of {1} files": [1, " 件中 ", 0, " 件のファイル"],
   "Only the first {0} files are listed": ["最初の ", 0, " 件のファイルのみ表示しています。"],
   "Files that are not listed stay uncommitted.": "表示されていないファイルはコミットされません。",
+  "Partly staged. The commit takes the whole file.":
+    "一部だけがステージされています。コミットにはファイル全体が含まれます。",
   "Select at least one file": "ファイルを 1 つ以上選択してください",
   "New branch": "新しいブランチ",
   "The new branch gets its name from the message.": "新しいブランチ名はメッセージから決まります。",

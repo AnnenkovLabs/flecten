@@ -228,3 +228,22 @@ test("forced retry keeps automatic restore scoped and requires a freshly listed 
     paths: ["notes.md"],
   });
 });
+
+test("undo walks back through the steps of the chat and of its Worker, and redo walks forward", async () => {
+  const { first, history, restores, data, own } = renderer();
+  const worker = snapshot(`${first}_worker`, "worker");
+  data.checkpoints = [worker, own];
+  await history.undo();
+  await history.undo();
+  await history.undo();
+  await history.redo();
+  await history.redo();
+  const asked = restores.map((restore) => [restore.id, restore.target, restore.currentTaskOnly]);
+  expect(asked).toEqual([
+    // The core knows only the chat's own steps as its own.
+    ["worker", "before", false],
+    ["own", "before", true],
+    ["own", "after", true],
+    ["worker", "after", false],
+  ]);
+});

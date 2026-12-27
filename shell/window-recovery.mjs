@@ -113,15 +113,14 @@ export function registerWindowRecovery({
 }
 
 /**
- * Tears down sidecar, attachment temp dirs and updater only in `will-quit` (after all windows
+ * Tears down sidecar and updater only in `will-quit` (after all windows
  * confirmed close), so canceling close via `will-prevent-unload` keeps the app alive.
  */
-export function registerQuitLifecycle({ app, hasAgent, stopAgent, cleanupTempDirs, disposeUpdater }) {
+export function registerQuitLifecycle({ app, hasAgent, stopAgent, disposeUpdater }) {
   let quitting = false;
   app.on("will-quit", (event) => {
     if (quitting) return;
     quitting = true;
-    cleanupTempDirs();
     disposeUpdater();
     if (!hasAgent()) return;
     event.preventDefault();

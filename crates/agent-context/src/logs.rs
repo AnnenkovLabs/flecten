@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use fl_base::hash::stable_id;
 use fl_base::redact::Redactor;
 use fl_base::{Error, Result, task};
 
@@ -16,7 +17,8 @@ pub(crate) struct LogFile {
 }
 
 impl LogFile {
-    /// `id` names the file, as the id of a tool call does.
+    /// `id` names the file, as the id of a tool call does. A provider may repeat an id, so the name
+    /// also carries a fingerprint of the text.
     pub fn new(folder: &Path, id: &str, text: &str) -> Self {
         let plain = |char: char| char.is_ascii_alphanumeric() || matches!(char, '_' | '-');
         let mut name: String = id
@@ -28,7 +30,7 @@ impl LogFile {
             name.push_str("call");
         }
         Self {
-            path: folder.join(format!("{name}.log")),
+            path: folder.join(format!("{name}-{}.log", stable_id(text, 8))),
             text: text.to_owned(),
         }
     }

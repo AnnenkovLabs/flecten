@@ -31,7 +31,7 @@ Paired browsers can open `GET /api/share` as a WebSocket using the same device c
 | Tailscale | Install Tailscale on both devices and sign in to the same network. Allow Serve on the computer. | HTTPS on port 8443. Tailnet access rules apply. Flecten manages the Serve mapping on that port. |
 | Cloudflare | Use a quick tunnel for a temporary address or a named tunnel for a stable hostname. Configure the named tunnel origin as the local browser listener, then enter its hostname and token in settings. | The HTTPS address is public and access to workspaces requires pairing. Cloudflare terminates TLS. Only one tunnel mode runs at a time. |
 
-If `cloudflared` is not installed, Flecten automatically downloads version `2026.12.2` from [Cloudflare's GitHub releases](https://github.com/cloudflare/cloudflared/releases/tag/2026.12.2), verifies the download's SHA-256 digest and keeps the executable at `<profile>/remote/bin/cloudflared-2026.12.2` (`.exe` on Windows). The quick tunnel gives you a public `https://*.trycloudflare.com` address. When the tunnel restarts, the address changes and devices must pair again at the new address.
+If `cloudflared` is not installed, Flecten automatically downloads version `2026.12.2` from [Cloudflare's GitHub releases](https://github.com/cloudflare/cloudflared/releases/tag/2026.12.2), verifies the download's SHA-256 digest and keeps the executable at `<profile>/remote/bin/cloudflared-2026.12.2` (`.exe` on Windows). The quick tunnel gives you a public `https://*.trycloudflare.com` address. When the tunnel restarts, the address changes and devices must pair again at the new address. Changing LAN, Tailscale or keep awake leaves the tunnel running.
 
 ## Pair and revoke
 
@@ -69,13 +69,15 @@ Chats on added computers notify from the paired computer, from what those report
 
 An approval notification offers **Allow once** and **Deny** where the browser supports notification actions. The tap posts `{computer?, project, sessionId, approvalId, allow}` to `POST /api/answer`. The daemon accepts only an approval it offered in a notification and that is still open, and sends `approval.respond` with `allow_once` or `deny`. Approvals that only a person may decide or that carry a destructive risk have no actions. When the answer is refused the chat opens.
 
-Keep awake defaults to on. Every 30 seconds Flecten checks whether a workspace is busy. It asks the OS to prevent sleep until 60 seconds after the last busy check. This requires `systemd-inhibit` on Linux, `caffeinate` on macOS or PowerShell on Windows.
+Keep awake defaults to on. Every 30 seconds Flecten checks whether a workspace is busy. It asks the OS to prevent sleep until 60 seconds after the last busy check. This requires `systemd-inhibit` on Linux, `caffeinate` on macOS or PowerShell on Windows. A laptop can still go to sleep when its lid is closed.
 
 ## Background service
 
 Enable background operation to keep work running when the desktop closes. Change this setting when all workspaces are idle. The desktop reconnects to a user service with `always` retention. Linux uses `~/.config/systemd/user/flectend.service`, macOS uses `~/Library/LaunchAgents/dev.flecten.flectend.plist`, and Windows uses the `Flecten\flectend` logon task. The service uses the same agent path across restarts. Turning the setting off removes the service and returns control to the desktop.
 
-On Linux, the AppImage copies the agent and browser UI to `<profile>/runtime/` for the background service, updates them when the app version changes and removes them when you turn off background operation.
+On Linux, the AppImage copies the agent and browser UI to `<profile>/runtime/` for the background service, updates them when the app version changes and removes them when you turn off background operation. The app notes the path of its AppImage there. A service that starts and finds the file gone removes itself from autostart and exits, keeping your data; the next start of the app sets it up again.
+
+After an update on macOS, Windows or an AppImage, the app restarts an older background service once it is idle.
 
 ## Trust boundary
 

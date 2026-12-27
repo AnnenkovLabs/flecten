@@ -108,6 +108,7 @@ async fn a_report_counts_the_model_that_answered_and_the_one_that_sent_no_bill()
             price_for: Some(Arc::new(|_, model| {
                 (model == "backup").then(|| fixed(0.03))
             })),
+            cut: false,
         };
         format_subagent_report(input, result)
     };

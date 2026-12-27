@@ -1,10 +1,26 @@
-import { basename, join } from "node:path";
+import { open } from "node:fs/promises";
+import { basename, extname, join } from "node:path";
 import type { CDPSession, Dialog, Locator, Page, Request } from "playwright-core";
 import type { BrowserMode } from "../../shared/browser";
 import { pageFunction } from "./devtools/format";
 import { faultsSince, type TabLogs, watchLogs } from "./devtools/logs";
 import { type OutlineLine, outlineLines } from "./outline";
 import type { BrowserTab } from "./types";
+
+/** Takes a name that no file has: a site must not replace what is already in the folder. */
+export async function freePath(folder: string, name: string): Promise<string> {
+  const ending = extname(name);
+  const stem = name.slice(0, name.length - ending.length);
+  for (let count = 1; ; count++) {
+    const path = join(folder, count === 1 ? name : `${stem} (${count})${ending}`);
+    try {
+      await (await open(path, "wx")).close();
+      return path;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    }
+  }
+}
 
 /** Values of the password fields of one document, spaced as the snapshot spaces them. */
 const PASSWORDS = pageFunction(`() => {
@@ -95,7 +111,7 @@ export class SessionTab implements BrowserTab {
     });
     page.on("download", (download) =>
       events.downloaded(this, async (folder) => {
-        const path = join(folder, basename(download.suggestedFilename()) || "download");
+        const path = await freePath(folder, basename(download.suggestedFilename()) || "download");
         await download.saveAs(path);
         return path;
       }),

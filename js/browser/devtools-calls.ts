@@ -114,6 +114,7 @@ async function script(
 async function network(
   tab: DevtoolsTab,
   { id, body, ...query }: { id?: number; body?: boolean } & Parameters<typeof listNetwork>[1],
+  { folder }: DevtoolsCall,
 ): Promise<Outcome> {
   if (body) {
     if (id === undefined) throw new Error("saveTo needs the id of a request.");
@@ -121,7 +122,7 @@ async function network(
   }
   return id === undefined
     ? listNetwork(tab.network, query)
-    : clip(await networkDetail(tab.network, id), 14_000);
+    : clip(await networkDetail(tab.network, id, folder), 14_000);
 }
 
 type Mock = Partial<Parameters<typeof addMock>[1]> & { operation: string; id?: number };

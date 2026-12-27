@@ -232,3 +232,18 @@ fn the_key_of_an_image_service_stays_with_its_address() {
     let error = key(&moved, &[]).unwrap_err().message;
     assert!(error.contains("enter the API key again"), "{error}");
 }
+
+#[test]
+fn an_ordinary_word_of_the_settings_is_no_secret() {
+    let config = config(json!({
+        "mcp": { "servers": { "one": {
+            "command": "run",
+            "env": {
+                "LOG_LEVEL": "info", "ROOT": "/home/ann/projects/site2",
+                "GITHUB_TOKEN": "short-one", "SESSION": "a8f3c1d97be24410",
+            },
+        } } },
+    }));
+    let secrets = config_secrets(&config);
+    assert_eq!(secrets, ["short-one", "a8f3c1d97be24410"]);
+}

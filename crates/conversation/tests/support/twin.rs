@@ -1,5 +1,6 @@
 //! A Twin that decides with a closure and keeps what it was asked and taught.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use fl_base::{Abort, BoxFuture, Result};
@@ -19,6 +20,8 @@ pub struct Watcher {
     entries: usize,
     looks: Mutex<Vec<TwinDelegateInput>>,
     pub episodes: Mutex<Vec<TwinEpisode>>,
+    /// The user switched Twin off.
+    pub off: AtomicBool,
 }
 
 /// A decision with a calm pass where `fields` say nothing else.
@@ -48,6 +51,7 @@ impl Watcher {
             entries,
             looks: Mutex::default(),
             episodes: Mutex::default(),
+            off: AtomicBool::new(false),
         })
     }
 
@@ -68,7 +72,7 @@ impl Twin for Watcher {
             }],
         });
         let snapshot = json!({
-            "enabled": true, "sources": [], "candidates": [],
+            "enabled": !self.off.load(Ordering::SeqCst), "sources": [], "candidates": [],
             "entries": vec![entry; self.entries],
             "training": {
                 "state": "idle", "message": "", "sessions": 0, "messages": 0,

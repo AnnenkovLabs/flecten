@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use std::sync::Arc;
 
 use fl_atlas::lines::{Delegate, TaskRequest};
@@ -225,5 +227,49 @@ async fn stopping_a_queued_task_removes_that_one() {
     assert_eq!(done, "Removed the queued task.");
     assert!(lock(&line.book).tasks.is_empty());
     assert_eq!(queue_file(&stage), json!([]));
+    stage.end().await;
+}
+
+#[tokio::test]
+async fn a_task_that_a_restart_cut_off_wakes_its_line() {
+    let stage = Stage::new(vec![say("hello", &[]), say("lost", &[])]).await;
+    let line = stage.line();
+    let args = json!({ "project": stage.project, "title": "Build", "brief": "Build it", "sandbox": false });
+    let args: Delegate = serde_json::from_value(args).unwrap();
+    line.tasks.delegate(args, &line.signal, None).await.unwrap();
+    stage.daemon.answers(|command| async move {
+        match command["type"].as_str() {
+            Some("status") => json!({ "ok": true, "state": { "running": false } }),
+            Some("sessions.get") => json!({ "ok": true, "events": [
+                { "type": "session.started" },
+                { "type": "message.finished", "text": "HALF DONE" },
+            ] }),
+            _ => json!({ "ok": true }),
+        }
+    });
+    stage.home.start();
+    until("the greeting", || stage.result("hello").is_some()).await;
+    until("the first look", || {
+        stage.daemon.kinds().iter().any(|kind| kind == "status")
+    })
+    .await;
+    stage.pass(Duration::from_secs(31)).await;
+    until("the wake", || stage.result("lost").is_some()).await;
+    assert_eq!(lock(&line.book).tasks[0].state, LinesTaskState::Interrupted);
+    assert!(stage.seen().contains("HALF DONE"));
+    stage.end().await;
+}
+
+#[tokio::test]
+async fn a_queued_task_that_cannot_start_wakes_its_line() {
+    let stage = Stage::new(vec![say("told", &[])]).await;
+    queued(&stage).await;
+    stage
+        .daemon
+        .answers(|_| async { json!({ "ok": false, "error": "No disk space." }) });
+    let online = json!({ "kind": "link", "online": true });
+    stage.home.relay(online).await.unwrap();
+    until("the wake", || stage.result("told").is_some()).await;
+    assert!(stage.seen().contains("Could not start: Error:"));
     stage.end().await;
 }

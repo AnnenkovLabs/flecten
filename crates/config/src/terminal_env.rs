@@ -68,5 +68,12 @@ pub fn full_terminal_env_allowlist(windows: bool, environment: &[String]) -> Vec
 
 /// The shell of a terminal when the settings name none.
 pub fn default_terminal_shell(windows: bool) -> &'static str {
-    if windows { "cmd.exe" } else { "/bin/bash" }
+    if windows {
+        "cmd.exe"
+    } else if std::path::Path::new("/bin/bash").exists() {
+        "/bin/bash"
+    } else {
+        // NixOS and the like keep it elsewhere: the one on PATH.
+        "bash"
+    }
 }

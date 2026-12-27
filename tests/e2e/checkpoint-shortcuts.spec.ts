@@ -93,8 +93,13 @@ test("only a visible, selected task can undo or redo freshly listed files", asyn
     await page.locator(".task-row").filter({ hasText: "Write first notes" }).click();
     await expect(page.locator(".thread")).toContainText("Write first notes");
     await expect(ready).toHaveText("2");
+    // Each chat remembers its own undone step, whatever another one undid since.
+    await thread.press("ControlOrMeta+Shift+z");
+    await expect.poll(() => existsSync(note)).toBe(true);
+    await expect(page.locator(".toast").filter({ hasText: "Restored:" })).toBeVisible();
     await thread.press("ControlOrMeta+Shift+z");
     await expect(page.locator(".toast").filter({ hasText: "Nothing to retry" })).toBeVisible();
+    await unlink(note);
 
     // A stale client cannot force an unrelated restore through the real command handler.
     const rejected = await page.evaluate(

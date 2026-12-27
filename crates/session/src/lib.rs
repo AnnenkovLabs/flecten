@@ -22,6 +22,7 @@ mod follow_up;
 mod hooks;
 mod idle_compaction;
 mod jobs;
+mod kept_terminals;
 mod media;
 mod memory;
 mod model_profile;
@@ -53,6 +54,7 @@ pub use calibrated_profiles::{
     CalibratedModelProfile, calibrated_profile_key, calibrated_profiles_path,
     load_calibrated_profile, save_calibrated_profile,
 };
+pub use commands::{restored_message, restored_note};
 pub use event_bus::EventBus;
 pub use failure::failure_event;
 pub use media::{AttachmentRequest, SessionAttachments, session_attachments};

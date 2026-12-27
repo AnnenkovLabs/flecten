@@ -2,11 +2,12 @@
 
 use crate::action::{Part, Step};
 use crate::body::{Body, Button, Look, Refused, WindowId};
-use crate::agent::picture;
+use crate::agent::{listed, picture};
 use crate::eyes::Pic;
 use crate::head::Head;
-use crate::pen::Pen;
+use crate::pen::{Lang, Pen};
 use crate::room::{Room, Tell};
+use crate::words::{Word, say};
 use compio::time::sleep;
 use futures_channel::{mpsc::{self, UnboundedSender}, oneshot};
 use base64::prelude::*;
@@ -49,6 +50,7 @@ struct State {
     /// What aiming needs: the model, and the programs it never sees.
     head: RefCell<Option<Rc<Head>>>,
     private: RefCell<Vec<String>>,
+    lang: Cell<Lang>,
 }
 
 struct Call {
@@ -61,6 +63,42 @@ struct Call {
     total: Rc<Cell<usize>>,
     steps: Vec<Step>,
     completed: usize,
+    /// The pointer stands where an aim found its thing on a fresh picture, not on coordinates read from the head's.
+    aimed: bool,
+    /// All that a dictation was to type.
+    text: String,
+    /// The window of the user that a dictation types into.
+    window: Option<WindowId>,
+    /// Why the call stopped, and the step it was at.
+    refusal: Option<(Refused, String)>,
+}
+
+/// The most that every system types in one request, so a refusal in the middle repeats only that piece.
+const PIECE: usize = 20;
+
+fn pieces(mut text: &str) -> Vec<&str> {
+    let alone = |c: char| matches!(c, '\n' | '\r' | '\t');
+    let mut out = Vec::new();
+    loop {
+        let end = if text.starts_with("\r\n") { 2 } else if text.starts_with(alone) { 1 } else {
+            let mut units = 0;
+            text.char_indices().find(|&(_, c)| { units += c.len_utf16(); units > PIECE || alone(c) }).map_or(text.len(), |(at, _)| at)
+        };
+        let (piece, rest) = text.split_at(end);
+        out.push(piece);
+        if rest.is_empty() { return out }
+        text = rest;
+    }
+}
+
+#[test]
+fn a_long_dictation_goes_in_pieces_that_lose_nothing() {
+    for text in ["", "Привет", "Двадцать с лишним знаков одной строкой и ещё немного.\r\nВторая\tстрока\n", "🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂🙂"] {
+        let got = pieces(text);
+        assert_eq!(got.concat(), text);
+        assert!(got.iter().all(|p| p.encode_utf16().count() <= PIECE), "{got:?}");
+    }
+    assert_eq!(pieces("a\r\nb"), ["a", "\r\n", "b"]);
 }
 
 /// Other usual names of a key.
@@ -79,7 +117,18 @@ impl Call {
             text: text.into(), state, why: why.into() });
     }
 
-    fn finish(self, s: &State, done: &UnboundedSender<Done>, refusal: Option<(Refused, String)>, cancelled: bool) {
+    fn finish(mut self, s: &State, done: &UnboundedSender<Done>, cancelled: bool) {
+        let refusal = self.refusal.take();
+        // Nothing else shows that a dictation did not arrive, and its words would be lost.
+        if let (true, false, Some((reason, _))) = (self.dictate, s.home.get(), &refusal) {
+            let word = match reason {
+                Refused::UserBusy => Word::NotTypedBusy,
+                Refused::Gone => Word::NotTypedGone,
+                Refused::Locked => Word::NotTypedLocked,
+                _ => Word::NotTyped,
+            };
+            s.pen.brief("dictation", &format!("{} {}", say(s.lang.get(), word), self.text));
+        }
         let (state, result) = if cancelled {
             ("cancelled", "cancelled by the user".into())
         } else if self.version != s.version.get() {
@@ -88,10 +137,12 @@ impl Call {
             let why = match reason {
                 Refused::UserBusy => "the user is typing in the same program, do something else or wait",
                 Refused::Gone => "your keyboard or pointer is in no window, or the window is gone. Look, then click into the window you want first",
-                Refused::Moved => "this window was on another desktop, where the user does not see it. Now it stands on their screen, in a new place and size, and nothing was pressed yet. Do it again in the next picture",
+                Refused::Moved => "the window is not where the picture had it: it moved, another one is over that place, or it was on another desktop and now stands on the user's screen. Nothing was pressed there. Look at the next picture and do it again from that one",
                 Refused::Missing => "this thing is not there, so nothing was pressed. Look at the next picture and go on from what it shows",
+                Refused::Earlier => "an earlier call of this answer was refused, so nothing of this one was done. Look at the next picture and go on from what it shows",
                 Refused::Locked => "the screen is locked",
                 Refused::Unsupported => "there is no such key or desktop shortcut, or this program does not take it. Do not repeat it, look into the list of shortcuts or go another way",
+                Refused::NoAnswer => "the desktop did not answer in time, so it is not known whether this reached it. Look at the next picture before you do any of it again",
             };
             ("failed", format!("refused at {tried}: {why}"))
         } else { ("done", "done".into()) };
@@ -111,41 +162,53 @@ impl Hands {
         let r = body.screen().0;
         let state = Rc::new(State { body, pen, room, version: Cell::new(0), why: RefCell::default(),
             home: Cell::new(false), pointer: Cell::new((r.x + r.w / 2., r.y + r.h / 2.)),
-            shown: RefCell::default(), head: RefCell::default(), private: RefCell::default() });
+            shown: RefCell::default(), head: RefCell::default(), private: RefCell::default(), lang: Cell::new(Lang::En) });
         let s = state.clone();
         compio::runtime::spawn(async move {
             let mut active: Option<Call> = None;
             let mut buttons = HashSet::new();
             let mut released = false;
+            // The answer in which something was refused: the rest of it was written for a screen that is not there.
+            let mut failed = None;
             while let Some(input) = rx.next().await {
                 match input {
                     Input::Release => {
                         if !released { s.release(&mut buttons).await }
                         released = false;
-                        if let Some(c) = active.take() { c.finish(&s, &done, None, false) }
+                        if let Some(c) = active.take() { c.finish(&s, &done, false) }
                     }
                     Input::Flush(reply) => { let _ = reply.send(()); }
                     Input::Part(version, said, part, pic, total) if version == s.version.get() => match part {
                         Part::Open { call, seen, doing, dictate } => {
-                            let c = Call { version, said, call, seen, doing, dictate, total, steps: vec![], completed: 0 };
+                            let c = Call { version, said, call, seen, doing, dictate, total, steps: vec![], completed: 0, aimed: false,
+                                text: String::new(), window: None,
+                                refusal: (failed == Some(version)).then(|| (Refused::Earlier, "the start".into())) };
                             s.pen.doing(&c.doing);
                             c.act(&s.room, &c.doing, "now", "");
-                            active = Some(c);
+                            if c.refusal.is_some() && !c.dictate { c.finish(&s, &done, false) } else { active = Some(c) }
                         }
                         Part::Step(step) => if let Some(c) = active.as_mut() {
+                            if let (true, Step::Text(t)) = (c.dictate, &step) { c.text.push_str(t) }
+                            // A refused dictation only collects the rest of its words, to show them.
+                            if c.refusal.is_some() { continue }
                             let confirm = matches!(step, Step::Confirm(_));
                             let tried = json!(step).to_string();
-                            let refusal = s.step(c, &pic, step, &mut buttons).await.err().map(|e| (e, tried));
+                            c.refusal = s.step(c, &pic, step, &mut buttons).await.err().map(|e| (e, tried));
                             let stopped = version != s.version.get();
-                            if stopped {
-                                s.release(&mut buttons).await;
-                                released = true;
-                            }
-                            if stopped || refusal.is_some() {
-                                active.take().unwrap().finish(&s, &done, refusal, confirm && stopped);
+                            if c.refusal.is_some() { failed = Some(version) }
+                            // Also after a refusal: a key left down would change what is pressed next.
+                            if stopped || c.refusal.is_some() { s.release(&mut buttons).await }
+                            released |= stopped;
+                            if stopped || c.refusal.is_some() && !c.dictate {
+                                active.take().unwrap().finish(&s, &done, confirm && stopped);
                             }
                         },
-                        Part::Close { .. } => if let Some(c) = active.take() { c.finish(&s, &done, None, false) },
+                        Part::Bad { .. } => {
+                            failed = Some(version);
+                            s.release(&mut buttons).await;
+                            if let Some(c) = active.take() { c.finish(&s, &done, false) }
+                        }
+                        Part::Close { .. } => if let Some(c) = active.take() { c.finish(&s, &done, false) },
                         _ => {}
                     },
                     _ => {}
@@ -176,7 +239,8 @@ impl Hands {
     }
     /// The user's keyboard is in the page of Flamewake itself: a dictation goes where the agent's keyboard is.
     pub fn home(&self, on: bool) { self.state.home.set(on) }
-    pub fn sees(&self, head: Option<Rc<Head>>, private: Vec<String>) {
+    pub fn sees(&self, head: Option<Rc<Head>>, private: Vec<String>, lang: Lang) {
+        self.state.lang.set(lang);
         self.state.head.replace(head);
         self.state.private.replace(private);
     }
@@ -194,6 +258,17 @@ impl State {
         while version == self.version.get() && Instant::now() < end {
             sleep((end - Instant::now()).min(Duration::from_millis(20))).await;
         }
+    }
+
+    async fn user_window(&self) -> Option<WindowId> {
+        self.body.windows().await.ok()?.into_iter().find(|w| w.user).map(|w| w.id)
+    }
+
+    /// Right before a press: the window under the pointer is the one its coordinates were read from.
+    async fn still_there(&self, pic: &Pic) -> Result<(), Refused> {
+        let mut now = self.body.windows().await?;
+        now.retain(listed);
+        pic.still_at(self.pointer.get(), &now)
     }
 
     async fn confirm(&self, c: &Call, text: &str) -> bool {
@@ -269,6 +344,8 @@ impl State {
             }
             _ => (x, y),
         };
+        let pieces = if let Step::Text(text) = &step { pieces(text) } else { vec![] };
+        if !pieces.is_empty() { n = pieces.len() as u64 }
         let mut follow = c.dictate && c.steps.is_empty() && !self.home.get();
         while v == self.version.get() {
             let result = match &step {
@@ -336,17 +413,31 @@ impl State {
                     };
                     if let Some(button) = button {
                         delay = 30;
-                        self.body.button(button, down).await.map(|()| {
-                            let changed = if down { buttons.insert(button) } else { buttons.remove(&button) };
-                            if changed { self.pen.press(down) }
-                        })
+                        let there = if down && !c.aimed { self.still_there(pic).await } else { Ok(()) };
+                        match there {
+                            Ok(()) => self.body.button(button, down).await.map(|()| {
+                                let changed = if down { buttons.insert(button) } else { buttons.remove(&button) };
+                                if changed { self.pen.press(down) }
+                            }),
+                            refused => refused,
+                        }
                     } else {
                         delay = 12;
                         self.body.key(name, down).await
                     }
                 }
-                Step::Text(_) if follow => self.body.follow_user().await,
-                Step::Text(text) => self.body.text(text).await.map(|()| self.pen.typed(text.chars().count())),
+                Step::Text(_) if follow => {
+                    let followed = self.body.follow_user().await;
+                    if followed.is_ok() { c.window = self.user_window().await }
+                    followed
+                }
+                Step::Text(_) => {
+                    let piece = pieces[i as usize];
+                    self.body.text(piece).await.map(|()| {
+                        self.pen.typed(piece.chars().count());
+                        progress = Some(Step::Text(pieces[..=i as usize].concat()));
+                    })
+                }
             };
             if let Err(e) = result {
                 if e == Refused::UserBusy && busy.get_or_insert_with(Instant::now).elapsed() < Duration::from_secs(3) {
@@ -360,6 +451,14 @@ impl State {
                     self.pause(v, 100).await;
                     continue
                 }
+                // Hyprland takes the agent's keyboard back at a key of the user: in the same window it goes on from here.
+                if e == Refused::Gone && c.window.is_some()
+                    && busy.get_or_insert_with(Instant::now).elapsed() < Duration::from_secs(3)
+                    && self.user_window().await == c.window {
+                    follow = true;
+                    self.pause(v, 100).await;
+                    continue
+                }
                 if let Some(p) = progress { c.steps.push(p) }
                 return Err(e)
             }
@@ -367,6 +466,7 @@ impl State {
             if follow { follow = false; continue }
             i += 1;
             if i == n {
+                if matches!(step, Step::Aim { .. } | Step::Move(..) | Step::By(..)) { c.aimed = matches!(step, Step::Aim { .. }) }
                 c.steps.push(step);
                 c.completed += 1;
                 self.pause(v, delay).await;

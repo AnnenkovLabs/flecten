@@ -1,0 +1,1 @@
+This notice comes from Flecten, not from the user. The run of chat {{chat}}, titled "{{title}}", ended without success before that chat read your message. The message still waits in its queue. Carry on with your task without its answer, or tell the user if the task depends on it.

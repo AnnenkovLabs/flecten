@@ -99,6 +99,9 @@ pub struct LinesGitHubState {
     pub bot_login: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub person_login: Option<String>,
+    /// Why the last look at GitHub failed; absent while it works.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
     #[serde(default)]
     pub needs: Vec<LinesGitHubNeed>,
     pub installations: Vec<LinesInstallation>,

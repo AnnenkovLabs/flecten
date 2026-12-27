@@ -4,9 +4,10 @@
 
 use std::path::{Path, PathBuf};
 
+use fl_base::fs::FileLock;
 use fl_base::hash::sha256_hex;
 use fl_base::time::now_ms;
-use fl_base::{BoxFuture, Result};
+use fl_base::{Abort, BoxFuture, Result};
 use fl_config::{Secrets, load_secrets, save_secrets, wait_for_secret_writes};
 use fl_mcp::McpSecureStore;
 
@@ -94,6 +95,15 @@ impl McpSecureStore for McpSecrets {
         Box::pin(async move {
             current.await?;
             save_secrets(&cwd, Secrets::new(), vec![former]).await
+        })
+    }
+
+    fn renewal_lock(&self) -> BoxFuture<'static, Result<Box<dyn Send>>> {
+        let name = format!("mcp-{}.lock", self.scope);
+        let path = fl_base::paths::project_paths(&self.home).flecten.join(name);
+        Box::pin(async move {
+            let lock = FileLock::acquire(&path, &Abort::new()).await?;
+            Ok(Box::new(lock) as Box<dyn Send>)
         })
     }
 

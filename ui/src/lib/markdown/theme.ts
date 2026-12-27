@@ -59,7 +59,7 @@ export const themeCss = `
 .markdown h3 { font-size: calc((var(--prose-size, 14.5px) + 1px) * var(--text-scale, 1)); }
 .markdown h4, .markdown h5, .markdown h6 { font-size: calc(var(--prose-size, 14.5px) * var(--text-scale, 1)); }
 
-.markdown ul, .markdown ol { padding-left: 1.4em; }
+.markdown ul, .markdown ol { padding-inline-start: 1.4em; }
 .markdown li + li { margin-top: var(--space-1); }
 .markdown li > ul, .markdown li > ol { margin: var(--space-1) 0 0; }
 
@@ -81,8 +81,9 @@ export const themeCss = `
 }
 .markdown strong { color: var(--text); font-weight: 600; }
 .markdown blockquote {
-  padding: var(--space-2) 0 var(--space-2) var(--space-4);
-  border-left: 2px solid var(--line-strong);
+  padding-block: var(--space-2);
+  padding-inline: var(--space-4) 0;
+  border-inline-start: 2px solid var(--line-strong);
   color: var(--text-2);
 }
 .markdown hr { height: 0; margin: var(--space-6) 0; border: 0; border-top: 1px solid var(--line); }
@@ -104,6 +105,8 @@ export const themeCss = `
   background: var(--surface);
   line-height: 1.5;
 }
+/* Code reads left to right also inside right-to-left text. */
+.markdown pre, .markdown .code-block { direction: ltr; }
 .markdown pre code { padding: 0; background: none; font-family: var(--mono); font-size: var(--code-font-size, 13px); white-space: pre; }
 
 .markdown .code-block {
@@ -151,7 +154,7 @@ export const themeCss = `
 }
 .markdown .code-head .code-copy:hover {
   border-radius: 8px;
-  background: rgba(240, 239, 237, 0.06);
+  background: color-mix(in srgb, var(--text) 6%, transparent);
   color: var(--text-2);
 }
 .markdown .code-head .code-copy.is-copied { color: var(--success); }
@@ -168,11 +171,11 @@ export const themeCss = `
   overflow-x: auto;
   border-collapse: collapse;
 }
-.markdown caption { margin-bottom: var(--space-2); color: var(--muted); font-size: 12px; text-align: left; }
+.markdown caption { margin-bottom: var(--space-2); color: var(--muted); font-size: 12px; text-align: start; }
 .markdown th, .markdown td {
   padding: var(--space-2) var(--space-3);
   border-bottom: 1px solid var(--line);
-  text-align: left;
+  text-align: start;
   vertical-align: top;
 }
 .markdown th { background: var(--raised); color: var(--text); font-weight: 600; }
@@ -255,7 +258,7 @@ export const themeCss = `
 .markdown .diagram svg { display: block; max-width: 100%; height: auto; }
 
 .markdown .mermaid-diagram { padding: 0; overflow: hidden; }
-.markdown .mermaid-canvas { max-width: 100%; padding: var(--space-3) var(--space-4); overflow-x: auto; }
+.markdown .mermaid-canvas { --mermaid-background: var(--surface); max-width: 100%; padding: var(--space-3) var(--space-4); overflow-x: auto; }
 .markdown .mermaid-canvas pre { padding: 0; background: none; }
 .markdown .mermaid-canvas svg { margin: 0 auto; }
 .markdown .diagram-source {

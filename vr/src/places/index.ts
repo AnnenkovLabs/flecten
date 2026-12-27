@@ -243,10 +243,6 @@ export function createPlaces(options: PlacesOptions): Places {
       case "card.closed":
         if (waiting.delete(event.id) && !waiting.size) library.asking(undefined);
         break;
-      case "sentence":
-        // The teammate is in the other room.
-        if (shown !== "room") voice.hush();
-        break;
     }
   });
 
