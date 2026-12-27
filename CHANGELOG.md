@@ -28,7 +28,7 @@ This version is mostly repairs. More than 500 problems are fixed, and what you r
 - **Unsaved work survives.** Edits in the editor were lost when you clicked a notification or a chat link, and a screenshot in a draft was gone after a restart. Both now stay, and unsaved edits come back even after a crash.
 
 <details>
-<summary>More fixes (175)</summary>
+<summary>More fixes (373)</summary>
 
 #### Chat
 
@@ -46,6 +46,12 @@ This version is mostly repairs. More than 500 problems are fixed, and what you r
 - Pictures from the project show up in answers, mail and phone links open, and a link's tooltip shows its real address.
 - You can copy a code block while it is still growing, and an unfinished diagram no longer flashes an error.
 - Text after a summary card no longer disappears, and tabs inside a card keep their state when you scroll away.
+- Links to other applications, such as `vscode://`, now show their address after the label so you can copy it.
+- A bare link followed by Chinese or Japanese punctuation no longer swallows the text after it.
+- A summary card without any ordinary text no longer stays an empty placeholder.
+- Mentioning a `<summary>` tag inside a sentence no longer turns the rest of the answer into a card.
+- Footnotes are shown as written, and `[^1]` no longer turns into a wrong link.
+- An answer that the Markdown parser cannot handle, such as extremely deep quoting, is shown as plain text instead of breaking the chat.
 
 #### Agent and subagents
 
@@ -59,6 +65,17 @@ This version is mostly repairs. More than 500 problems are fixed, and what you r
 - `write` through a symbolic link changes the file behind it and keeps the link.
 - `grep` finds line ends in files with Windows line breaks, and both `grep` and `glob` say when a search was cut short.
 - One broken role file turns off only that role, not the whole project.
+- A led chat that answered but left a server running now reports to the leading agent after five minutes, instead of staying busy forever.
+- The leading agent and neighbouring chats now see files changed by another chat's subagents.
+- A subagent that once called a tool outside its role no longer has its finished report turned into a failure.
+- When a chat fails before reading a message from another chat, the sender is now told.
+- Rust definitions with `pub(crate)` or `pub(super)`, `pub const`, `const fn` and TypeScript `export enum` are recognised in code outlines and search ranking.
+- After a large `read` result is shortened to fit, reading the file again returns its text instead of "unchanged since earlier read".
+- `grep` with look-around or backreferences now names the files over 1 MB it did not search, instead of skipping them silently.
+- Outside a Git repository, a `.gitignore` in a parent folder no longer hides your files from search.
+- When `grep` output is capped part way, it now says that `offset` does not continue the same results.
+- Compaction no longer brings back whole files of which the agent had only seen `grep` matches.
+- Full output of one tool call is no longer overwritten when a provider repeats the call ID.
 
 #### Models and providers
 
@@ -72,6 +89,12 @@ This version is mostly repairs. More than 500 problems are fixed, and what you r
 - Gemini and Anthropic lists show up to a thousand models, and one duplicate no longer discards a whole list.
 - ChatGPT sign-in goes through the proxy of the provider, and a failed early renewal no longer drops an account that is still valid.
 - An API key in a custom header is not passed on when a server redirects to another host.
+- An empty assistant reply is no longer sent in `Chat Completions` requests, where some providers rejected the chat on every following message.
+- Unfamiliar pieces in a `Chat Completions` stream, such as extra cost frames or parts without text, are skipped instead of failing the whole answer.
+- Switching to Claude after tool calls from a model with ids like `functions.read:0` no longer gets the request rejected.
+- A tool call that arrives without an `id` from a compatible server now runs, instead of ending the turn with an error.
+- After a `401`, the token from `auth.command` is fetched again for the next request, instead of being reused until the refresh interval ends.
+- A Gemini answer stopped with `OTHER`, `LANGUAGE` or an unknown reason is now shown as an error, not as a finished answer.
 
 #### Security
 
@@ -79,6 +102,7 @@ This version is mostly repairs. More than 500 problems are fixed, and what you r
 - `.env` files and keys that Git does not track are no longer sent to the review model.
 - `web_fetch` refuses more kinds of addresses that lead into your local network.
 - The three open CodeQL alerts in our own code are fixed: how random keys are made, how network interfaces are listed, and how logo names are decoded.
+- Ordinary words and paths from your settings are no longer treated as secrets and masked.
 
 #### Sandbox and commands
 
@@ -89,6 +113,12 @@ This version is mostly repairs. More than 500 problems are fixed, and what you r
 - Whatever your login profile prints no longer ends up in the result of every command.
 - The full output of a background job is kept, not only the last megabyte.
 - Commands find `bash` on systems without `/bin/bash`, and on macOS they see tools installed in the home folder.
+- When `bash` folds repeated lines in its output, the result now gives the path to the full text.
+- On Linux, when `bwrap` is installed but cannot start, commands now fail with a clear explanation.
+- On Linux, memory shared between processes is no longer counted many times over, so large process groups are not killed for nothing.
+- On macOS, the installed app takes `PATH` from your login shell, so commands and Git hooks find tools such as `node` from `nvm`.
+- When a sandboxed command creates a protected file that did not exist before, such as `.mcp.json`, the result names it.
+- Commands and terminals started from the Linux AppImage no longer inherit the libraries bundled inside it.
 
 #### Terminal
 
@@ -99,6 +129,7 @@ This version is mostly repairs. More than 500 problems are fixed, and what you r
 - `vim`, `tmux` and programs over SSH can copy to your clipboard.
 - `Option` types special characters on macOS.
 - Editing a message no longer closes the terminals of the chat.
+- A reopened terminal tab with a long output no longer starts in the middle of a line or colour code.
 
 #### Undo and history
 
@@ -110,6 +141,14 @@ This version is mostly repairs. More than 500 problems are fixed, and what you r
 - Files cannot be rolled back under a working agent, and the agent is told which files were rolled back.
 - What cannot be undone is named instead of passed over in silence.
 - Snapshots of one project take up to 2 GiB, not as much as they like.
+- Editing a file outside the project no longer costs the project files in the same change their undo.
+- The history panel now shows which other chat a checkpoint came from.
+- Restore no longer pre-selects overwriting later edits, and if you choose to, their current content is saved first.
+- Restoring a checkpoint of an interrupted write no longer silently overwrites edits made after it.
+- Undo of commands now works in repositories that use SHA-256.
+- When you open a subfolder of a repository, command snapshots now follow the `.gitignore` rules above it.
+- One failed preparation or a damaged snapshot index no longer turns off undo of commands until a restart.
+- Files listed in your `core.excludesfile` or global git ignore are no longer copied into undo snapshots.
 
 #### Git and pull requests
 
@@ -125,6 +164,15 @@ This version is mostly repairs. More than 500 problems are fixed, and what you r
 - Branches deleted on the server disappear from the menu.
 - A worktree with commits or files written by the agent is no longer deleted, and applying it a second time no longer conflicts.
 - A file that is only partly staged is marked before you commit it.
+- Checking out a pull request into the project folder is refused while a task is running there.
+- A `git worktree add` cut off halfway is now removed with its new branch and reported as an error, instead of passing as success.
+- A chat whose worktree copy was deleted now refuses messages until you remove the copy from the list, instead of writing into the project.
+- Committing a worktree copy now gets ten minutes instead of 30 seconds, and a failure there no longer replaces the subagent's report.
+- A long Git error, such as from a hook, now keeps its beginning and end, not only the last 600 characters.
+- The agent's list of worktrees now says how many `.worktreeinclude` files were over the limit and not copied.
+- After the default branch is renamed on the server, old clones now pick up the new name.
+- A pull request template in the repository root, or `docs/PULL_REQUEST_TEMPLATE.md`, is now used.
+- Files you delete in the file tree can no longer get into a commit from the project's trash.
 
 #### Editor
 
@@ -140,6 +188,13 @@ This version is mostly repairs. More than 500 problems are fixed, and what you r
 - `Ctrl` and a click open links in code, and `.proto` files are highlighted.
 - The Git panel updates after you save, and the file tree after you work in the terminal.
 - A slow SQLite query stops after ten seconds.
+- Files open beside a chat are read again when you return to the window, so outside edits show up.
+- A language server that answers one request with an error is no longer restarted or switched off.
+- In a diff, a removed line that begins with two dashes is no longer shown as a header.
+- Jumping from search results into a CSV or SVG file now shows the found place.
+- Search no longer lists a file with merge conflicts three times.
+- A file with mixed line endings now warns that saving will write every line with `CRLF`.
+- Typing in large JavaScript and TypeScript files lags less: the symbol under the cursor is worked out after a short pause.
 
 #### Atlas and boards
 
@@ -156,6 +211,20 @@ This version is mostly repairs. More than 500 problems are fixed, and what you r
 - A double click on `Start chat` no longer starts two agents.
 - Kanban opens the board you already have instead of sometimes offering a new one.
 - Atlas shortcuts work on Russian and Ukrainian keyboard layouts.
+- A wiki link written in different letter case now also works for attaching a page to a request and for renaming.
+- Moving one of two pages with the same title no longer redirects links that point to the other.
+- Atlas pages now show `data:` images, and pictures from the web appear as an `Open image` link instead of nothing.
+- Fields you added by hand to a card's header are no longer lost when the card is saved.
+- On a Mac, the usual delete key removes a canvas card.
+- Resizing the window no longer resets your canvas view.
+- Custom `#rrggbb` colours in an imported canvas are shown.
+- `Enter` that confirms input of Chinese or Japanese characters no longer closes the canvas label field or move dialog early.
+- If the project is switched from elsewhere, such as your phone, unsaved page text is now kept instead of thrown away.
+- A file that is not UTF-8 is no longer damaged by saving it in Atlas: it is not opened for editing.
+- Pages saved with a BOM now have their title and author read correctly.
+- Saving board columns no longer overwrites a newer change to the board.
+- A page preview on a canvas now updates after another program edits the page.
+- Project pages can be deleted when the folder with Flecten's data is on another disk.
 
 #### Agent browser
 
@@ -167,6 +236,11 @@ This version is mostly repairs. More than 500 problems are fixed, and what you r
 - WebSocket connections and the full body of long requests are in the network log.
 - A page with an endless script stops the agent for five minutes at most, not for more than half an hour.
 - A sign-in made while the vault is locked is saved when you unlock it.
+- `type` with a `ref` now types into that element, and fails without typing if it cannot take the keyboard, instead of typing wherever the focus was.
+- Closing a background tab no longer switches you and the agent to a different page.
+- A crashed tab is closed and the agent is told its address, instead of staying active and answering every command with an error.
+- `browser_read` reads every embedded frame of a page, not only the first ten documents.
+- A dialog that opens while a page loads is reported at once, instead of after 30 seconds as a page that did not open.
 
 #### Web search
 
@@ -175,6 +249,23 @@ This version is mostly repairs. More than 500 problems are fixed, and what you r
 - Pages are read properly: merged table cells, nested lists, quotes, code in tables and picture captions are kept, hidden text is left out.
 - Sites that set cookies during a redirect open, and archives no longer reach the model as garbage.
 - A search service that failed is asked last for five minutes.
+- The page content setting for web search now passes page text from `Tavily`, `Brave`, `Firecrawl` and `Jina` to the model.
+- When a search service cannot filter by date, the answer now says that results may be of any date.
+- Links on fetched pages that set `<base href>` now lead to the right address.
+- Codes such as `&mdash;` and `&copy;` in fetched pages are now turned into the characters they stand for.
+- A `>` inside an HTML attribute no longer leaks markup into the page text or loses a link.
+- A bot check served with status 200 by `Cloudflare` or `AWS WAF` is now an error instead of page content.
+- Allowed and blocked search domains now work when written as full addresses or in non-Latin letters such as Cyrillic.
+- Advertisements are no longer listed among `DuckDuckGo` results.
+- A page with an unclosed `nav`, `aside` or `svg` tag no longer loses everything after it.
+- A search that hits `429` or a temporary failure can now be retried, `web_fetch` retries `429`, and short `Retry-After` waits are respected.
+- Setting only a search language or only a region now works with `DuckDuckGo` and `Bing`.
+- Feeds that name their encoding in the `XML` declaration, and pages that declare it late, are now read in that encoding.
+- A page that redirects with `meta refresh` shows the target address to the agent instead of an empty text.
+- `Brave` result titles and descriptions no longer arrive with HTML tags and entity codes.
+- Multi-line search descriptions are now quoted under their result instead of looking like extra results.
+- The response of a search service is now limited to 8 MB; a larger one is an error.
+- Huge `data:` links are no longer copied into the text of fetched pages.
 
 #### Code review
 
@@ -185,6 +276,27 @@ This version is mostly repairs. More than 500 problems are fixed, and what you r
 - A finding you marked as `Intended` does not come back in other words, and you can take the mark back.
 - Deleted lines and files are reviewed too.
 - Suggestions can be stopped while they are being made.
+- A verifier can now dismiss a finding only by quoting a line; an explanation alone leaves it unresolved.
+- A review of a commit or range now takes its file list, rules and quote checks from that revision, not from your working folder.
+- Files tracked by Git are now reviewed even in folders named like build output, such as `out`, `target` or `vendor`.
+- When a project is too large to list in full, the review now says that the list was cut.
+- In swarm mode, a review of a range or a described scope now shows the agent count as a minimum, "or more".
+- The agent now sees which files a review did not read or skipped, so it cannot take them for checked.
+- The warning about a third review round now counts only finished runs of the same target and base.
+- A `REVIEW.md` that is a symbolic link now applies its rules instead of the link's path.
+- A new untracked symbolic link no longer sends the file behind it, possibly outside the project, to the review model.
+- Findings already collected are now kept when the app or computer stops in the middle of a review.
+- Editing files while a review runs no longer lowers the confidence of its findings.
+- A finding that quotes a deleted line is no longer downgraded to low confidence.
+- A moved submodule is now listed as skipped because it is a submodule, not as a missing file.
+- In a shallow clone, reviewing a commit with no parent is now refused with an explanation instead of reviewing the whole project.
+- If the chat meant to fix findings cannot start, they no longer stay marked as being fixed.
+- A review agent now stops after 60 minutes and hands in what it found.
+- If the final save of a review fails, for example on a full disk, the run now shows the error and stays available.
+- After switching projects, the review tab no longer shows the previous project's runs and suggestions.
+- When a subfolder of a repository is open, the review now says how many changes outside it were left out.
+- When Git fails or times out while counting changes, review now reports the failure instead of "no changes".
+- The first commit of a `SHA-256` repository can now be reviewed.
 
 #### MCP, skills and modules
 
@@ -198,6 +310,21 @@ This version is mostly repairs. More than 500 problems are fixed, and what you r
 - A `/skill` sent while the agent works runs as a skill, and the model does not start skills meant only for you.
 - Modules are updated in place, and the previous version with your edits stays in `.flecten/modules-removed`.
 - A module that hangs on start no longer keeps the project closed.
+- An MCP widget whose result is over 1 MB now says that it got only the text, instead of showing nothing without explanation.
+- Two projects that renew the same MCP sign-in at once no longer force you to sign in again.
+- MCP sign-in no longer fails over a trailing slash in the issuer address or the `{tenantid}` template of Microsoft Entra.
+- MCP sign-in through Microsoft Entra now returns to `http://localhost`, which its portal accepts; if you registered `127.0.0.1`, add `localhost`.
+- MCP tools whose input schema has no `type`, such as an empty one, are no longer dropped.
+- MCP sign-in works with a client ID or secret that contains special characters.
+- In runs without a window, a question from an MCP server is declined at once instead of waiting ten minutes.
+- Hooks with `path` or `pathPrefix` conditions now see the files changed by `apply_patch`, so guard hooks can no longer be bypassed that way.
+- `stop` hooks run only when the agent finishes, not when a run is cut off by a limit or an error.
+- Temporary copies of modules no longer pile up in `.flecten/module-runtime`.
+- No more false "overrides" warnings when linked folders lead to the same skill.
+- A slow download from the module catalog no longer blocks other module changes.
+- An interrupted module installation no longer leaves a half-written folder that blocks installing it again.
+- A second, forced stop now interrupts `stop` and `sessionEnd` hooks.
+- On a light palette, `MCP` widgets and summary cards are no longer told that the theme is dark.
 
 #### Memory and Twin
 
@@ -206,6 +333,23 @@ This version is mostly repairs. More than 500 problems are fixed, and what you r
 - Twin learns only from your own words, not from pasted text, other agents or service notes.
 - A one-off remark no longer becomes a permanent rule, and old history no longer cancels a newer habit.
 - Learning says what it could not read instead of reporting "done".
+- A memory given an expiry time that has already passed is now rejected instead of reported as saved.
+- Text written by a model, such as a subagent's answer, no longer counts as observed evidence for memory.
+- A conversation summary where the model answers with a list no longer falls back to the mechanical summary.
+- One invalid lesson from the model no longer discards Twin's whole batch of up to 120 messages.
+- After the budget is spent, Twin no longer calls the model to learn a lesson.
+- Twin no longer silently skips messages that contain something to mask, such as after the word `password`: it learns from the masked text.
+- Twin no longer records failed edits as done when it learns.
+- Twin training now scans the selected sources again instead of using the file list of an earlier scan.
+- Remarks you make while Twin is training are now learned right away.
+- Forgetting a Twin example now also withdraws the pattern that no longer has two sessions behind it.
+- Twin now learns from very long messages, keeping their beginning and end, instead of skipping them.
+- Twin finds histories moved by `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `PI_CODING_AGENT_DIR`, `XDG_DATA_HOME` or `HERMES_HOME`.
+- Twin is now told to judge only the edits of the chat it follows, not changes you or other chats made.
+- When Twin's general rules do not all fit, the newest go first and it is told how many were left out.
+- Messages whose Twin lessons did not fit the queue of 100 are no longer marked as learned.
+- One remark is no longer learned and paid for twice, once live and once during import.
+- Past 240 entries, Twin still sees its earlier conclusions, so it no longer words the same one again.
 
 #### Lines
 
@@ -215,6 +359,19 @@ This version is mostly repairs. More than 500 problems are fixed, and what you r
 - A review on GitHub is attached to the commit the line really read.
 - One line with damaged files no longer stops the others.
 - Approval notifications come in your language.
+- A line is no longer told `Done.` when Flamewake's model answered nothing and did nothing: the task is reported as failed.
+- When a task a line gave to Flamewake fails on the model, the line gets the reason instead of `The request failed.`
+- A line's scheduled reminder or check whose turn fails or is interrupted by a restart now runs again, up to three retries.
+- A reply to a plugin channel is no longer silently lost while the plugin process restarts.
+- A line's digest, nightly check and watch events are now marked done only after they finish.
+- A message that reaches a line just as its turn ends no longer gets a turn where `say` fails.
+- Removing a line now names the tasks it could not stop.
+- A daily watch missed because the computer was off all day now runs once when it is back, within a week.
+- A "waiting for you" card no longer stays after the project process that asked has died.
+- All installations of your GitHub App are listed when there are more than a hundred.
+- Mentioning a line on GitHub now wakes it whatever letter case you use.
+- If a new line's first greeting fails, it is tried again.
+- Moving Lines to a server no longer fails when its history holds pictures or other binary files. Update the server too.
 
 #### Phone, server and other computers
 
@@ -226,6 +383,12 @@ This version is mostly repairs. More than 500 problems are fixed, and what you r
 - Notifications disappear once you open the chat, and devices you gave up long ago no longer get them.
 - Connections work behind an HTTP proxy and with a private root certificate.
 - A named tunnel is shown as on only when it is connected, and Tailscale is tried again if it was not ready.
+- When the phone loses its network with a chat open, notifications are now lost for at most 40 seconds instead of two minutes.
+- A phone notification that fails with a network or server error is sent once more after five seconds.
+- Tapping a notification now opens the chat even before the page has been reloaded for the first time.
+- On macOS and Windows, a `cloudflared` tunnel left running after a crash is now stopped at the next start of the background service.
+- Over a local network on plain `HTTP`, copying text and showing `MCP` widgets now work.
+- Over `SSH`, an agent service that was too busy to restart after an update is now asked again on every connection until it restarts.
 
 #### Dictation
 
@@ -234,6 +397,8 @@ This version is mostly repairs. More than 500 problems are fixed, and what you r
 - Providers that do not accept WebM work.
 - If the graphics card hangs, recognition moves to the processor after 90 seconds.
 - The first words after the click are no longer lost, and a muted microphone is named as the reason.
+- A recording that is almost silent is no longer sent to recognition, so it cannot turn into an invented phrase.
+- Dictation no longer puts a space between Japanese or Chinese phrases.
 
 #### Flamewake
 
@@ -245,6 +410,27 @@ This version is mostly repairs. More than 500 problems are fixed, and what you r
 - On Windows, shortcuts and characters that need `Shift` are typed correctly.
 - On macOS, a line with a Windows line break no longer sends a message twice.
 - Rotating or replacing a monitor in Hyprland no longer shifts clicks.
+- A conversation log cut off in the middle of a character no longer stops Flamewake from starting.
+- One unreadable note file no longer crashes Flamewake: it is skipped and the other notes still load.
+- A message Flecten did not accept returns to the Flamewake field, and one over 8000 characters is not sent but shows the limit.
+- Long speech without pauses is now split after a minute in Flamewake, instead of growing in memory without limit.
+- A late check of a replaced key or model no longer changes the status of the one you use now.
+- When saving a setting such as the microphone fails, the Flamewake page shows the value really in use.
+- A settings file that cannot be read is named with the reason, and Flamewake takes no screenshots until it is readable, instead of using defaults.
+- A failed model request in Flamewake is sent once more instead of ending the task, unless it had already started an action or the key was refused.
+- One pause between input steps is limited to 60 seconds, so the model can no longer stall a task for days.
+- Speech recognised late, after you pressed Stop, no longer starts a task, even if you have already begun talking again.
+- When speech recognition cannot keep up, Flamewake closes the microphone after a minute of backlog and says so, instead of queueing sound without limit.
+- On Hyprland, a desktop that stops answering no longer freezes Flamewake and its Stop button: the request is given up after 2 seconds.
+- A pointer move outside the screen coordinates is refused, instead of being moved to the edge and clicked there.
+- On Windows, taskbar windows that have no title can be seen and chosen; they are listed as `untitled`.
+- On macOS, Flamewake refuses to type when another window of the same app has the keyboard, if the app reports which window that is.
+- On Windows, your window gets the focus back even when Flamewake's input opened a dialog in the program it was working with.
+- A click by screenshot coordinates is refused when the window has since moved, closed or been covered.
+- On macOS, a screenshot the system never delivers is given up after 5 seconds instead of leaving Flamewake waiting.
+- On Windows, a line break split between two parts of the streamed answer no longer presses `Enter` twice.
+- The download of speech models can be cancelled, a stalled one is given up after a minute, and a second click no longer starts another.
+- Typing while dictated text is being inserted no longer doubles its beginning on macOS or cuts off the rest on Linux.
 
 #### VR
 
@@ -255,6 +441,15 @@ This version is mostly repairs. More than 500 problems are fixed, and what you r
 - The headset keeps trying to connect if the computer did not answer.
 - Correcting one word no longer sends the whole request a second time.
 - Text that could not be sent returns to the keyboard.
+- A scene that a slow model takes over 30 seconds to write now appears, and giving up on it cancels the request on the computer.
+- When the computer does not receive your answer to a card, the card comes back and you can answer again.
+- A speech detector that fails to start no longer stops the headset from connecting to the computer.
+- A phrase recognised after you switched chats is no longer sent to the new chat: it is put on the keyboard.
+- The bell no longer shows the work as stopped when stopping failed, and says so instead.
+- The squat counter no longer freezes after a sudden jump in head height.
+- With no project open on the computer, the headset asks you to open one instead of connecting forever.
+- If speech detection fails to load, the headset stops listening and says so once instead of repeating the error.
+- Failing to open another project from the menu no longer closes the connection you already had.
 
 #### Install and updates
 
@@ -267,6 +462,9 @@ This version is mostly repairs. More than 500 problems are fixed, and what you r
 - Opening a link to a chat of another project no longer crashes the app at start, and `flecten://` links work with an AppImage.
 - The system proxy on Windows and macOS is used by itself.
 - A server update waits up to an hour for working agents, and an interrupted one rolls back.
+- On Linux, after you delete the AppImage, the background service removes its autostart and exits instead of running on.
+- On macOS, when an update fails because Flecten runs from a disk image, the message now tells you to drag it into Applications.
+- An idle background service from an incompatible version is now restarted by the app itself, instead of an error naming a command you may not have.
 
 </details>
 

@@ -26,7 +26,7 @@ Esta versão é basicamente de consertos. Corrigimos mais de 500 problemas, come
 - **O trabalho não salvo sobrevive.** As edições no editor se perdiam quando você clicava numa notificação ou num link de chat, e um print num rascunho sumia depois de reiniciar. Agora os dois ficam, e as edições não salvas voltam até depois de um crash.
 
 <details>
-<summary>Mais correções (175)</summary>
+<summary>Mais correções (373)</summary>
 
 #### Chat
 
@@ -44,6 +44,12 @@ Esta versão é basicamente de consertos. Corrigimos mais de 500 problemas, come
 - Imagens do projeto aparecem nas respostas, links de e-mail e telefone abrem, e o tooltip de um link mostra o endereço real.
 - Você pode copiar um bloco de código enquanto ele ainda está crescendo, e um diagrama inacabado não pisca mais um erro.
 - O texto depois de um card de resumo não some mais, e as abas dentro de um card mantêm o estado quando você rola para longe.
+- Links para outros aplicativos, como `vscode://`, agora mostram o endereço depois do texto para você poder copiar.
+- Um link solto seguido de pontuação chinesa ou japonesa não engole mais o texto que vem depois.
+- Um card de resumo sem nenhum texto comum não fica mais como um espaço vazio.
+- Citar uma tag `<summary>` no meio de uma frase não transforma mais o resto da resposta num card.
+- As notas de rodapé aparecem como foram escritas, e `[^1]` não vira mais um link errado.
+- Uma resposta que o parser de Markdown não consegue processar, como citações aninhadas em profundidade extrema, aparece como texto puro em vez de quebrar o chat.
 
 #### Agente e subagentes
 
@@ -57,6 +63,17 @@ Esta versão é basicamente de consertos. Corrigimos mais de 500 problemas, come
 - `write` através de um link simbólico altera o arquivo por trás dele e mantém o link.
 - O `grep` encontra finais de linha em arquivos com quebras de linha do Windows, e tanto o `grep` quanto o `glob` avisam quando uma busca foi cortada.
 - Um arquivo de papel quebrado desativa só aquele papel, não o projeto inteiro.
+- Um chat conduzido que respondeu mas deixou um servidor rodando agora avisa o agente principal depois de cinco minutos, em vez de ficar ocupado para sempre.
+- O agente principal e os chats vizinhos agora veem os arquivos alterados pelos subagentes de outro chat.
+- Um subagente que uma vez chamou uma ferramenta fora do seu papel não tem mais o relatório pronto transformado em falha.
+- Quando um chat falha antes de ler uma mensagem de outro chat, o remetente agora fica sabendo.
+- Definições em Rust com `pub(crate)` ou `pub(super)`, `pub const`, `const fn` e `export enum` do TypeScript são reconhecidas nos esboços de código e na ordenação da busca.
+- Depois que um resultado grande de `read` é encurtado para caber, ler o arquivo de novo devolve o texto em vez de "sem mudanças desde a última leitura".
+- O `grep` com look-around ou retrorreferências agora cita os arquivos com mais de 1 MB em que não procurou, em vez de pular em silêncio.
+- Fora de um repositório Git, um `.gitignore` numa pasta acima não esconde mais seus arquivos da busca.
+- Quando a saída do `grep` é cortada no meio, ela agora avisa que o `offset` não continua os mesmos resultados.
+- A compactação não traz mais de volta arquivos inteiros dos quais o agente só tinha visto ocorrências do `grep`.
+- A saída completa de uma chamada de ferramenta não é mais sobrescrita quando um provedor repete o ID da chamada.
 
 #### Modelos e provedores
 
@@ -70,6 +87,12 @@ Esta versão é basicamente de consertos. Corrigimos mais de 500 problemas, come
 - As listas do Gemini e da Anthropic mostram até mil modelos, e uma duplicata não descarta mais a lista inteira.
 - O login do ChatGPT passa pelo proxy do provedor, e uma renovação antecipada que falha não derruba mais uma conta que ainda é válida.
 - Uma chave de API num cabeçalho personalizado não é repassada quando um servidor redireciona para outro host.
+- Uma resposta vazia do assistente não é mais enviada em requisições `Chat Completions`, nas quais alguns provedores rejeitavam o chat em todas as mensagens seguintes.
+- Pedaços desconhecidos num stream de `Chat Completions`, como quadros extras de custo ou partes sem texto, são ignorados em vez de derrubar a resposta inteira.
+- Trocar para o Claude depois de chamadas de ferramenta de um modelo com ids como `functions.read:0` não faz mais a requisição ser rejeitada.
+- Uma chamada de ferramenta que chega sem `id` de um servidor compatível agora é executada, em vez de encerrar o turno com erro.
+- Depois de um `401`, o token do `auth.command` é buscado de novo para a próxima requisição, em vez de ser reutilizado até o fim do intervalo de renovação.
+- Uma resposta do Gemini interrompida com `OTHER`, `LANGUAGE` ou um motivo desconhecido agora aparece como erro, não como resposta concluída.
 
 #### Segurança
 
@@ -77,6 +100,7 @@ Esta versão é basicamente de consertos. Corrigimos mais de 500 problemas, come
 - Arquivos `.env` e chaves que o Git não rastreia não são mais enviados ao modelo de revisão.
 - O `web_fetch` recusa mais tipos de endereços que levam à sua rede local.
 - Os três alertas abertos do CodeQL no nosso próprio código foram corrigidos: como as chaves aleatórias são criadas, como as interfaces de rede são listadas e como os nomes de logos são decodificados.
+- Palavras e caminhos comuns das suas configurações não são mais tratados como segredos e mascarados.
 
 #### Sandbox e comandos
 
@@ -87,6 +111,12 @@ Esta versão é basicamente de consertos. Corrigimos mais de 500 problemas, come
 - O que o seu perfil de login imprime não vai mais parar no resultado de todo comando.
 - A saída completa de uma tarefa em segundo plano é mantida, não só o último megabyte.
 - Os comandos encontram o `bash` em sistemas sem `/bin/bash`, e no macOS enxergam as ferramentas instaladas na pasta pessoal.
+- Quando o `bash` agrupa linhas repetidas na saída, o resultado agora informa o caminho do texto completo.
+- No Linux, quando o `bwrap` está instalado mas não consegue iniciar, os comandos agora falham com uma explicação clara.
+- No Linux, a memória compartilhada entre processos não é mais contada várias vezes, então grupos grandes de processos não são mortos à toa.
+- No macOS, o app instalado pega o `PATH` do seu shell de login, então comandos e hooks do Git encontram ferramentas como o `node` do `nvm`.
+- Quando um comando no sandbox cria um arquivo protegido que antes não existia, como `.mcp.json`, o resultado cita o arquivo.
+- Comandos e terminais abertos a partir do AppImage no Linux não herdam mais as bibliotecas que vêm dentro dele.
 
 #### Terminal
 
@@ -97,6 +127,7 @@ Esta versão é basicamente de consertos. Corrigimos mais de 500 problemas, come
 - `vim`, `tmux` e programas via SSH podem copiar para a sua área de transferência.
 - `Option` digita caracteres especiais no macOS.
 - Editar uma mensagem não fecha mais os terminais do chat.
+- Uma aba de terminal reaberta com uma saída longa não começa mais no meio de uma linha ou de um código de cor.
 
 #### Desfazer e histórico
 
@@ -108,6 +139,14 @@ Esta versão é basicamente de consertos. Corrigimos mais de 500 problemas, come
 - Não dá para reverter arquivos debaixo de um agente trabalhando, e o agente fica sabendo quais arquivos foram revertidos.
 - O que não pode ser desfeito é nomeado em vez de passar em silêncio.
 - Os snapshots de um projeto ocupam até 2 GiB, não o quanto quiserem.
+- Editar um arquivo fora do projeto não tira mais o desfazer dos arquivos do projeto na mesma alteração.
+- O painel de histórico agora mostra de qual outro chat veio um ponto de restauração.
+- A restauração não vem mais com a opção de sobrescrever edições posteriores pré-selecionada, e se você escolher isso, o conteúdo atual é salvo antes.
+- Restaurar o ponto de restauração de uma gravação interrompida não sobrescreve mais em silêncio as edições feitas depois.
+- Desfazer comandos agora funciona em repositórios que usam SHA-256.
+- Quando você abre uma subpasta de um repositório, os snapshots de comandos agora seguem as regras do `.gitignore` das pastas acima.
+- Uma preparação que falhou ou um índice de snapshots danificado não desliga mais o desfazer de comandos até reiniciar.
+- Arquivos listados no seu `core.excludesfile` ou no git ignore global não são mais copiados para os snapshots do desfazer.
 
 #### Git e pull requests
 
@@ -123,6 +162,15 @@ Esta versão é basicamente de consertos. Corrigimos mais de 500 problemas, come
 - Branches apagadas no servidor somem do menu.
 - Um worktree com commits ou arquivos escritos pelo agente não é mais apagado, e aplicá-lo uma segunda vez não gera mais conflito.
 - Um arquivo que está só parcialmente no stage é marcado antes de você fazer o commit.
+- O checkout de um pull request na pasta do projeto é recusado enquanto houver uma tarefa rodando nela.
+- Um `git worktree add` interrompido no meio agora é removido junto com a branch nova e informado como erro, em vez de passar por sucesso.
+- Um chat cuja cópia em worktree foi apagada agora recusa mensagens até você remover a cópia da lista, em vez de escrever no projeto.
+- O commit de uma cópia em worktree agora tem dez minutos em vez de 30 segundos, e uma falha ali não substitui mais o relatório do subagente.
+- Um erro longo do Git, como o de um hook, agora mantém o começo e o fim, não só os últimos 600 caracteres.
+- A lista de worktrees do agente agora diz quantos arquivos do `.worktreeinclude` passaram do limite e não foram copiados.
+- Depois que a branch padrão é renomeada no servidor, clones antigos agora adotam o nome novo.
+- Um template de pull request na raiz do repositório, ou em `docs/PULL_REQUEST_TEMPLATE.md`, agora é usado.
+- Arquivos que você apaga na árvore de arquivos não conseguem mais entrar num commit a partir da lixeira do projeto.
 
 #### Editor
 
@@ -138,6 +186,13 @@ Esta versão é basicamente de consertos. Corrigimos mais de 500 problemas, come
 - `Ctrl` com clique abre links no código, e arquivos `.proto` têm destaque de sintaxe.
 - O painel do Git atualiza depois que você salva, e a árvore de arquivos depois que você trabalha no terminal.
 - Uma consulta SQLite lenta para depois de dez segundos.
+- Arquivos abertos ao lado de um chat são lidos de novo quando você volta para a janela, então as edições feitas fora aparecem.
+- Um servidor de linguagem que responde a uma requisição com erro não é mais reiniciado nem desligado.
+- Num diff, uma linha removida que começa com dois hifens não aparece mais como cabeçalho.
+- Ir dos resultados da busca para um arquivo CSV ou SVG agora mostra o trecho encontrado.
+- A busca não lista mais três vezes um arquivo com conflitos de merge.
+- Um arquivo com finais de linha misturados agora avisa que salvar vai gravar todas as linhas com `CRLF`.
+- Digitar em arquivos grandes de JavaScript e TypeScript engasga menos: o símbolo sob o cursor é calculado depois de uma pequena pausa.
 
 #### Atlas e quadros
 
@@ -154,6 +209,20 @@ Esta versão é basicamente de consertos. Corrigimos mais de 500 problemas, come
 - Um duplo clique em `Iniciar chat` não inicia mais dois agentes.
 - O Kanban abre o quadro que você já tem em vez de às vezes oferecer um novo.
 - Os atalhos do Atlas funcionam nos layouts de teclado russo e ucraniano.
+- Um link wiki escrito com maiúsculas e minúsculas diferentes agora também funciona para anexar uma página a um pedido e para renomear.
+- Mover uma de duas páginas com o mesmo título não redireciona mais os links que apontam para a outra.
+- As páginas do Atlas agora mostram imagens `data:`, e imagens da web aparecem como um link `Abrir imagem` em vez de nada.
+- Campos que você adicionou à mão no cabeçalho de um card não se perdem mais quando o card é salvo.
+- No Mac, a tecla de apagar de sempre remove um card do canvas.
+- Redimensionar a janela não reseta mais a sua visão do canvas.
+- Cores personalizadas `#rrggbb` de um canvas importado aparecem.
+- O `Enter` que confirma a digitação de caracteres chineses ou japoneses não fecha mais antes da hora o campo de rótulo do canvas nem o diálogo de mover.
+- Se o projeto for trocado por outro lugar, como o seu celular, o texto não salvo da página agora é mantido em vez de jogado fora.
+- Um arquivo que não é UTF-8 não é mais danificado ao ser salvo no Atlas: ele não é aberto para edição.
+- Páginas salvas com BOM agora têm o título e o autor lidos corretamente.
+- Salvar as colunas do quadro não sobrescreve mais uma mudança mais recente no quadro.
+- A prévia de uma página num canvas agora se atualiza depois que outro programa edita a página.
+- Páginas do projeto podem ser apagadas quando a pasta com os dados do Flecten está em outro disco.
 
 #### Navegador do agente
 
@@ -165,6 +234,11 @@ Esta versão é basicamente de consertos. Corrigimos mais de 500 problemas, come
 - Conexões WebSocket e o corpo completo de requisições longas estão no log de rede.
 - Uma página com um script sem fim para o agente por no máximo cinco minutos, não por mais de meia hora.
 - Um login feito com o cofre bloqueado é salvo quando você o desbloqueia.
+- `type` com um `ref` agora digita naquele elemento, e falha sem digitar se ele não puder receber o teclado, em vez de digitar onde o foco estivesse.
+- Fechar uma aba em segundo plano não muda mais você e o agente para outra página.
+- Uma aba que travou é fechada e o agente recebe o endereço dela, em vez de continuar ativa e responder a todo comando com erro.
+- `browser_read` lê todos os frames incorporados de uma página, não só os dez primeiros documentos.
+- Um diálogo que abre enquanto a página carrega é informado na hora, em vez de depois de 30 segundos como uma página que não abriu.
 
 #### Busca na web
 
@@ -173,6 +247,23 @@ Esta versão é basicamente de consertos. Corrigimos mais de 500 problemas, come
 - As páginas são lidas direito: células mescladas, listas aninhadas, citações, código em tabelas e legendas de imagens são mantidos, e o texto oculto fica de fora.
 - Sites que definem cookies durante um redirecionamento abrem, e arquivos compactados não chegam mais ao modelo como lixo.
 - Um serviço de busca que falhou é consultado por último durante cinco minutos.
+- A configuração de conteúdo da página na busca na web agora passa ao modelo o texto das páginas vindo de `Tavily`, `Brave`, `Firecrawl` e `Jina`.
+- Quando um serviço de busca não consegue filtrar por data, a resposta agora diz que os resultados podem ser de qualquer data.
+- Links em páginas baixadas que definem `<base href>` agora levam ao endereço certo.
+- Códigos como `&mdash;` e `&copy;` em páginas baixadas agora viram os caracteres que representam.
+- Um `>` dentro de um atributo HTML não vaza mais marcação para o texto da página nem faz perder um link.
+- Uma verificação anti-bot do `Cloudflare` ou do `AWS WAF` entregue com status 200 agora é um erro, não conteúdo da página.
+- Os domínios de busca permitidos e bloqueados agora funcionam quando escritos como endereços completos ou em letras não latinas, como o cirílico.
+- Anúncios não aparecem mais entre os resultados do `DuckDuckGo`.
+- Uma página com uma tag `nav`, `aside` ou `svg` não fechada não perde mais tudo o que vem depois.
+- Uma busca que recebe `429` ou uma falha temporária agora pode ser repetida, o `web_fetch` tenta de novo no `429`, e esperas curtas de `Retry-After` são respeitadas.
+- Definir só o idioma da busca ou só a região agora funciona com o `DuckDuckGo` e o `Bing`.
+- Feeds que informam a codificação na declaração `XML`, e páginas que a declaram tarde, agora são lidos nessa codificação.
+- Uma página que redireciona com `meta refresh` mostra ao agente o endereço de destino em vez de um texto vazio.
+- Títulos e descrições dos resultados do `Brave` não chegam mais com tags HTML e códigos de entidade.
+- Descrições de busca com várias linhas agora são citadas abaixo do resultado em vez de parecerem resultados extras.
+- A resposta de um serviço de busca agora é limitada a 8 MB; uma maior é um erro.
+- Links `data:` enormes não são mais copiados para o texto das páginas baixadas.
 
 #### Revisão de código
 
@@ -183,6 +274,27 @@ Esta versão é basicamente de consertos. Corrigimos mais de 500 problemas, come
 - Um apontamento que você marcou como `Intencional` não volta com outras palavras, e você pode tirar a marca.
 - Linhas e arquivos apagados também são revisados.
 - As sugestões podem ser interrompidas enquanto estão sendo geradas.
+- Um verificador agora só pode descartar um apontamento citando uma linha; uma explicação sozinha o deixa sem solução.
+- A revisão de um commit ou intervalo agora tira a lista de arquivos, as regras e a conferência das citações daquela revisão, não da sua pasta de trabalho.
+- Arquivos rastreados pelo Git agora são revisados mesmo em pastas com nome de saída de build, como `out`, `target` ou `vendor`.
+- Quando um projeto é grande demais para ser listado inteiro, a revisão agora diz que a lista foi cortada.
+- No modo enxame, a revisão de um intervalo ou de um escopo descrito agora mostra o número de agentes como um mínimo, "ou mais".
+- O agente agora vê quais arquivos uma revisão não leu ou pulou, então não pode tomá-los como verificados.
+- O aviso sobre uma terceira rodada de revisão agora conta só as execuções concluídas do mesmo alvo e da mesma base.
+- Um `REVIEW.md` que é um link simbólico agora aplica as regras dele em vez do caminho do link.
+- Um link simbólico novo e não rastreado não envia mais ao modelo de revisão o arquivo por trás dele, talvez fora do projeto.
+- Os apontamentos já coletados agora são mantidos quando o app ou o computador para no meio de uma revisão.
+- Editar arquivos enquanto uma revisão roda não reduz mais a confiança dos apontamentos dela.
+- Um apontamento que cita uma linha apagada não é mais rebaixado para confiança baixa.
+- Um submódulo movido agora aparece como pulado por ser um submódulo, não como arquivo ausente.
+- Num clone raso, revisar um commit sem pai agora é recusado com uma explicação em vez de revisar o projeto inteiro.
+- Se o chat que ia corrigir os apontamentos não consegue iniciar, eles não ficam mais marcados como em correção.
+- Um agente de revisão agora para depois de 60 minutos e entrega o que encontrou.
+- Se o salvamento final de uma revisão falhar, por exemplo com o disco cheio, a execução agora mostra o erro e continua disponível.
+- Depois de trocar de projeto, a aba de revisão não mostra mais as execuções e sugestões do projeto anterior.
+- Quando uma subpasta de um repositório está aberta, a revisão agora diz quantas mudanças fora dela ficaram de fora.
+- Quando o Git falha ou estoura o tempo ao contar as mudanças, a revisão agora informa a falha em vez de "nenhuma mudança".
+- O primeiro commit de um repositório `SHA-256` agora pode ser revisado.
 
 #### MCP, skills e módulos
 
@@ -196,6 +308,21 @@ Esta versão é basicamente de consertos. Corrigimos mais de 500 problemas, come
 - Um `/skill` enviado enquanto o agente trabalha roda como skill, e o modelo não inicia skills feitas só para você.
 - Os módulos são atualizados no lugar, e a versão anterior com as suas edições fica em `.flecten/modules-removed`.
 - Um módulo que trava ao iniciar não mantém mais o projeto fechado.
+- Um widget MCP cujo resultado passa de 1 MB agora diz que recebeu só o texto, em vez de não mostrar nada sem explicação.
+- Dois projetos que renovam ao mesmo tempo o mesmo login MCP não obrigam mais você a fazer login de novo.
+- O login MCP não falha mais por causa de uma barra no fim do endereço do emissor ou do modelo `{tenantid}` do Microsoft Entra.
+- O login MCP pelo Microsoft Entra agora volta para `http://localhost`, que o portal dele aceita; se você registrou `127.0.0.1`, adicione `localhost`.
+- Ferramentas MCP cujo schema de entrada não tem `type`, como um schema vazio, não são mais descartadas.
+- O login MCP funciona com um ID ou segredo de cliente que contenha caracteres especiais.
+- Em execuções sem janela, uma pergunta de um servidor MCP é recusada na hora em vez de esperar dez minutos.
+- Hooks com condições `path` ou `pathPrefix` agora veem os arquivos alterados pelo `apply_patch`, então os hooks de proteção não podem mais ser contornados assim.
+- Os hooks `stop` rodam só quando o agente termina, não quando uma execução é cortada por um limite ou um erro.
+- Cópias temporárias de módulos não se acumulam mais em `.flecten/module-runtime`.
+- Acabaram os falsos avisos de "overrides" quando pastas vinculadas levam à mesma skill.
+- Um download lento do catálogo de módulos não bloqueia mais outras mudanças de módulos.
+- Uma instalação de módulo interrompida não deixa mais uma pasta escrita pela metade que impede instalar de novo.
+- Uma segunda parada, forçada, agora interrompe os hooks `stop` e `sessionEnd`.
+- Numa paleta clara, os widgets `MCP` e os cards de resumo não são mais informados de que o tema é escuro.
 
 #### Memória e Twin
 
@@ -204,6 +331,23 @@ Esta versão é basicamente de consertos. Corrigimos mais de 500 problemas, come
 - O Twin aprende só com as suas próprias palavras, não com texto colado, outros agentes ou notas de serviço.
 - Um comentário pontual não vira mais uma regra permanente, e o histórico antigo não anula mais um hábito mais novo.
 - O aprendizado diz o que não conseguiu ler em vez de informar "concluído".
+- Uma memória com um prazo de validade que já passou agora é rejeitada em vez de ser dada como salva.
+- Texto escrito por um modelo, como a resposta de um subagente, não conta mais como evidência observada para a memória.
+- Um resumo de conversa em que o modelo responde com uma lista não cai mais no resumo mecânico.
+- Uma única lição inválida do modelo não descarta mais o lote inteiro do Twin, de até 120 mensagens.
+- Depois que o orçamento é gasto, o Twin não chama mais o modelo para aprender uma lição.
+- O Twin não pula mais em silêncio mensagens que têm algo a mascarar, como depois da palavra `password`: ele aprende com o texto mascarado.
+- O Twin não registra mais edições que falharam como feitas quando aprende.
+- O treinamento do Twin agora escaneia as fontes selecionadas de novo em vez de usar a lista de arquivos de um escaneamento anterior.
+- Comentários que você faz enquanto o Twin está treinando agora são aprendidos na hora.
+- Esquecer um exemplo do Twin agora também retira o padrão que não tem mais duas sessões por trás.
+- O Twin agora aprende com mensagens muito longas, mantendo o começo e o fim, em vez de pulá-las.
+- O Twin encontra históricos movidos por `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `PI_CODING_AGENT_DIR`, `XDG_DATA_HOME` ou `HERMES_HOME`.
+- O Twin agora é instruído a julgar só as edições do chat que ele acompanha, não as mudanças que você ou outros chats fizeram.
+- Quando nem todas as regras gerais do Twin cabem, as mais novas vão primeiro e ele é avisado de quantas ficaram de fora.
+- Mensagens cujas lições do Twin não couberam na fila de 100 não são mais marcadas como aprendidas.
+- Um mesmo comentário não é mais aprendido e pago duas vezes, uma ao vivo e outra durante a importação.
+- Passadas as 240 entradas, o Twin continua vendo as conclusões anteriores, então não reformula mais a mesma.
 
 #### Lines
 
@@ -213,6 +357,19 @@ Esta versão é basicamente de consertos. Corrigimos mais de 500 problemas, come
 - Uma revisão no GitHub é anexada ao commit que a linha realmente leu.
 - Uma linha com arquivos danificados não para mais as outras.
 - As notificações de aprovação chegam no seu idioma.
+- Uma linha não recebe mais `Done.` quando o modelo do Flamewake não respondeu nada e não fez nada: a tarefa é informada como falha.
+- Quando uma tarefa que uma linha passou ao Flamewake falha no modelo, a linha recebe o motivo em vez de `The request failed.`
+- Um lembrete ou uma verificação agendada de uma linha cujo turno falha ou é interrompido por uma reinicialização agora roda de novo, em até três novas tentativas.
+- Uma resposta para um canal de plugin não se perde mais em silêncio enquanto o processo do plugin reinicia.
+- O resumo, a verificação noturna e os eventos de monitoramento de uma linha agora só são marcados como feitos depois que terminam.
+- Uma mensagem que chega a uma linha bem quando o turno dela acaba não ganha mais um turno em que o `say` falha.
+- Remover uma linha agora cita as tarefas que não foi possível parar.
+- Um monitoramento diário perdido porque o computador ficou desligado o dia todo agora roda uma vez quando ele volta, dentro de uma semana.
+- Um card de "aguardando você" não fica mais depois que o processo do projeto que perguntou morreu.
+- Todas as instalações do seu GitHub App são listadas quando há mais de cem.
+- Mencionar uma linha no GitHub agora a acorda, não importa se você usa maiúsculas ou minúsculas.
+- Se a primeira saudação de uma linha nova falhar, ela é tentada de novo.
+- Mover o Lines para um servidor não falha mais quando o histórico tem imagens ou outros arquivos binários. Atualize o servidor também.
 
 #### Celular, servidor e outros computadores
 
@@ -224,6 +381,12 @@ Esta versão é basicamente de consertos. Corrigimos mais de 500 problemas, come
 - As notificações somem quando você abre o chat, e dispositivos que você abandonou há muito tempo não as recebem mais.
 - As conexões funcionam atrás de um proxy HTTP e com um certificado raiz privado.
 - Um túnel nomeado só aparece como ligado quando está conectado, e o Tailscale é tentado de novo se não estava pronto.
+- Quando o celular perde a rede com um chat aberto, as notificações agora se perdem por no máximo 40 segundos em vez de dois minutos.
+- Uma notificação no celular que falha por erro de rede ou do servidor é enviada mais uma vez depois de cinco segundos.
+- Tocar numa notificação agora abre o chat mesmo antes de a página ter sido recarregada pela primeira vez.
+- No macOS e no Windows, um túnel do `cloudflared` que ficou rodando depois de uma queda agora é encerrado na próxima inicialização do serviço em segundo plano.
+- Numa rede local em `HTTP` puro, copiar texto e mostrar widgets `MCP` agora funcionam.
+- Via `SSH`, um serviço de agentes que estava ocupado demais para reiniciar depois de uma atualização agora recebe o pedido de novo a cada conexão até reiniciar.
 
 #### Ditado
 
@@ -232,6 +395,8 @@ Esta versão é basicamente de consertos. Corrigimos mais de 500 problemas, come
 - Provedores que não aceitam WebM funcionam.
 - Se a placa de vídeo travar, o reconhecimento passa para o processador depois de 90 segundos.
 - As primeiras palavras depois do clique não se perdem mais, e um microfone mudo é apontado como o motivo.
+- Uma gravação quase muda não é mais enviada para reconhecimento, então não tem como virar uma frase inventada.
+- O ditado não coloca mais um espaço entre frases em japonês ou chinês.
 
 #### Flamewake
 
@@ -243,6 +408,27 @@ Esta versão é basicamente de consertos. Corrigimos mais de 500 problemas, come
 - No Windows, atalhos e caracteres que precisam de `Shift` são digitados corretamente.
 - No macOS, uma linha com quebra de linha do Windows não envia mais uma mensagem duas vezes.
 - Girar ou trocar um monitor no Hyprland não desloca mais os cliques.
+- Um log de conversa cortado no meio de um caractere não impede mais o Flamewake de iniciar.
+- Um arquivo de notas ilegível não derruba mais o Flamewake: ele é pulado e as outras notas continuam carregando.
+- Uma mensagem que o Flecten não aceitou volta para o campo do Flamewake, e uma com mais de 8000 caracteres não é enviada e mostra o limite.
+- Uma fala longa sem pausas agora é dividida depois de um minuto no Flamewake, em vez de crescer na memória sem limite.
+- Uma verificação atrasada de uma chave ou modelo já substituído não muda mais o status do que você usa agora.
+- Quando salvar uma configuração como o microfone falha, a página do Flamewake mostra o valor realmente em uso.
+- Um arquivo de configurações que não pode ser lido é citado junto com o motivo, e o Flamewake não tira prints da tela até ele ficar legível, em vez de usar os padrões.
+- Uma requisição ao modelo que falha no Flamewake é enviada mais uma vez em vez de encerrar a tarefa, a não ser que já tenha começado uma ação ou que a chave tenha sido recusada.
+- Uma pausa entre passos de entrada é limitada a 60 segundos, então o modelo não consegue mais deixar uma tarefa parada por dias.
+- Uma fala reconhecida tarde, depois que você apertou Parar, não inicia mais uma tarefa, mesmo que você já tenha voltado a falar.
+- Quando o reconhecimento de fala não dá conta, o Flamewake fecha o microfone depois de um minuto de atraso e avisa, em vez de enfileirar áudio sem limite.
+- No Hyprland, um desktop que para de responder não congela mais o Flamewake e o botão Parar dele: a requisição é abandonada depois de 2 segundos.
+- Um movimento do ponteiro para fora das coordenadas da tela é recusado, em vez de ser levado até a borda e clicado ali.
+- No Windows, janelas da barra de tarefas sem título podem ser vistas e escolhidas; elas aparecem como `untitled`.
+- No macOS, o Flamewake se recusa a digitar quando outra janela do mesmo app está com o teclado, se o app informar qual é essa janela.
+- No Windows, a sua janela recupera o foco mesmo quando a entrada do Flamewake abriu um diálogo no programa com que ele estava trabalhando.
+- Um clique por coordenadas do print é recusado quando a janela desde então foi movida, fechada ou coberta.
+- No macOS, um print da tela que o sistema nunca entrega é abandonado depois de 5 segundos em vez de deixar o Flamewake esperando.
+- No Windows, uma quebra de linha dividida entre duas partes da resposta em streaming não aperta mais `Enter` duas vezes.
+- O download dos modelos de fala pode ser cancelado, um download travado é abandonado depois de um minuto, e um segundo clique não inicia mais outro.
+- Digitar enquanto o texto ditado está sendo inserido não duplica mais o começo dele no macOS nem corta o resto no Linux.
 
 #### VR
 
@@ -253,6 +439,15 @@ Esta versão é basicamente de consertos. Corrigimos mais de 500 problemas, come
 - O headset continua tentando conectar se o computador não respondeu.
 - Corrigir uma palavra não envia mais o pedido inteiro uma segunda vez.
 - O texto que não pôde ser enviado volta para o teclado.
+- Uma cena que um modelo lento leva mais de 30 segundos para escrever agora aparece, e desistir dela cancela a requisição no computador.
+- Quando o computador não recebe a sua resposta a um card, o card volta e você pode responder de novo.
+- Um detector de fala que não consegue iniciar não impede mais o headset de se conectar ao computador.
+- Uma frase reconhecida depois que você trocou de chat não é mais enviada ao chat novo: ela vai para o teclado.
+- O sino não mostra mais o trabalho como parado quando a parada falhou, e avisa disso.
+- O contador de agachamentos não congela mais depois de um salto repentino na altura da cabeça.
+- Sem nenhum projeto aberto no computador, o headset pede que você abra um em vez de ficar conectando para sempre.
+- Se a detecção de fala não carregar, o headset para de ouvir e avisa uma vez em vez de repetir o erro.
+- Não conseguir abrir outro projeto pelo menu não fecha mais a conexão que você já tinha.
 
 #### Instalação e atualizações
 
@@ -265,6 +460,9 @@ Esta versão é basicamente de consertos. Corrigimos mais de 500 problemas, come
 - Abrir um link para um chat de outro projeto não faz mais o app travar na inicialização, e os links `flecten://` funcionam com um AppImage.
 - O proxy do sistema no Windows e no macOS é usado sozinho.
 - Uma atualização do servidor espera até uma hora pelos agentes em trabalho, e uma interrompida é revertida.
+- No Linux, depois que você apaga o AppImage, o serviço em segundo plano remove a própria inicialização automática e encerra em vez de continuar rodando.
+- No macOS, quando uma atualização falha porque o Flecten está rodando de uma imagem de disco, a mensagem agora diz para você arrastá-lo para Aplicativos.
+- Um serviço em segundo plano ocioso de uma versão incompatível agora é reiniciado pelo próprio app, em vez de dar um erro citando um comando que talvez você não tenha.
 
 </details>
 
